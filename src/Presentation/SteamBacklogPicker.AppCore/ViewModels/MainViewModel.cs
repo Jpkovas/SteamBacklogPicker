@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Domain;
 using Domain.Selection;
+using SteamBacklogPicker.UI.Services.Export;
 using SteamBacklogPicker.UI.Services.GameArt;
 using SteamBacklogPicker.UI.Services.Launch;
 using SteamBacklogPicker.UI.Services.Library;
@@ -39,7 +40,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ILocalizationService localizationService,
         IGameLaunchService gameLaunchService,
         Func<ProcessStartInfo, Process?>? processStarter = null,
-        BacklogStore? backlogStore = null)
+        BacklogStore? backlogStore = null,
+        ILibraryExportDestination? exportDestination = null)
     {
         _selectionEngine = selectionEngine ?? throw new ArgumentNullException(nameof(selectionEngine));
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
@@ -64,6 +66,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ChangeLanguageCommand = new RelayCommand(ChangeLanguage);
 
         InitializeWorkspace(backlogStore ?? new BacklogStore());
+        InitializeExport(exportDestination ?? new DocumentsLibraryExportDestination());
 
         SetStatus(loc => loc.GetString("Status_LoadingLibrary"));
     }

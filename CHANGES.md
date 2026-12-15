@@ -1,5 +1,12 @@
 # CHANGES
 
+## 0.6.0 — Exportação da biblioteca
+
+- Configurações (WPF e Avalonia) ganham **Exportar CSV** e **Exportar JSON** com todos os jogos conhecidos, incluindo Steam Family, sem filtros, com status de backlog e metadados da loja. Diálogo nativo de salvar em cada plataforma; AppCore usa a pasta Documentos como alternativa.
+- `SteamLibraryLocator` revalida o cache pelo tamanho e data de modificação de `libraryfolders.vdf`, corrigindo leituras vazias quando o watcher lia o arquivo durante a gravação.
+- CI do macOS migra de `macos-14`, não mais aceito pelo GitHub Actions, para `macos-15`.
+- Notas de distribuição em `docs/releases/v0.6.0.md`.
+
 ## 0.5.0 — Revisão e publicação
 
 - Corrigidas regressões de histórico/snapshots com campos nulos, troca de conta durante falha de descoberta, status de refresh inalterado e notificações em modo offline.
