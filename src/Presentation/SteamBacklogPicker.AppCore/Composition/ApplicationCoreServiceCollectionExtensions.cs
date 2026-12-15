@@ -1,5 +1,7 @@
 using Domain.Selection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using SteamBacklogPicker.UI.Services.Export;
 using SteamBacklogPicker.UI.Services.GameArt;
 using SteamBacklogPicker.UI.Services.Launch;
 using SteamBacklogPicker.UI.Services.Library;
@@ -66,6 +68,8 @@ public static class ApplicationCoreServiceCollectionExtensions
         services.AddSingleton<IGameArtLocator, SteamGameArtLocator>();
         services.AddSingleton<ILocalizationService, LocalizationService>();
         services.AddSingleton<IGameLaunchService, GameLaunchService>();
+        // Platform shells register a save-dialog destination first; this is the dialog-free fallback.
+        services.TryAddSingleton<ILibraryExportDestination, DocumentsLibraryExportDestination>();
         services.AddSingleton<MainViewModel>();
 
         return services;

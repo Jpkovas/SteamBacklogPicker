@@ -330,6 +330,7 @@ public sealed partial class MainViewModel
             nameof(FamilyGameCount), nameof(MissingNameCount), nameof(HasNoMatches), nameof(HasLibrary),
             nameof(EmptyTitle), nameof(EmptyDescription), nameof(LibraryCountSummary),
             nameof(AdvancedFilterCount), nameof(HasAdvancedFilterCount) }) OnPropertyChanged(property);
+        RaiseExportCanExecuteChanged();
     }
     private void NotifyWorkspaceLocalization()
     {
