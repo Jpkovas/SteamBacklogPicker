@@ -473,6 +473,8 @@ private struct GameArtworkView: View {
                         .foregroundStyle(.secondary)
                         .font(.system(size: 15, weight: .medium))
                 }
+                // The veil is dark in both appearances.
+                .environment(\.colorScheme, .dark)
                 .accessibilityIdentifier("GameDetails_DrawingOverlay")
                 .accessibilityLabel(drawingText)
             }

@@ -8,6 +8,7 @@ import XCTest
 final class PageTests: XCTestCase {
     private enum Scene: String, CaseIterable {
         case empty
+        case drawing
         case drawn
         case duelIntro
         case duel
@@ -113,6 +114,8 @@ final class PageTests: XCTestCase {
         switch scene {
         case .empty:
             break
+        case .drawing:
+            store.isDrawing = true
         case .drawn:
             store.preferences.drawMode = .curated
             await store.drawGame()
