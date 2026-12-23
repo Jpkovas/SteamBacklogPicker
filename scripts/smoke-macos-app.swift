@@ -13,6 +13,8 @@ let steam = FileManager.default.temporaryDirectory.appendingPathComponent("Smoke
 let process = Process()
 
 var problems: [String] = []
+var announcements: [String] = []
+var listener: AXObserver?
 
 func finish(_ problem: String? = nil) -> Never {
     if process.isRunning {
@@ -20,6 +22,7 @@ func finish(_ problem: String? = nil) -> Never {
     }
     try? FileManager.default.removeItem(at: steam)
     problems += problem.map { [$0] } ?? []
+    print("Told to VoiceOver: \(announcements)")
     problems.forEach { print("FAILED: \($0)") }
     if problems.isEmpty {
         print("Every page answered.")
@@ -64,6 +67,22 @@ func createSteamFolder() throws {
 
 // MARK: The app, as assistive technologies see it
 
+/// Follows what the app asks VoiceOver to say.
+func listen(to app: AXUIElement) {
+    AXObserverCreateWithInfoCallback(process.processIdentifier, { _, _, _, details, _ in
+        announcements.append((details as NSDictionary)[kAXAnnouncementKey] as? String ?? "")
+    }, &listener)
+    guard let listener, AXObserverAddNotification(listener, app, kAXAnnouncementRequestedNotification as CFString, nil) == .success else {
+        finish("Nobody can follow the announcements of the app.")
+    }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(listener), .defaultMode)
+}
+
+/// Lets the announcements arrive. Without a listener it returns at once.
+func idle(for seconds: TimeInterval) {
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))
+}
+
 func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
     var value: CFTypeRef?
     return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
@@ -90,7 +109,7 @@ func waitFor(_ identifier: String, enabled: Bool = false) -> AXUIElement {
             return element
         }
         guard process.isRunning else { finish("The app closed while showing \(identifier).") }
-        usleep(250_000)
+        idle(for: 0.25)
     }
     describe()
     finish("\(identifier) did not show up.")
@@ -98,15 +117,36 @@ func waitFor(_ identifier: String, enabled: Bool = false) -> AXUIElement {
 
 func click(_ identifier: String) {
     AXUIElementPerformAction(waitFor(identifier, enabled: true), kAXPressAction as CFString)
-    usleep(400_000)
+    idle(for: 0.4)
 }
 
-/// Notes a text that differs from the expected one, and goes on.
-func check(_ identifier: String, shows expected: String, after action: String) {
-    let shown = attribute(kAXValueAttribute, of: waitFor(identifier)) as? String ?? ""
-    print("After \(action): \(shown)")
-    if !shown.contains(expected) {
-        problems.append("Expected \"\(expected)\" after \(action), and found \"\(shown)\".")
+func value(of identifier: String, _ name: String = kAXValueAttribute) -> String {
+    attribute(name, of: waitFor(identifier)) as? String ?? ""
+}
+
+/// Notes a value that never becomes the expected one, and goes on.
+func check(_ identifier: String, _ name: String = kAXValueAttribute, is expected: String, after action: String) {
+    for _ in 0..<20 where value(of: identifier, name) != expected {
+        idle(for: 0.25)
+    }
+    let found = value(of: identifier, name)
+    print("After \(action): \(found)")
+    if found != expected {
+        problems.append("Expected \"\(expected)\" after \(action), and found \"\(found)\".")
+    }
+}
+
+func checkMatch(_ number: Int, after action: String) {
+    check("Duel_Progress", is: "Quartas de final, duelo \(number) de 4", after: action)
+}
+
+/// Notes an announcement that never comes, and goes on.
+func checkAnnouncement(_ expected: String) {
+    for _ in 0..<20 where !announcements.contains(expected) {
+        idle(for: 0.25)
+    }
+    if !announcements.contains(expected) {
+        problems.append("VoiceOver was never told \"\(expected)\".")
     }
 }
 
@@ -117,7 +157,7 @@ func press(_ key: CGKeyCode, _ flags: CGEventFlags = [], isHeld: Bool = false) {
         event?.setIntegerValueField(.keyboardEventAutorepeat, value: isHeld && isDown ? 1 : 0)
         event?.postToPid(process.processIdentifier)
     }
-    usleep(400_000)
+    idle(for: 0.4)
 }
 
 /// Prints what a screen reader finds in the window.
@@ -146,13 +186,16 @@ func photograph(_ name: String) {
 
 // MARK: The visit
 
+guard AXIsProcessTrusted() else {
+    finish("This terminal may not control other apps. Allow it in System Settings, Privacy & Security, Accessibility.")
+}
 try createSteamFolder()
 try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
 process.executableURL = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("Contents/MacOS/SteamBacklogPickerMac")
 process.arguments = ["-AppleLocale", "pt_BR", "-AppleLanguages", "(\"pt-BR\")"]
 process.environment = ProcessInfo.processInfo.environment.merging(["STEAM_PATH": steam.path]) { $1 }
 try process.run()
-print("Accessibility: \(AXIsProcessTrusted()), screen recording: \(CGPreflightScreenCaptureAccess())")
+print("Screen recording: \(CGPreflightScreenCaptureAccess())")
 
 let digit2: CGKeyCode = 19, digit3: CGKeyCode = 20, letterD: CGKeyCode = 2, letterZ: CGKeyCode = 6
 let leftArrow: CGKeyCode = 123, rightArrow: CGKeyCode = 124, delete: CGKeyCode = 51
@@ -162,6 +205,7 @@ sleep(4)
 let app = AXUIElementCreateApplication(process.processIdentifier)
 print("Brought to the front: \(AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue) == .success)")
 print("In front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "nobody")")
+listen(to: app)
 photograph("start")
 _ = waitFor("Filters_DrawButton", enabled: true)
 photograph("discover-empty")
@@ -170,7 +214,9 @@ describe()
 click("Draw_Mode_NeverPlayed")
 press(letterD, .maskCommand)
 _ = waitFor("GameDetails_DrawSummary")
-usleep(600_000)
+let drawn = "Jogo sorteado: \(value(of: "GameDetails_SelectedTitle"))"
+check("StatusMessage", is: drawn, after: "the draw")
+checkAnnouncement(drawn)
 photograph("discover")
 describe()
 
@@ -179,28 +225,30 @@ click("Draw_Mode_Surprise")
 _ = waitFor("Duel_Start", enabled: true)
 photograph("duel-intro")
 click("Duel_Start")
-check("Duel_Progress", shows: "duelo 1 de 4", after: "the start")
+checkMatch(1, after: "the start")
+check("Duel_LeftCard", kAXRoleAttribute, is: kAXButtonRole, after: "the start")
 photograph("duel")
 describe()
 press(leftArrow, arrowFlags)
-check("Duel_Progress", shows: "duelo 2 de 4", after: "the left arrow")
+checkMatch(2, after: "the left arrow")
+checkAnnouncement("Quartas de final, duelo 2 de 4")
 press(leftArrow, arrowFlags, isHeld: true)
-check("Duel_Progress", shows: "duelo 2 de 4", after: "holding the left arrow")
+checkMatch(2, after: "holding the left arrow")
 press(delete)
-check("Duel_Progress", shows: "duelo 1 de 4", after: "Delete")
+checkMatch(1, after: "Delete")
 press(rightArrow, arrowFlags)
-check("Duel_Progress", shows: "duelo 2 de 4", after: "the right arrow")
+checkMatch(2, after: "the right arrow")
 press(letterZ, .maskCommand)
-check("Duel_Progress", shows: "duelo 1 de 4", after: "Command and Z")
+checkMatch(1, after: "Command and Z")
 for _ in 0..<7 where find("Duel_RightCard") != nil {
     click("Duel_RightCard")
 }
-_ = waitFor("Duel_ChampionTitle")
+checkAnnouncement("Vencedor do duelo: \(value(of: "Duel_ChampionTitle"))")
 photograph("duel-result")
 describe()
 
 press(digit3, .maskCommand)
-sleep(1)
+idle(for: 1)
 photograph("insights")
 describe()
 _ = waitFor("Insights_Headline")
