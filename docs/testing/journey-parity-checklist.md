@@ -31,7 +31,7 @@ Este checklist mapeia as funcionalidades visíveis da tela principal WPF (`MainW
 - [x] **Consultar o Histórico**: últimos 200 sorteios de cada conta, com o que aconteceu depois, e limpeza da lista.
 - [x] **Receber sugestões do dia**: as mesmas três para a mesma biblioteca e o mesmo dia.
 - [x] **Exportar em CSV e JSON**: o mesmo arquivo para a mesma biblioteca, liberado quando a lista fica completa.
-- [x] **Conectar a família do Steam por QR**: mesmo fluxo, mesma validade de 30 minutos e mesmas mensagens. Os testes conversam com uma Steam inventada; o login com uma conta real só uma pessoa pode conferir, em qualquer plataforma.
+- [x] **Conectar a família do Steam por QR**: mesmo fluxo, mesma validade de 30 minutos e mesmas mensagens. Os testes conversam com uma Steam inventada. Uma pessoa conferiu o login com uma conta real, que tem família, no Windows em setembro de 2026 e no macOS em dezembro de 2026. O Linux usa a mesma conexão do Windows.
 - [x] **Usar sem rede**: um controle em Configurações desliga nomes, capas e família, e a última leitura local fica guardada.
 
 ## Validação executada nesta entrega

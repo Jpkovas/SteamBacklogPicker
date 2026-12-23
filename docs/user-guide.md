@@ -108,6 +108,8 @@ Os arquivos que o Steam mantém no computador listam os jogos que a sua conta j�
 
 Exporte logo depois de conectar. A resposta da Steam vale por 30 minutos: passado esse tempo sem uma nova consulta, ou em uma conta não conectada, os jogos continuam na lista, mas com acesso `Unknown`. Uma conta que não participa de uma família não recebe nada dessa consulta, e o arquivo sai com o que há no computador.
 
+Mesmo com a conta conectada, alguns jogos saem como `Unknown`: o Steam deste computador os conhece, mas a Steam não os lista como seus nem da família. Costumam ser gratuitos, demonstrações e jogos que você já abriu e não tem mais. Para ver só o que a pessoa e a família têm, fique com `Owned` e `FamilyShared`.
+
 ### Formato da exportação
 
 O JSON tem `schemaVersion` 2, data, conta, totais e a lista `games`. O CSV segue a RFC 4180, em UTF-8 sem BOM, com valores múltiplos separados por `|`. As colunas novas entram sempre no fim, para não quebrar planilhas existentes. Um valor vazio quer dizer que o Steam não informou, não que é zero.
