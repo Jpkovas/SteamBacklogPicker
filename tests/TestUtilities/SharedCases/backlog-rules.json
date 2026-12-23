@@ -1,0 +1,658 @@
+{
+  "about": "The rules and sentences that the Windows, Linux and macOS apps share. SharedRuleTests.cs and SharedRuleTests.swift read this file. A change here has to pass in both.",
+  "now": "2026-12-20T15:00:00Z",
+  "games": [
+    {
+      "facts": {"title": "Blank"},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": []},
+        "pt-BR": {"reasons": []}
+      }
+    },
+    {
+      "facts": {"title": "Dated only", "idleDays": 400},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": ["Untouched for 13 months"], "activity": "13 months ago"},
+        "pt-BR": {"reasons": ["Parado há 13 meses"], "activity": "há 13 meses"}
+      }
+    },
+    {
+      "facts": {"title": "Untouched", "minutes": 0},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.5,
+      "says": {
+        "en-US": {"reasons": ["Never opened"], "activity": "Never opened"},
+        "pt-BR": {"reasons": ["Nunca foi aberto"], "activity": "Nunca aberto"}
+      }
+    },
+    {
+      "facts": {"title": "Untouched installed", "minutes": 0, "installed": true, "size": 64424509440},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.725,
+      "says": {
+        "en-US": {"reasons": ["Never opened"], "activity": "Never opened"},
+        "pt-BR": {"reasons": ["Nunca foi aberto"], "activity": "Nunca aberto"}
+      }
+    },
+    {
+      "facts": {"title": "Untouched small", "minutes": 0, "installed": true, "size": 734003200},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.725,
+      "says": {
+        "en-US": {"reasons": ["Never opened"], "activity": "Never opened"},
+        "pt-BR": {"reasons": ["Nunca foi aberto"], "activity": "Nunca aberto"}
+      }
+    },
+    {
+      "facts": {"title": "Untouched sizeless", "minutes": 0, "installed": true},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.725,
+      "says": {
+        "en-US": {"reasons": ["Never opened"], "activity": "Never opened"},
+        "pt-BR": {"reasons": ["Nunca foi aberto"], "activity": "Nunca aberto"}
+      }
+    },
+    {
+      "facts": {"title": "Fifty nine minutes", "minutes": 59},
+      "band": "UnderOneHour", "modes": ["SecondChance"], "affinity": 1.35,
+      "says": {
+        "en-US": {"reasons": ["Only 59 min played so far"], "activity": "59 min"},
+        "pt-BR": {"reasons": ["Só 59 min de jogo até hoje"], "activity": "59 min"}
+      }
+    },
+    {
+      "facts": {"title": "One hour", "minutes": 60},
+      "band": "OneToFiveHours", "modes": ["SecondChance"], "affinity": 1.1,
+      "says": {
+        "en-US": {"reasons": ["Only 1 h played so far"], "activity": "1 h"},
+        "pt-BR": {"reasons": ["Só 1 h de jogo até hoje"], "activity": "1 h"}
+      }
+    },
+    {
+      "facts": {"title": "Two hours", "minutes": 120, "idleDays": 45},
+      "band": "OneToFiveHours", "modes": [], "affinity": 1.1,
+      "says": {
+        "en-US": {"reasons": ["Only 2 h played so far"], "activity": "2 h · 45 days ago"},
+        "pt-BR": {"reasons": ["Só 2 h de jogo até hoje"], "activity": "2 h · há 45 dias"}
+      }
+    },
+    {
+      "facts": {"title": "Two hours and a minute", "minutes": 121, "idleDays": 45},
+      "band": "OneToFiveHours", "modes": [], "affinity": 1.1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "2 h · 45 days ago"},
+        "pt-BR": {"reasons": [], "activity": "2 h · há 45 dias"}
+      }
+    },
+    {
+      "facts": {"title": "Almost five hours", "minutes": 299},
+      "band": "OneToFiveHours", "modes": ["SecondChance"], "affinity": 1.1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "5 h"},
+        "pt-BR": {"reasons": [], "activity": "5 h"}
+      }
+    },
+    {
+      "facts": {"title": "Five hours", "minutes": 300},
+      "band": "FiveToTwentyHours", "modes": ["SecondChance"], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "5 h"},
+        "pt-BR": {"reasons": [], "activity": "5 h"}
+      }
+    },
+    {
+      "facts": {"title": "Almost twenty hours", "minutes": 1199},
+      "band": "FiveToTwentyHours", "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "20 h"},
+        "pt-BR": {"reasons": [], "activity": "20 h"}
+      }
+    },
+    {
+      "facts": {"title": "Twenty hours", "minutes": 1200},
+      "band": "TwentyToHundredHours", "modes": [], "affinity": 0.7,
+      "says": {
+        "en-US": {"reasons": [], "activity": "20 h"},
+        "pt-BR": {"reasons": [], "activity": "20 h"}
+      }
+    },
+    {
+      "facts": {"title": "Almost a hundred hours", "minutes": 5999},
+      "band": "TwentyToHundredHours", "modes": [], "affinity": 0.7,
+      "says": {
+        "en-US": {"reasons": [], "activity": "100 h"},
+        "pt-BR": {"reasons": [], "activity": "100 h"}
+      }
+    },
+    {
+      "facts": {"title": "A hundred hours", "minutes": 6000, "installed": true, "size": 1649267441664},
+      "band": "OverHundredHours", "modes": [], "affinity": 0.5175,
+      "says": {
+        "en-US": {"reasons": [], "activity": "100 h"},
+        "pt-BR": {"reasons": [], "activity": "100 h"}
+      }
+    },
+    {
+      "facts": {"title": "Forgotten at the limit", "minutes": 300, "idleDays": 90},
+      "band": "FiveToTwentyHours", "modes": ["SecondChance"], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": ["Untouched for 3 months"], "activity": "5 h · 3 months ago"},
+        "pt-BR": {"reasons": ["Parado há 3 meses"], "activity": "5 h · há 3 meses"}
+      }
+    },
+    {
+      "facts": {"title": "Forgotten too long played", "minutes": 301, "idleDays": 90},
+      "band": "FiveToTwentyHours", "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": ["Untouched for 3 months"], "activity": "5 h · 3 months ago"},
+        "pt-BR": {"reasons": ["Parado há 3 meses"], "activity": "5 h · há 3 meses"}
+      }
+    },
+    {
+      "facts": {"title": "Forgotten too recently", "minutes": 300, "idleDays": 89.75},
+      "band": "FiveToTwentyHours", "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "5 h · 3 months ago"},
+        "pt-BR": {"reasons": [], "activity": "5 h · há 3 meses"}
+      }
+    },
+    {
+      "facts": {"title": "Forgotten for years", "minutes": 90, "idleDays": 800},
+      "band": "OneToFiveHours", "modes": ["SecondChance"], "affinity": 1.1,
+      "says": {
+        "en-US": {"reasons": ["Untouched for 2 years", "Only 1.5 h played so far"], "activity": "1.5 h · 2 years ago"},
+        "pt-BR": {"reasons": ["Parado há 2 anos", "Só 1,5 h de jogo até hoje"], "activity": "1,5 h · há 2 anos"}
+      }
+    },
+    {
+      "facts": {"title": "In progress at the limit", "minutes": 700, "idleDays": 30},
+      "band": "FiveToTwentyHours", "modes": ["Continue"], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": ["Last played 30 days ago"], "activity": "12 h · 30 days ago"},
+        "pt-BR": {"reasons": ["Última sessão há 30 dias"], "activity": "12 h · há 30 dias"}
+      }
+    },
+    {
+      "facts": {"title": "In progress no more", "minutes": 700, "idleDays": 30.25},
+      "band": "FiveToTwentyHours", "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "12 h · 30 days ago"},
+        "pt-BR": {"reasons": [], "activity": "12 h · há 30 dias"}
+      }
+    },
+    {
+      "facts": {"title": "In progress by minutes", "minutes": 700, "recentMinutes": 1, "idleDays": 60},
+      "band": "FiveToTwentyHours", "modes": ["Continue"], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "12 h · 2 months ago"},
+        "pt-BR": {"reasons": [], "activity": "12 h · há 2 meses"}
+      }
+    },
+    {
+      "facts": {"title": "Played today", "minutes": 75, "recentMinutes": 75, "idleDays": 0.25, "installed": true, "size": 3221225472},
+      "band": "OneToFiveHours", "modes": ["Continue"], "affinity": 0.759,
+      "says": {
+        "en-US": {"reasons": ["Last played today", "Only 1.3 h played so far"], "activity": "1.3 h · today"},
+        "pt-BR": {"reasons": ["Última sessão hoje", "Só 1,3 h de jogo até hoje"], "activity": "1,3 h · hoje"}
+      }
+    },
+    {
+      "facts": {"title": "Played yesterday", "minutes": 1250, "recentMinutes": 300, "idleDays": 1},
+      "band": "TwentyToHundredHours", "modes": ["Continue"], "affinity": 0.42,
+      "says": {
+        "en-US": {"reasons": ["Last played yesterday"], "activity": "21 h · yesterday"},
+        "pt-BR": {"reasons": ["Última sessão ontem"], "activity": "21 h · ontem"}
+      }
+    },
+    {
+      "facts": {"title": "Played two weeks ago", "minutes": 1250, "idleDays": 14},
+      "band": "TwentyToHundredHours", "modes": ["Continue"], "affinity": 0.7,
+      "says": {
+        "en-US": {"reasons": ["Last played 14 days ago"], "activity": "21 h · 14 days ago"},
+        "pt-BR": {"reasons": ["Última sessão há 14 dias"], "activity": "21 h · há 14 dias"}
+      }
+    },
+    {
+      "facts": {"title": "Played just under two weeks ago", "minutes": 1250, "idleDays": 13.75},
+      "band": "TwentyToHundredHours", "modes": ["Continue"], "affinity": 0.42,
+      "says": {
+        "en-US": {"reasons": ["Last played 14 days ago"], "activity": "21 h · 14 days ago"},
+        "pt-BR": {"reasons": ["Última sessão há 14 dias"], "activity": "21 h · há 14 dias"}
+      }
+    },
+    {
+      "facts": {"title": "Played in the future", "minutes": 600, "idleDays": -2},
+      "band": "FiveToTwentyHours", "modes": ["Continue"], "affinity": 0.6,
+      "says": {
+        "en-US": {"reasons": ["Last played today"], "activity": "10 h · today"},
+        "pt-BR": {"reasons": ["Última sessão hoje"], "activity": "10 h · hoje"}
+      }
+    },
+    {
+      "facts": {"title": "Loved", "minutes": 0, "reviews": 97, "reviewScore": 9, "genres": [23, 25], "developer": "Two Moths"},
+      "band": "NeverPlayed", "modes": ["NeverPlayed", "Acclaimed"], "affinity": 2.25,
+      "says": {
+        "en-US": {"reasons": ["Never opened", "Acclaimed: 97% positive reviews"], "activity": "Never opened · 97% positive", "description": "Indie, Adventure · Two Moths"},
+        "pt-BR": {"reasons": ["Nunca foi aberto", "Aclamado: 97% de avaliações positivas"], "activity": "Nunca aberto · 97% positivas", "description": "Indie, Aventura · Two Moths"}
+      }
+    },
+    {
+      "facts": {"title": "Loved by few", "minutes": 0, "reviews": 100, "reviewScore": 7},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 2.25,
+      "says": {
+        "en-US": {"reasons": ["Never opened", "100% positive reviews"], "activity": "Never opened · 100% positive"},
+        "pt-BR": {"reasons": ["Nunca foi aberto", "100% de avaliações positivas"], "activity": "Nunca aberto · 100% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Very positive", "minutes": 0, "reviews": 92, "reviewScore": 8},
+      "band": "NeverPlayed", "modes": ["NeverPlayed", "Acclaimed"], "affinity": 2.025,
+      "says": {
+        "en-US": {"reasons": ["Never opened", "Acclaimed: 92% positive reviews"], "activity": "Never opened · 92% positive"},
+        "pt-BR": {"reasons": ["Nunca foi aberto", "Aclamado: 92% de avaliações positivas"], "activity": "Nunca aberto · 92% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Almost very positive", "minutes": 0, "reviews": 89, "reviewScore": 8},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.725,
+      "says": {
+        "en-US": {"reasons": ["Never opened", "89% positive reviews"], "activity": "Never opened · 89% positive"},
+        "pt-BR": {"reasons": ["Nunca foi aberto", "89% de avaliações positivas"], "activity": "Nunca aberto · 89% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Overwhelming without a share", "minutes": 30, "reviewScore": 9},
+      "band": "UnderOneHour", "modes": ["SecondChance", "Acclaimed"], "affinity": 1.35,
+      "says": {
+        "en-US": {"reasons": ["Only 30 min played so far", "Acclaimed by players"], "activity": "30 min"},
+        "pt-BR": {"reasons": ["Só 30 min de jogo até hoje", "Aclamado pelos jogadores"], "activity": "30 min"}
+      }
+    },
+    {
+      "facts": {"title": "Share without a scale", "minutes": 30, "reviews": 90},
+      "band": "UnderOneHour", "modes": ["SecondChance", "Acclaimed"], "affinity": 1.8225,
+      "says": {
+        "en-US": {"reasons": ["Only 30 min played so far", "Acclaimed: 90% positive reviews"], "activity": "30 min · 90% positive"},
+        "pt-BR": {"reasons": ["Só 30 min de jogo até hoje", "Aclamado: 90% de avaliações positivas"], "activity": "30 min · 90% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Well liked", "reviews": 80, "reviewScore": 8},
+      "band": null, "modes": [], "affinity": 1.15,
+      "says": {
+        "en-US": {"reasons": ["80% positive reviews"], "activity": "80% positive"},
+        "pt-BR": {"reasons": ["80% de avaliações positivas"], "activity": "80% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Liked", "reviews": 79, "reviewScore": 6},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "79% positive"},
+        "pt-BR": {"reasons": [], "activity": "79% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Fine", "reviews": 70},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "activity": "70% positive"},
+        "pt-BR": {"reasons": [], "activity": "70% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Mixed", "reviews": 69},
+      "band": null, "modes": [], "affinity": 0.75,
+      "says": {
+        "en-US": {"reasons": [], "activity": "69% positive"},
+        "pt-BR": {"reasons": [], "activity": "69% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Mixed at the limit", "reviews": 50},
+      "band": null, "modes": [], "affinity": 0.75,
+      "says": {
+        "en-US": {"reasons": [], "activity": "50% positive"},
+        "pt-BR": {"reasons": [], "activity": "50% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Disliked", "reviews": 49},
+      "band": null, "modes": [], "affinity": 0.45,
+      "says": {
+        "en-US": {"reasons": [], "activity": "49% positive"},
+        "pt-BR": {"reasons": [], "activity": "49% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Loved by critics", "minutes": 20, "metacritic": 85, "developer": "Undertow"},
+      "band": "UnderOneHour", "modes": ["SecondChance", "Acclaimed"], "affinity": 1.35,
+      "says": {
+        "en-US": {"reasons": ["Only 20 min played so far", "Acclaimed by critics: 85 on Metacritic"], "activity": "20 min", "description": "Undertow"},
+        "pt-BR": {"reasons": ["Só 20 min de jogo até hoje", "Aclamado pela crítica: 85 no Metacritic"], "activity": "20 min", "description": "Undertow"}
+      }
+    },
+    {
+      "facts": {"title": "Almost loved by critics", "minutes": 20, "metacritic": 84},
+      "band": "UnderOneHour", "modes": ["SecondChance"], "affinity": 1.35,
+      "says": {
+        "en-US": {"reasons": ["Only 20 min played so far"], "activity": "20 min"},
+        "pt-BR": {"reasons": ["Só 20 min de jogo até hoje"], "activity": "20 min"}
+      }
+    },
+    {
+      "facts": {"title": "Loved by critics only", "minutes": 0, "reviews": 55, "reviewScore": 5, "metacritic": 91},
+      "band": "NeverPlayed", "modes": ["NeverPlayed", "Acclaimed"], "affinity": 1.125,
+      "says": {
+        "en-US": {"reasons": ["Never opened", "Acclaimed by critics: 91 on Metacritic"], "activity": "Never opened · 55% positive"},
+        "pt-BR": {"reasons": ["Nunca foi aberto", "Aclamado pela crítica: 91 no Metacritic"], "activity": "Nunca aberto · 55% positivas"}
+      }
+    },
+    {
+      "facts": {"title": "Loved by everyone", "minutes": 0, "reviews": 95, "reviewScore": 9, "metacritic": 96, "genres": [1, 3, 2, 25], "developer": "Night Ferry"},
+      "band": "NeverPlayed", "modes": ["NeverPlayed", "Acclaimed"], "affinity": 2.25,
+      "says": {
+        "en-US": {"reasons": ["Never opened", "Acclaimed: 95% positive reviews"], "activity": "Never opened · 95% positive", "description": "Action, RPG, Strategy · Night Ferry"},
+        "pt-BR": {"reasons": ["Nunca foi aberto", "Aclamado: 95% de avaliações positivas"], "activity": "Nunca aberto · 95% positivas", "description": "Ação, RPG, Estratégia · Night Ferry"}
+      }
+    },
+    {
+      "facts": {"title": "Roguelike", "tags": [1716]},
+      "band": null, "modes": ["QuickSession"], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": ["Suits a short session"]},
+        "pt-BR": {"reasons": ["Combina com uma sessão curta"]}
+      }
+    },
+    {
+      "facts": {"title": "Roguelike with a role", "tags": [1716, 122]},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": []},
+        "pt-BR": {"reasons": []}
+      }
+    },
+    {
+      "facts": {"title": "Seventh tag", "tags": [1, 2, 3, 4, 5, 6, 1716]},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": []},
+        "pt-BR": {"reasons": []}
+      }
+    },
+    {
+      "facts": {"title": "Sixth tag", "tags": [1, 2, 3, 4, 5, 1716]},
+      "band": null, "modes": ["QuickSession"], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": ["Suits a short session"]},
+        "pt-BR": {"reasons": ["Combina com uma sessão curta"]}
+      }
+    },
+    {
+      "facts": {"title": "Racing", "genres": [9]},
+      "band": null, "modes": ["QuickSession"], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": ["Suits a short session"], "description": "Racing"},
+        "pt-BR": {"reasons": ["Combina com uma sessão curta"], "description": "Corrida"}
+      }
+    },
+    {
+      "facts": {"title": "Open world racing", "genres": [9], "tags": [1695]},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "description": "Racing"},
+        "pt-BR": {"reasons": [], "description": "Corrida"}
+      }
+    },
+    {
+      "facts": {"title": "Casual novel", "genres": [4], "tags": [3799, 1664]},
+      "band": null, "modes": [], "affinity": 1,
+      "says": {
+        "en-US": {"reasons": [], "description": "Casual"},
+        "pt-BR": {"reasons": [], "description": "Casual"}
+      }
+    },
+    {
+      "facts": {"title": "Worn out", "minutes": 60000, "recentMinutes": 600, "idleDays": 3, "reviews": 40, "reviewScore": 4, "installed": true, "size": 107374182400, "genres": [18, 28, 999], "developer": "Kite & Key"},
+      "band": "OverHundredHours", "modes": ["Continue", "QuickSession"], "affinity": 0.139725,
+      "says": {
+        "en-US": {"reasons": ["Last played 3 days ago", "Suits a short session"], "activity": "1,000 h · 3 days ago · 40% positive", "description": "Sports, Simulation · Kite & Key"},
+        "pt-BR": {"reasons": ["Última sessão há 3 dias", "Combina com uma sessão curta"], "activity": "1.000 h · há 3 dias · 40% positivas", "description": "Esportes, Simulação · Kite & Key"}
+      }
+    },
+    {
+      "facts": {"title": "Score album", "minutes": 0, "category": "soundtrack"},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.5,
+      "says": {
+        "en-US": {"reasons": ["Never opened"], "activity": "Never opened"},
+        "pt-BR": {"reasons": ["Nunca foi aberto"], "activity": "Nunca aberto"}
+      }
+    },
+    {
+      "facts": {"title": "Level editor", "minutes": 90, "category": "tool"},
+      "band": "OneToFiveHours", "modes": ["SecondChance"], "affinity": 1.1,
+      "says": {
+        "en-US": {"reasons": ["Only 1.5 h played so far"], "activity": "1.5 h"},
+        "pt-BR": {"reasons": ["Só 1,5 h de jogo até hoje"], "activity": "1,5 h"}
+      }
+    },
+    {
+      "facts": {"title": "Expansion", "minutes": 0, "category": "dlc"},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.5,
+      "says": {
+        "en-US": {"reasons": ["Never opened"], "activity": "Never opened"},
+        "pt-BR": {"reasons": ["Nunca foi aberto"], "activity": "Nunca aberto"}
+      }
+    },
+    {
+      "facts": {"title": "Uncategorized", "minutes": 0, "category": "unknown", "genres": [2, 999]},
+      "band": "NeverPlayed", "modes": ["NeverPlayed"], "affinity": 1.5,
+      "says": {
+        "en-US": {"reasons": ["Never opened"], "activity": "Never opened", "description": "Strategy"},
+        "pt-BR": {"reasons": ["Nunca foi aberto"], "activity": "Nunca aberto", "description": "Estratégia"}
+      }
+    }
+  ],
+  "report": {
+    "en-US": {
+      "headline": "28%",
+      "quip": "You can call it a backlog. You can also call it a problem.",
+      "tiles": [
+        "Games: 53",
+        "Never opened: 11",
+        "Playtime: 1,383 h",
+        "Last 2 weeks: 16 h"
+      ],
+      "playtimeBars": [
+        "Never opened: 11 games, 29% of the total.",
+        "Under 1 h: 5 games, 13% of the total.",
+        "1 to 5 h: 6 games, 16% of the total.",
+        "5 to 20 h: 9 games, 24% of the total.",
+        "20 to 100 h: 5 games, 13% of the total.",
+        "Over 100 h: 2 games, 5% of the total."
+      ],
+      "genreBars": [
+        "Strategy: 2 games. Never opened: 2. Playtime: 0 min.",
+        "Racing: 2 games. Never opened: 0. Playtime: 0 min.",
+        "Adventure: 2 games. Never opened: 2. Playtime: 0 min.",
+        "Action: 1 game. Never opened: 1. Playtime: 0 min.",
+        "RPG: 1 game. Never opened: 1. Playtime: 0 min.",
+        "Casual: 1 game. Never opened: 0. Playtime: 0 min.",
+        "Sports: 1 game. Never opened: 0. Playtime: 1,000 h."
+      ],
+      "mostPlayed": [
+        "Worn out: 1,000 h",
+        "A hundred hours: 100 h",
+        "Almost a hundred hours: 100 h",
+        "Played just under two weeks ago: 21 h",
+        "Played two weeks ago: 21 h"
+      ],
+      "mostPlayedHelp": "These add up to 90% of everything you have played.",
+      "forgottenGems": [
+        "Loved: 97%",
+        "Loved by everyone: 95%",
+        "Overwhelming without a share: ",
+        "Very positive: 92%",
+        "Loved by critics only: 55%"
+      ],
+      "forgottenGemsHelp": "Acclaimed and practically untouched.",
+      "idleGames": [
+        "Untouched installed: 60 GB",
+        "Untouched small: 700 MB"
+      ],
+      "idleHelp": "Installed and never opened: 3 games, using 60.7 GB.",
+      "projection": "Untouched pile: 11 games. Assuming 10 h per game and your pace over the last two weeks (16 h), you will be done in 3 months.",
+      "untracked": "No activity record: 14 games. Left out of the percentages."
+    },
+    "pt-BR": {
+      "headline": "28%",
+      "quip": "Dá para chamar de backlog. Dá para chamar de problema também.",
+      "tiles": [
+        "Jogos: 53",
+        "Nunca abertos: 11",
+        "Tempo de jogo: 1.383 h",
+        "Últimas 2 semanas: 16 h"
+      ],
+      "playtimeBars": [
+        "Nunca abertos: 11 jogos, 29% do total.",
+        "Menos de 1 h: 5 jogos, 13% do total.",
+        "1 a 5 h: 6 jogos, 16% do total.",
+        "5 a 20 h: 9 jogos, 24% do total.",
+        "20 a 100 h: 5 jogos, 13% do total.",
+        "Mais de 100 h: 2 jogos, 5% do total."
+      ],
+      "genreBars": [
+        "Estratégia: 2 jogos. Nunca abertos: 2. Tempo de jogo: 0 min.",
+        "Corrida: 2 jogos. Nunca abertos: 0. Tempo de jogo: 0 min.",
+        "Aventura: 2 jogos. Nunca abertos: 2. Tempo de jogo: 0 min.",
+        "Ação: 1 jogo. Nunca abertos: 1. Tempo de jogo: 0 min.",
+        "RPG: 1 jogo. Nunca abertos: 1. Tempo de jogo: 0 min.",
+        "Casual: 1 jogo. Nunca abertos: 0. Tempo de jogo: 0 min.",
+        "Esportes: 1 jogo. Nunca abertos: 0. Tempo de jogo: 1.000 h."
+      ],
+      "mostPlayed": [
+        "Worn out: 1.000 h",
+        "A hundred hours: 100 h",
+        "Almost a hundred hours: 100 h",
+        "Played just under two weeks ago: 21 h",
+        "Played two weeks ago: 21 h"
+      ],
+      "mostPlayedHelp": "Estes somam 90% de tudo o que você já jogou.",
+      "forgottenGems": [
+        "Loved: 97%",
+        "Loved by everyone: 95%",
+        "Overwhelming without a share: ",
+        "Very positive: 92%",
+        "Loved by critics only: 55%"
+      ],
+      "forgottenGemsHelp": "Aclamados e praticamente intocados.",
+      "idleGames": [
+        "Untouched installed: 60 GB",
+        "Untouched small: 700 MB"
+      ],
+      "idleHelp": "Instalados e nunca abertos: 3 jogos, ocupando 60,7 GB.",
+      "projection": "Pilha intocada: 11 jogos. Supondo 10 h por jogo e o ritmo das últimas duas semanas (16 h), você termina em 3 meses.",
+      "untracked": "Sem registro de atividade e fora dos percentuais: 14 jogos."
+    }
+  },
+  "texts": [
+    {"kind": "playtime", "value": 0, "en-US": "0 min", "pt-BR": "0 min"},
+    {"kind": "playtime", "value": 1, "en-US": "1 min", "pt-BR": "1 min"},
+    {"kind": "playtime", "value": 59, "en-US": "59 min", "pt-BR": "59 min"},
+    {"kind": "playtime", "value": 60, "en-US": "1 h", "pt-BR": "1 h"},
+    {"kind": "playtime", "value": 63, "en-US": "1.1 h", "pt-BR": "1,1 h"},
+    {"kind": "playtime", "value": 69, "en-US": "1.2 h", "pt-BR": "1,2 h"},
+    {"kind": "playtime", "value": 75, "en-US": "1.3 h", "pt-BR": "1,3 h"},
+    {"kind": "playtime", "value": 90, "en-US": "1.5 h", "pt-BR": "1,5 h"},
+    {"kind": "playtime", "value": 210, "en-US": "3.5 h", "pt-BR": "3,5 h"},
+    {"kind": "playtime", "value": 594, "en-US": "9.9 h", "pt-BR": "9,9 h"},
+    {"kind": "playtime", "value": 597, "en-US": "10 h", "pt-BR": "10 h"},
+    {"kind": "playtime", "value": 600, "en-US": "10 h", "pt-BR": "10 h"},
+    {"kind": "playtime", "value": 629, "en-US": "10 h", "pt-BR": "10 h"},
+    {"kind": "playtime", "value": 630, "en-US": "10 h", "pt-BR": "10 h"},
+    {"kind": "playtime", "value": 631, "en-US": "11 h", "pt-BR": "11 h"},
+    {"kind": "playtime", "value": 1250, "en-US": "21 h", "pt-BR": "21 h"},
+    {"kind": "playtime", "value": 60000, "en-US": "1,000 h", "pt-BR": "1.000 h"},
+    {"kind": "playtime", "value": 74040, "en-US": "1,234 h", "pt-BR": "1.234 h"},
+    {"kind": "span", "value": 0, "en-US": "1 day", "pt-BR": "1 dia"},
+    {"kind": "span", "value": 0.4, "en-US": "1 day", "pt-BR": "1 dia"},
+    {"kind": "span", "value": 1, "en-US": "1 day", "pt-BR": "1 dia"},
+    {"kind": "span", "value": 1.5, "en-US": "2 days", "pt-BR": "2 dias"},
+    {"kind": "span", "value": 2.5, "en-US": "2 days", "pt-BR": "2 dias"},
+    {"kind": "span", "value": 5, "en-US": "5 days", "pt-BR": "5 dias"},
+    {"kind": "span", "value": 59, "en-US": "59 days", "pt-BR": "59 dias"},
+    {"kind": "span", "value": 60, "en-US": "2 months", "pt-BR": "2 meses"},
+    {"kind": "span", "value": 89, "en-US": "2 months", "pt-BR": "2 meses"},
+    {"kind": "span", "value": 90, "en-US": "3 months", "pt-BR": "3 meses"},
+    {"kind": "span", "value": 365, "en-US": "12 months", "pt-BR": "12 meses"},
+    {"kind": "span", "value": 730, "en-US": "24 months", "pt-BR": "24 meses"},
+    {"kind": "span", "value": 731, "en-US": "2 years", "pt-BR": "2 anos"},
+    {"kind": "span", "value": 1100, "en-US": "3 years", "pt-BR": "3 anos"},
+    {"kind": "span", "value": 36525, "en-US": "100 years", "pt-BR": "100 anos"},
+    {"kind": "span", "value": 365000, "en-US": "999 years", "pt-BR": "999 anos"},
+    {"kind": "forecast", "value": 59, "en-US": "59 days", "pt-BR": "59 dias"},
+    {"kind": "forecast", "value": 74, "en-US": "2 months", "pt-BR": "2 meses"},
+    {"kind": "forecast", "value": 75, "en-US": "3 months", "pt-BR": "3 meses"},
+    {"kind": "forecast", "value": 147, "en-US": "5 months", "pt-BR": "5 meses"},
+    {"kind": "forecast", "value": 730, "en-US": "24 months", "pt-BR": "24 meses"},
+    {"kind": "forecast", "value": 731, "en-US": "2 years", "pt-BR": "2 anos"},
+    {"kind": "forecast", "value": 914, "en-US": "3 years", "pt-BR": "3 anos"},
+    {"kind": "forecast", "value": 365000, "en-US": "999 years", "pt-BR": "999 anos"},
+    {"kind": "size", "value": 0, "en-US": "0 MB", "pt-BR": "0 MB"},
+    {"kind": "size", "value": 1048576, "en-US": "1 MB", "pt-BR": "1 MB"},
+    {"kind": "size", "value": 734003200, "en-US": "700 MB", "pt-BR": "700 MB"},
+    {"kind": "size", "value": 1073741823, "en-US": "1,024 MB", "pt-BR": "1.024 MB"},
+    {"kind": "size", "value": 1073741824, "en-US": "1 GB", "pt-BR": "1 GB"},
+    {"kind": "size", "value": 1610612736, "en-US": "1.5 GB", "pt-BR": "1,5 GB"},
+    {"kind": "size", "value": 5000000000, "en-US": "4.7 GB", "pt-BR": "4,7 GB"},
+    {"kind": "size", "value": 107374182400, "en-US": "100 GB", "pt-BR": "100 GB"},
+    {"kind": "size", "value": 1649267441664, "en-US": "1,536 GB", "pt-BR": "1.536 GB"},
+    {"kind": "percentage", "value": 0, "en-US": "0%", "pt-BR": "0%"},
+    {"kind": "percentage", "value": 0.004, "en-US": "<1%", "pt-BR": "<1%"},
+    {"kind": "percentage", "value": 0.01, "en-US": "1%", "pt-BR": "1%"},
+    {"kind": "percentage", "value": 0.254, "en-US": "25%", "pt-BR": "25%"},
+    {"kind": "percentage", "value": 0.5, "en-US": "50%", "pt-BR": "50%"},
+    {"kind": "percentage", "value": 0.996, "en-US": "99%", "pt-BR": "99%"},
+    {"kind": "percentage", "value": 0.9901, "en-US": "99%", "pt-BR": "99%"},
+    {"kind": "percentage", "value": 0.99, "en-US": "99%", "pt-BR": "99%"},
+    {"kind": "percentage", "value": 1, "en-US": "100%", "pt-BR": "100%"},
+    {"kind": "quip", "value": 0, "en-US": "Nothing untouched. There goes my joke.", "pt-BR": "Nada parado. Fiquei sem material para a piada."},
+    {"kind": "quip", "value": 0.24, "en-US": "Suspiciously responsible.", "pt-BR": "Suspeitosamente responsável."},
+    {"kind": "quip", "value": 0.25, "en-US": "You can call it a backlog. You can also call it a problem.", "pt-BR": "Dá para chamar de backlog. Dá para chamar de problema também."},
+    {"kind": "quip", "value": 0.5, "en-US": "You can call it a backlog. You can also call it a problem.", "pt-BR": "Dá para chamar de backlog. Dá para chamar de problema também."},
+    {"kind": "quip", "value": 0.51, "en-US": "More than half, bought on pure faith.", "pt-BR": "Mais da metade comprada por pura fé."},
+    {"kind": "quip", "value": 0.74, "en-US": "More than half, bought on pure faith.", "pt-BR": "Mais da metade comprada por pura fé."},
+    {"kind": "quip", "value": 0.75, "en-US": "Technically, you collect icons.", "pt-BR": "Tecnicamente, você coleciona ícones."},
+    {"kind": "quip", "value": 1, "en-US": "Technically, you collect icons.", "pt-BR": "Tecnicamente, você coleciona ícones."},
+    {"kind": "odds", "value": 0.0001, "en-US": "<0.1%", "pt-BR": "<0,1%"},
+    {"kind": "odds", "value": 0.001, "en-US": "0.1%", "pt-BR": "0,1%"},
+    {"kind": "odds", "value": 0.0042, "en-US": "0.4%", "pt-BR": "0,4%"},
+    {"kind": "odds", "value": 0.05, "en-US": "5.0%", "pt-BR": "5,0%"},
+    {"kind": "odds", "value": 0.0999, "en-US": "10.0%", "pt-BR": "10,0%"},
+    {"kind": "odds", "value": 0.1, "en-US": "10%", "pt-BR": "10%"},
+    {"kind": "odds", "value": 0.25, "en-US": "25%", "pt-BR": "25%"},
+    {"kind": "odds", "value": 1, "en-US": "100%", "pt-BR": "100%"},
+    {"kind": "number", "value": 0, "en-US": "0", "pt-BR": "0"},
+    {"kind": "number", "value": 7, "en-US": "7", "pt-BR": "7"},
+    {"kind": "number", "value": 999, "en-US": "999", "pt-BR": "999"},
+    {"kind": "number", "value": 1234, "en-US": "1,234", "pt-BR": "1.234"},
+    {"kind": "number", "value": 1234567, "en-US": "1,234,567", "pt-BR": "1.234.567"}
+  ],
+  "duelSizes": [[0, 0], [1, 0], [2, 2], [3, 2], [4, 4], [7, 4], [8, 8], [500, 8]],
+  "duels": [
+    {"contenders": "AB", "choices": "R", "matches": ["2, 1 of 1: A x B (AB)"], "champion": "B"},
+    {
+      "contenders": "ABCD", "choices": "LRR",
+      "matches": ["4, 1 of 2: A x B (ABCD)", "4, 2 of 2: C x D (ACD)", "2, 1 of 1: A x D (AD)"],
+      "champion": "D"
+    },
+    {
+      "contenders": "ABCDEFGH", "choices": "LRLRRLL",
+      "matches": [
+        "8, 1 of 4: A x B (ABCDEFGH)", "8, 2 of 4: C x D (ACDEFGH)", "8, 3 of 4: E x F (ADEFGH)", "8, 4 of 4: G x H (ADEGH)",
+        "4, 1 of 2: A x D (ADEH)", "4, 2 of 2: E x H (DEH)", "2, 1 of 1: D x E (DE)"
+      ],
+      "champion": "D"
+    }
+  ],
+  "quickSessionTags": [1664, 1665, 1666, 1716, 1743, 1752, 1770, 1773, 3959, 4158, 4255, 4885, 5154, 6621, 7178, 8093, 10437, 13070, 22955, 24003, 42804, 723991, 791774, 1091588],
+  "longCommitmentTags": [122, 1670, 1695, 1754, 3799, 4231, 4328, 4364, 4434, 4474, 10695, 17305, 21725, 220585, 1100689]
+}

@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Presentation\SteamBacklogPicker.UI\SteamBacklogPicker.UI.csproj" />
+    <ProjectReference Include="..\..\TestUtilities\WorkspaceTestUtilities\WorkspaceTestUtilities.csproj" />
   </ItemGroup>
 </Project>

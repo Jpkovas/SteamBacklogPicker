@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 private enum LayoutMetrics {
@@ -16,10 +15,12 @@ struct ContentView: View {
             HeaderView()
 
             HStack(spacing: 24) {
-                FilterSidebarView()
-                    .frame(width: LayoutMetrics.sidebarWidth)
+                if showsFilters {
+                    FilterSidebarView()
+                        .frame(width: LayoutMetrics.sidebarWidth)
+                }
 
-                GameDetailView()
+                page
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -38,6 +39,31 @@ struct ContentView: View {
                 endPoint: .bottomTrailing
             )
         )
+        .onChange(of: store.statusMessage) { ScreenReader.announce($0) }
+    }
+
+    /// The report ignores the filters, and a duel that started already has its games.
+    private var showsFilters: Bool {
+        switch store.page {
+        case .discover:
+            return true
+        case .duel:
+            return store.duel == nil
+        case .insights:
+            return false
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        switch store.page {
+        case .discover:
+            GameDetailView()
+        case .duel:
+            DuelPage()
+        case .insights:
+            InsightsPage()
+        }
     }
 }
 
@@ -45,6 +71,45 @@ private struct HeaderView: View {
     @EnvironmentObject private var store: AppStore
 
     var body: some View {
+        // Two sides of the same width keep the page selector in the middle of the window.
+        HStack(spacing: 14) {
+            title
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Picker(store.text("Menu_View"), selection: $store.page) {
+                ForEach(AppPage.allCases) { page in
+                    Text(store.text("Workspace_" + page.rawValue)).tag(page)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 240)
+            .accessibilityIdentifier("PageSelector")
+
+            Picker("", selection: $store.language) {
+                Text("BR").tag(AppLanguage.portuguese)
+                Text("US").tag(AppLanguage.english)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 112)
+            .help("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
+            .accessibilityIdentifier("LanguageSelector")
+            .accessibilityLabel("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .frame(maxWidth: LayoutMetrics.contentMaxWidth)
+        .padding(.horizontal, LayoutMetrics.bodyHorizontalPadding)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(.separator)
+                .frame(height: 1)
+        }
+    }
+
+    private var title: some View {
         HStack(spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -73,29 +138,6 @@ private struct HeaderView: View {
                     .font(.system(size: 13))
                     .lineLimit(1)
             }
-
-            Spacer()
-
-            Picker("", selection: $store.language) {
-                Text("BR").tag(AppLanguage.portuguese)
-                Text("US").tag(AppLanguage.english)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 112)
-            .help("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
-            .accessibilityIdentifier("LanguageSelector")
-            .accessibilityLabel("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(maxWidth: LayoutMetrics.contentMaxWidth)
-        .padding(.horizontal, LayoutMetrics.bodyHorizontalPadding)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity)
-        .background(.regularMaterial)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(.separator)
-                .frame(height: 1)
         }
     }
 }
@@ -105,12 +147,16 @@ private struct FilterSidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(store.text("Filters_Title"))
-                .font(.system(size: 20, weight: .semibold))
-                .padding(.bottom, 16)
-
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    DrawModePicker()
+
+                    Text(store.text("Filters_Title"))
+                        .font(.system(size: 20, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+
                     Toggle(store.text("Filters_RequireInstalled"), isOn: $store.preferences.filters.requireInstalled)
                         .accessibilityIdentifier("Filters_RequireInstalled")
                     Toggle(store.text("Filters_ExcludeDeckUnsupported"), isOn: $store.preferences.filters.excludeDeckUnsupported)
@@ -119,6 +165,7 @@ private struct FilterSidebarView: View {
                         .accessibilityIdentifier("Filters_RequireMacCompatible")
 
                     SectionLabel(store.text("Filters_ContentTypesLabel"))
+                        .padding(.top, 12)
                     Toggle(store.text("Filters_IncludeGames"), isOn: store.bindingForCategory(.game))
                         .accessibilityIdentifier("Filters_IncludeGames")
                     Toggle(store.text("Filters_IncludeSoundtracks"), isOn: store.bindingForCategory(.soundtrack))
@@ -133,10 +180,12 @@ private struct FilterSidebarView: View {
                         .accessibilityIdentifier("Filters_IncludeOther")
 
                     SectionLabel(store.text("Filters_StorefrontsLabel"))
+                        .padding(.top, 12)
                     Toggle(store.text("Filters_IncludeSteam"), isOn: steamStorefrontBinding)
                         .accessibilityIdentifier("Filters_IncludeSteam")
 
                     SectionLabel(store.text("Filters_CollectionLabel"))
+                        .padding(.top, 12)
                     CollectionMenu()
                 }
                 .toggleStyle(.checkbox)
@@ -161,19 +210,22 @@ private struct FilterSidebarView: View {
             .accessibilityIdentifier("Filters_RefreshButton")
             .accessibilityLabel(store.text("Filters_RefreshButton_Automation"))
 
-            Button {
-                Task { await store.drawGame() }
-            } label: {
-                Label(store.text("Filters_DrawButton"), systemImage: "shuffle")
-                    .frame(maxWidth: .infinity)
+            // The duel has its own way to start.
+            if store.page == .discover {
+                Button {
+                    Task { await store.drawGame() }
+                } label: {
+                    Label(store.text("Filters_DrawButton"), systemImage: "shuffle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!store.canDraw)
+                .padding(.top, 10)
+                .help(store.text("Filters_DrawButton_HelpText"))
+                .accessibilityIdentifier("Filters_DrawButton")
+                .accessibilityLabel(store.text("Filters_DrawButton_Automation"))
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(!store.canDraw)
-            .padding(.top, 10)
-            .help(store.text("Filters_DrawButton_HelpText"))
-            .accessibilityIdentifier("Filters_DrawButton")
-            .accessibilityLabel(store.text("Filters_DrawButton_Automation"))
 
             HStack(alignment: .top, spacing: 10) {
                 Circle()
@@ -270,23 +322,16 @@ private struct CollectionMenu: View {
     }
 }
 
-private struct SectionLabel: View {
-    let title: String
-
-    init(_ title: String) {
-        self.title = title
-    }
-
-    var body: some View {
-        Text(title)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .padding(.top, 12)
-    }
-}
-
 private struct GameDetailView: View {
     @EnvironmentObject private var store: AppStore
+
+    private var title: String {
+        store.selectedGame?.title ?? store.text("GameDetails_NoSelectionTitle")
+    }
+
+    private var installationState: String {
+        store.selectedGame.map(store.installStateText) ?? store.text("GameDetails_InstallState_Unknown")
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -296,12 +341,19 @@ private struct GameDetailView: View {
                         Text(store.text("GameDetails_NextGameTitle"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
-                        Text(store.selectedGame?.title ?? store.text("GameDetails_NoSelectionTitle"))
+                        Text(title)
                             .font(.system(size: 34, weight: .bold))
                             .lineLimit(2)
                             .minimumScaleFactor(0.7)
                             .accessibilityIdentifier("GameDetails_SelectedTitle")
                             .accessibilityLabel(store.text("GameDetails_SelectedTitleAutomation"))
+                            .accessibilityValue(title)
+                        if let summary = store.drawSummary {
+                            Text(summary)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("GameDetails_DrawSummary")
+                        }
                     }
 
                     Spacer()
@@ -315,41 +367,42 @@ private struct GameDetailView: View {
                     }
                 }
 
-                GameArtworkView(
-                    game: store.selectedGame,
-                    isDrawing: store.isDrawing,
-                    noSelectionTitle: store.text("GameDetails_NoSelectionTitle"),
-                    noCoverTitle: store.text("GameDetails_NoCoverTitle"),
-                    noCoverSubtitle: store.text("GameDetails_NoCoverSubtitle"),
-                    drawPrompt: store.text("GameDetails_DrawPrompt"),
-                    drawingText: store.text("Status_Drawing")
-                )
-                .frame(height: artworkHeight(for: geometry.size.height))
+                Group {
+                    if store.selectedGame == nil {
+                        artwork
+                            .frame(maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 18) {
+                                artwork
+                                    .frame(height: artworkHeight(for: geometry.size.height))
+                                SelectionDetails()
+                                TagCloud(tags: store.selectedGameTags)
+                            }
+                        }
+                    }
+                }
                 .padding(.top, 18)
 
-                HStack(alignment: .bottom, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(store.selectedGame.map(store.installStateText) ?? store.text("GameDetails_InstallState_Unknown"))
-                            .font(.system(size: 14, weight: .semibold))
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .layoutPriority(1)
-                            .accessibilityIdentifier("GameDetails_InstallationStatus")
-                            .accessibilityLabel(store.text("GameDetails_InstallationAutomation"))
-
-                        TagCloud(tags: store.selectedGameTags)
-                    }
-                    .layoutPriority(1)
-                    .frame(maxWidth: 520, alignment: .leading)
+                HStack(spacing: 16) {
+                    Text(installationState)
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("GameDetails_InstallationStatus")
+                        .accessibilityLabel(store.text("GameDetails_InstallationAutomation"))
+                        .accessibilityValue(installationState)
 
                     Spacer()
 
                     HStack(spacing: 10) {
-                        Button(store.text("GameDetails_InstallButton")) {
+                        Button {
                             store.installSelectedGame()
+                        } label: {
+                            Text(store.text("GameDetails_InstallButton"))
+                                .frame(width: 84)
                         }
                         .controlSize(.large)
-                        .frame(width: 104)
                         .disabled(!store.canInstallSelectedGame)
                         .accessibilityIdentifier("GameDetails_InstallButton")
                         .accessibilityLabel(store.text("GameDetails_InstallButton_Automation"))
@@ -390,8 +443,21 @@ private struct GameDetailView: View {
         .accessibilityLabel(store.text("GameDetails_PanelAutomationName"))
     }
 
+    private var artwork: some View {
+        GameArtworkView(
+            game: store.selectedGame,
+            isDrawing: store.isDrawing,
+            noSelectionTitle: store.text("GameDetails_NoSelectionTitle"),
+            noCoverTitle: store.text("GameDetails_NoCoverTitle"),
+            noCoverSubtitle: store.text("GameDetails_NoCoverSubtitle"),
+            drawPrompt: store.text("GameDetails_DrawPrompt"),
+            drawingText: store.text("Status_Drawing")
+        )
+    }
+
+    /// Leaves room for the reasons and the facts, which matter as much as the picture.
     private func artworkHeight(for availableHeight: CGFloat) -> CGFloat {
-        min(410, max(260, availableHeight - 176))
+        min(310, max(180, availableHeight * 0.42))
     }
 }
 
@@ -409,15 +475,12 @@ private struct GameArtworkView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color(nsColor: .textBackgroundColor).opacity(0.55))
 
-            let artworkURLs = game?.artworkURLs ?? []
-            if !artworkURLs.isEmpty {
-                FallbackArtworkImage(urls: artworkURLs) {
-                    placeholder
-                }
-                .id(game?.id ?? "empty")
-            } else {
+            GameArtwork(urls: game?.artworkURLs ?? []) {
                 placeholder
+                    // The veil is not dark enough to hide a text behind another one.
+                    .opacity(isDrawing ? 0 : 1)
             }
+            .id(game?.id ?? "empty")
 
             if isDrawing {
                 Rectangle()
@@ -429,6 +492,8 @@ private struct GameArtworkView: View {
                         .foregroundStyle(.secondary)
                         .font(.system(size: 15, weight: .medium))
                 }
+                // The veil is dark in both appearances.
+                .environment(\.colorScheme, .dark)
                 .accessibilityIdentifier("GameDetails_DrawingOverlay")
                 .accessibilityLabel(drawingText)
             }
@@ -453,64 +518,6 @@ private struct GameArtworkView: View {
                 .frame(maxWidth: 360)
         }
         .padding(24)
-    }
-}
-
-private struct FallbackArtworkImage<Placeholder: View>: View {
-    let urls: [URL]
-    @ViewBuilder let placeholder: () -> Placeholder
-    @State private var currentIndex = 0
-
-    var body: some View {
-        if currentIndex < urls.count {
-            ArtworkCandidateImage(url: urls[currentIndex], onFailure: showNextCandidate)
-        } else {
-            placeholder()
-        }
-    }
-
-    private func showNextCandidate() {
-        guard currentIndex < urls.count else { return }
-        DispatchQueue.main.async {
-            currentIndex += 1
-        }
-    }
-}
-
-private struct ArtworkCandidateImage: View {
-    let url: URL
-    let onFailure: () -> Void
-
-    var body: some View {
-        if url.isFileURL {
-            if let image = NSImage(contentsOf: url) {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(2)
-            } else {
-                ProgressView()
-                    .onAppear(perform: onFailure)
-            }
-        } else {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case let .success(image):
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .padding(2)
-                case .empty:
-                    ProgressView()
-                case .failure:
-                    ProgressView()
-                        .onAppear(perform: onFailure)
-                @unknown default:
-                    ProgressView()
-                        .onAppear(perform: onFailure)
-                }
-            }
-        }
     }
 }
 
@@ -545,22 +552,5 @@ private struct TagCloud: View {
 
     private var hiddenCount: Int {
         max(0, tags.count - visibleTags.count)
-    }
-}
-
-private struct CardSurfaceModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(.separator.opacity(0.65))
-            }
-    }
-}
-
-private extension View {
-    func cardSurface() -> some View {
-        modifier(CardSurfaceModifier())
     }
 }

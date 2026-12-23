@@ -19,6 +19,13 @@ final class VDFNode {
         children.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 
+    /// Every node with this name, at any depth.
+    func descendants(named name: String) -> [VDFNode] {
+        allChildren.flatMap { child in
+            (child.name.caseInsensitiveCompare(name) == .orderedSame ? [child] : []) + child.descendants(named: name)
+        }
+    }
+
     func path(_ names: String...) -> VDFNode? {
         names.reduce(self as VDFNode?) { node, name in
             node?.child(name)

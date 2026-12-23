@@ -44,6 +44,11 @@ public sealed class SteamLibraryProvider : IGameLibraryProvider
             static pair => GameIdentifier.ForSteam(pair.Key),
             static pair => pair.Value);
         var collectionDefinitions = _fallback.GetCollections();
+        // Steam installs tools such as Proton without ever mentioning them in the profile.
+        var unlistedApps = _fallback.DescribeApps(installedGames
+            .Select(static game => game.SteamAppId ?? 0)
+            .Where(appId => appId != 0 && !knownSteamApps.ContainsKey(appId))
+            .ToArray());
 
         var results = new Dictionary<GameIdentifier, GameEntry>();
         foreach (var game in installedGames)
@@ -68,20 +73,7 @@ public sealed class SteamLibraryProvider : IGameLibraryProvider
                     enriched = enriched with { Tags = combinedTags };
                 }
 
-                if (definition.StoreCategoryIds.Count > 0)
-                {
-                    enriched = enriched with { StoreCategoryIds = definition.StoreCategoryIds };
-                }
-
-                if (definition.DeckCompatibility != SteamDeckCompatibility.Unknown)
-                {
-                    enriched = enriched with { DeckCompatibility = definition.DeckCompatibility };
-                }
-
-                if (definition.SupportedPlatforms.Count > 0)
-                {
-                    enriched = enriched with { SupportedPlatforms = definition.SupportedPlatforms };
-                }
+                enriched = enriched.WithStoreData(definition).WithActivity(definition);
 
                 var category = MapProductCategory(definition.Type);
                 if (enriched.ProductCategory != category)
@@ -94,6 +86,10 @@ public sealed class SteamLibraryProvider : IGameLibraryProvider
                     enriched = enriched with { OwnershipType = definition.OwnershipType };
                 }
                 // Metadata never promotes installation; keep manifest/native evidence.
+            }
+            else if (game.SteamAppId is { } appId && unlistedApps.TryGetValue(appId, out var app))
+            {
+                enriched = enriched.WithStoreData(app) with { ProductCategory = MapProductCategory(app.Type) };
             }
 
             results[id] = enriched;
@@ -124,11 +120,8 @@ public sealed class SteamLibraryProvider : IGameLibraryProvider
                 OwnershipType = ownership,
                 InstallState = installState,
                 ProductCategory = category,
-                Tags = definition.Collections ?? Array.Empty<string>(),
-                StoreCategoryIds = definition.StoreCategoryIds ?? Array.Empty<int>(),
-                DeckCompatibility = definition.DeckCompatibility,
-                SupportedPlatforms = definition.SupportedPlatforms
-            };
+                Tags = definition.Collections
+            }.WithStoreData(definition).WithActivity(definition);
         }
 
         if (collectionDefinitions.Count > 0)

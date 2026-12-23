@@ -350,6 +350,35 @@ public sealed class SteamVdfFallbackTests : IDisposable
         Assert.Contains(90u, fallback.GetKnownApps().Keys);
     }
 
+    [Fact]
+    public void GetKnownApps_ShouldReadJsonFollowedByTheEndOfAnOlderText()
+    {
+        var config = Path.Combine(_steamRoot, "userdata", "76561198000000000", "config");
+        Directory.CreateDirectory(Path.Combine(config, "librarycache"));
+        Directory.CreateDirectory(Path.Combine(config, "cloudstorage"));
+        File.WriteAllText(Path.Combine(config, "librarycache", "90.json"), "{\"data\":{\"name\":\"Cached title\"}}er text\"}}");
+        File.WriteAllText(Path.Combine(config, "cloudstorage", "cloud-storage-namespace-1.json"),
+            "[[\"user-collections.x\",{\"value\":\"{\\\"id\\\":\\\"x\\\",\\\"name\\\":\\\"Later\\\",\\\"added\\\":[90]}\"}]]er text\"}]]");
+        var fallback = CreateFallback();
+
+        var apps = fallback.GetKnownApps();
+
+        Assert.Equal("Cached title", apps[90].Name);
+        Assert.Contains("Later", apps[90].Collections);
+        Assert.Same(apps, fallback.GetKnownApps());
+    }
+
+    [Fact]
+    public void GetKnownApps_ShouldReadAgainAfterAnUnfinishedDocument()
+    {
+        var directory = Path.Combine(_steamRoot, "userdata", "76561198000000000", "config", "librarycache");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "90.json"), "{\"data\":{\"name\":\"Half");
+        var fallback = CreateFallback();
+
+        Assert.NotSame(fallback.GetKnownApps(), fallback.GetKnownApps());
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("[[5,{}]]")]

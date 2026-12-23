@@ -49,8 +49,10 @@ public sealed class LibraryExportTests : IDisposable
         var lines = Encoding.UTF8.GetString(bytes).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         lines.Should().HaveCount(4);
         lines[0].Should().Be(string.Join(',', LibraryExporter.CsvColumns));
-        lines[1].Should().Be("10,Steam,10,Owned game,Owned,Installed,Game,None,2048,2024-05-01T12:30:00Z,Verified,Windows|Linux,RPG|Favorites,2|22");
-        lines[2].Should().Be("20,Steam,20,\"Family, \"\"Shared\"\" Edition\",FamilyShared,Available,Game,Playing,,,Unknown,,,");
+        lines[1].Should().Be("10,Steam,10,Owned game,Owned,Installed,Game,None,2048,2024-05-01T12:30:00Z,Verified,Windows|Linux,RPG|Favorites,2|22"
+            + ",754,30,12,40,RPG|999999,Souls-like,96,94,2022-02-25,\"FromSoftware, Inc.\",Full,english|brazilian");
+        lines[2].Should().Be("20,Steam,20,\"Family, \"\"Shared\"\" Edition\",FamilyShared,Available,Game,Playing,,,Unknown,,,"
+            + ",,,,,,,,,,,Unknown,", "missing data stays empty instead of turning into zeros");
         lines[3].Should().StartWith("30,Steam,30,Legacy share,Unknown,Available,Soundtrack,None");
     }
 
@@ -77,6 +79,12 @@ public sealed class LibraryExportTests : IDisposable
         games[0].GetProperty("steamAppId").GetUInt32().Should().Be(10);
         games[0].GetProperty("platforms").EnumerateArray().Select(value => value.GetString()).Should().Equal("Windows", "Linux");
         games[0].GetProperty("storeCategoryIds").EnumerateArray().Select(value => value.GetInt32()).Should().Equal(2, 22);
+        games[0].GetProperty("playtimeMinutes").GetInt32().Should().Be(754);
+        games[0].GetProperty("genres").EnumerateArray().Select(value => value.GetString()).Should().Equal("RPG", "999999");
+        games[0].GetProperty("releaseDate").GetString().Should().Be("2022-02-25");
+        games[1].GetProperty("playtimeMinutes").ValueKind.Should().Be(JsonValueKind.Null);
+        games[1].GetProperty("releaseDate").ValueKind.Should().Be(JsonValueKind.Null);
+        games[1].GetProperty("tags").GetArrayLength().Should().Be(0);
         games[1].GetProperty("title").GetString().Should().Be("Family, \"Shared\" Edition");
         games[1].GetProperty("ownership").GetString().Should().Be("FamilyShared");
         games[1].GetProperty("sizeOnDiskBytes").ValueKind.Should().Be(JsonValueKind.Null);
@@ -231,6 +239,21 @@ public sealed class LibraryExportTests : IDisposable
             StoreCategoryIds = new[] { 2, 22 },
             DeckCompatibility = SteamDeckCompatibility.Verified,
             SupportedPlatforms = new[] { SteamPlatform.Windows, SteamPlatform.Linux },
+            Playtime = TimeSpan.FromMinutes(754),
+            RecentPlaytime = TimeSpan.FromMinutes(30),
+            Achievements = new AchievementProgress(12, 40),
+            Metadata = new GameMetadata
+            {
+                // The second genre does not exist in the vocabulary.
+                GenreIds = new[] { 3, 999999 },
+                StoreTagIds = new[] { 29482 },
+                ReviewPercentage = 96,
+                MetacriticScore = 94,
+                ReleaseDate = new DateTimeOffset(2022, 2, 25, 0, 0, 0, TimeSpan.Zero),
+                Developer = "FromSoftware, Inc.",
+                ControllerSupport = ControllerSupport.Full,
+                Languages = new[] { "english", "brazilian" },
+            },
         },
         new GameEntry
         {

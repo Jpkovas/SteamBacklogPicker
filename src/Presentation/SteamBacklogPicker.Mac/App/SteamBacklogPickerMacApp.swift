@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 private enum WindowMetrics {
-    static let initialSize = NSSize(width: 900, height: 650)
+    static let initialSize = NSSize(width: 1100, height: 700)
     static let minSize = NSSize(width: 900, height: 650)
     static let maxSize = NSSize(width: 1168, height: 830)
 }
@@ -60,6 +60,13 @@ private final class SteamBacklogPickerMacApp: NSObject, NSApplicationDelegate, N
         }
         if menuItem.action == #selector(drawGame(_:)) {
             return store?.canDraw == true
+        }
+        if menuItem.action == #selector(undoDuel(_:)) {
+            return store?.page == .duel && store?.canUndoDuel == true
+        }
+        if menuItem.action == #selector(showPage(_:)) {
+            menuItem.state = menuItem.representedObject as? String == store?.page.rawValue ? .on : .off
+            return store != nil
         }
         return true
     }
@@ -176,6 +183,33 @@ private final class SteamBacklogPickerMacApp: NSObject, NSApplicationDelegate, N
         fileMenuItem.submenu = fileMenu
         mainMenu.addItem(fileMenuItem)
 
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: menuText("Menu_Edit"))
+        let undoItem = NSMenuItem(
+            title: menuText("Duel_Undo"),
+            action: #selector(undoDuel(_:)),
+            keyEquivalent: "z"
+        )
+        undoItem.target = self
+        editMenu.addItem(undoItem)
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        let viewMenuItem = NSMenuItem()
+        let viewMenu = NSMenu(title: menuText("Menu_View"))
+        for (index, page) in AppPage.allCases.enumerated() {
+            let pageItem = NSMenuItem(
+                title: menuText("Workspace_" + page.rawValue),
+                action: #selector(showPage(_:)),
+                keyEquivalent: String(index + 1)
+            )
+            pageItem.representedObject = page.rawValue
+            pageItem.target = self
+            viewMenu.addItem(pageItem)
+        }
+        viewMenuItem.submenu = viewMenu
+        mainMenu.addItem(viewMenuItem)
+
         NSApp.mainMenu = mainMenu
     }
 
@@ -189,5 +223,15 @@ private final class SteamBacklogPickerMacApp: NSObject, NSApplicationDelegate, N
 
     @objc private func drawGame(_ sender: Any?) {
         Task { await store?.drawGame() }
+    }
+
+    @objc private func undoDuel(_ sender: Any?) {
+        store?.undoDuel()
+    }
+
+    @objc private func showPage(_ sender: NSMenuItem) {
+        guard let rawValue = sender.representedObject as? String, let page = AppPage(rawValue: rawValue) else { return }
+        store?.page = page
+        showMainWindow()
     }
 }

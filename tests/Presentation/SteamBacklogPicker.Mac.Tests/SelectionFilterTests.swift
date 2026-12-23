@@ -280,11 +280,13 @@ final class SelectionFilterTests: XCTestCase {
             initialLanguage: .english
         )
 
+        store.page = .duel
         store.selectedGame = makeGame(appId: 10, installState: .installed)
         store.openSelectedGame()
 
         XCTAssertEqual(openedURLs.map(\.absoluteString), ["steam://run/10"])
         XCTAssertEqual(store.statusMessage, "Could not open the Steam link on this Mac.")
+        XCTAssertEqual(store.page, .discover, "Only this page shows the message.")
         XCTAssertEqual(diagnostics.infoMessages, ["Opening Steam launch URL: steam://run/10"])
         XCTAssertEqual(diagnostics.errorMessages, ["Opening Steam launch URL failed: steam://run/10"])
     }
@@ -482,6 +484,16 @@ final class SelectionFilterTests: XCTestCase {
         XCTAssertEqual(store.eligibleGames().map(\.title), ["Loaded Game"])
     }
 
+    func testCollectionOptionsKeepTheFirstSpellingFound() {
+        let store = makeStore()
+        let names = (10..<30).map { "Shelf \($0)" }
+        store.library = names.enumerated().map { index, name in
+            makeGame(appId: UInt32(index + 1), installState: .available, tags: [name, name.uppercased(), name.lowercased()])
+        }
+
+        XCTAssertEqual(store.collectionOptions, ["No collection"] + names)
+    }
+
     func testCollectionOptionsDeduplicateCaseInsensitiveAndTrimNames() {
         var preferences = SelectionPreferences()
         preferences.filters.requiredCollection = " favorites "
@@ -512,15 +524,7 @@ final class SelectionFilterTests: XCTestCase {
     }
 
     func testPersistedPreferencesRestoreContentFiltersLanguageAndHistory() async {
-        let suiteName = "SteamBacklogPickerMacTests-\(UUID().uuidString)"
-        guard let userDefaults = UserDefaults(suiteName: suiteName) else {
-            XCTFail("Could not create isolated user defaults suite.")
-            return
-        }
-        userDefaults.removePersistentDomain(forName: suiteName)
-        defer {
-            userDefaults.removePersistentDomain(forName: suiteName)
-        }
+        let userDefaults = MemoryDefaults()
 
         let firstStore = makeStore(
             randomDouble: { 0 },
@@ -554,15 +558,7 @@ final class SelectionFilterTests: XCTestCase {
     }
 
     func testPartialPersistedPreferencesDecodeWithDefaultsAndNormalize() {
-        let suiteName = "SteamBacklogPickerMacTests-\(UUID().uuidString)"
-        guard let userDefaults = UserDefaults(suiteName: suiteName) else {
-            XCTFail("Could not create isolated user defaults suite.")
-            return
-        }
-        userDefaults.removePersistentDomain(forName: suiteName)
-        defer {
-            userDefaults.removePersistentDomain(forName: suiteName)
-        }
+        let userDefaults = MemoryDefaults()
 
         let legacyJSON = """
         {

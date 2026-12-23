@@ -11,6 +11,8 @@ public sealed class GameDetailsViewModel : ObservableObject
 {
     private readonly ILocalizationService _localizationService;
     private readonly bool _isPlaceholder;
+    private readonly Func<IReadOnlyList<GameFact>> _describe;
+    private IReadOnlyList<GameFact> _facts;
     private GameLaunchOptions _launchOptions;
     private string _title;
 
@@ -23,7 +25,8 @@ public sealed class GameDetailsViewModel : ObservableObject
         OwnershipType ownershipType,
         IReadOnlyList<string> tags,
         GameLaunchOptions launchOptions,
-        bool isPlaceholder)
+        bool isPlaceholder,
+        Func<IReadOnlyList<GameFact>>? describe = null)
     {
         _localizationService = localizationService ?? throw new ArgumentNullException(nameof(localizationService));
         Id = id;
@@ -34,6 +37,8 @@ public sealed class GameDetailsViewModel : ObservableObject
         Tags = tags;
         _launchOptions = launchOptions ?? GameLaunchOptions.Empty;
         _isPlaceholder = isPlaceholder;
+        _describe = describe ?? Array.Empty<GameFact>;
+        _facts = _describe();
     }
 
     public static GameDetailsViewModel CreateEmpty(ILocalizationService localizationService)
@@ -99,6 +104,19 @@ public sealed class GameDetailsViewModel : ObservableObject
 
     public IReadOnlyList<string> Tags { get; }
 
+    /// <summary>What Steam already knows about the game. Missing data is left out instead of shown as zero.</summary>
+    public IReadOnlyList<GameFact> Facts
+    {
+        get => _facts;
+        private set => SetProperty(ref _facts, value);
+    }
+
+    public bool HasFacts => Facts.Count > 0;
+
+    public bool CanOpenStore => _launchOptions.Store.IsSupported;
+
+    public bool CanOpenLibrary => _launchOptions.Library.IsSupported;
+
     public bool CanLaunch => _launchOptions.Launch.IsSupported;
 
     public bool CanInstall => _launchOptions.Install.IsSupported;
@@ -119,13 +137,6 @@ public sealed class GameDetailsViewModel : ObservableObject
         _ => _localizationService.GetString("GameDetails_InstallState_Unknown"),
     };
 
-    public string OwnershipStatus => _localizationService.GetString(OwnershipType switch
-    {
-        OwnershipType.Owned => "Workspace_Owned",
-        OwnershipType.FamilyShared => "Workspace_Family",
-        _ => "Workspace_AccessUnknown"
-    });
-
     public void RefreshLocalization()
     {
         if (_isPlaceholder)
@@ -133,8 +144,8 @@ public sealed class GameDetailsViewModel : ObservableObject
             Title = _localizationService.GetString("GameDetails_NoSelectionTitle");
         }
 
+        Facts = _describe();
         OnPropertyChanged(nameof(InstallationStatus));
-        OnPropertyChanged(nameof(OwnershipStatus));
         OnPropertyChanged(nameof(StorefrontDisplayName));
         OnPropertyChanged(nameof(ArtworkPlaceholderTitle));
         OnPropertyChanged(nameof(ArtworkPlaceholderSubtitle));
@@ -147,6 +158,8 @@ public sealed class GameDetailsViewModel : ObservableObject
         _launchOptions = launchOptions ?? GameLaunchOptions.Empty;
         OnPropertyChanged(nameof(CanLaunch));
         OnPropertyChanged(nameof(CanInstall));
+        OnPropertyChanged(nameof(CanOpenStore));
+        OnPropertyChanged(nameof(CanOpenLibrary));
         OnPropertyChanged(nameof(LaunchUri));
         OnPropertyChanged(nameof(InstallUri));
         OnPropertyChanged(nameof(LaunchErrorMessage));
@@ -157,7 +170,8 @@ public sealed class GameDetailsViewModel : ObservableObject
         GameEntry game,
         string? coverPath,
         ILocalizationService localizationService,
-        GameLaunchOptions launchOptions)
+        GameLaunchOptions launchOptions,
+        Func<IReadOnlyList<GameFact>>? describe = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -173,6 +187,7 @@ public sealed class GameDetailsViewModel : ObservableObject
             game.OwnershipType,
             tags,
             launchOptions,
-            false);
+            false,
+            describe);
     }
 }

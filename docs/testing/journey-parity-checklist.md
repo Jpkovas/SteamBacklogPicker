@@ -23,6 +23,10 @@ Este checklist mapeia as funcionalidades visíveis da tela principal WPF (`MainW
 - [x] **Inspecionar detalhes**: dados do jogo selecionado (título, instalação, tags e origem) renderizados no painel direito.
 - [x] **Acionar jogar/instalar**: botões ligados ao mesmo comportamento `steam://run` e `steam://install`.
 - [x] **Trocar idioma**: recursos da janela atualizados entre PT-BR e EN-US.
+- [x] **Escolher um modo de sorteio**: os sete modos mostram quantos jogos têm, e o resultado mostra a chance e os motivos nas três plataformas.
+- [x] **Duelar**: chave de até oito jogos, com setas, desfazer e resultado, nas três plataformas.
+- [x] **Ler o Raio-X**: mesmos números e mesmas frases nas três plataformas. No macOS, a barra abre a lista ali mesmo; no Windows e no Linux, abre a Biblioteca filtrada.
+- [ ] **Buscar, ordenar, classificar e exportar**: disponível no Windows e no Linux; o macOS ainda não tem a página Biblioteca.
 
 ## Validação executada nesta entrega
 

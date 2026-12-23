@@ -1,0 +1,118 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:SteamBacklogPicker.Linux.Controls" x:Class="SteamBacklogPicker.Linux.Views.InsightsPage">
+    <UserControl.Resources>
+        <DataTemplate x:Key="BarTemplate">
+            <Button Classes="row" Command="{Binding $parent[UserControl].DataContext.OpenInsightCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Detail}" ToolTip.Tip="{Binding Detail}">
+                <Grid ColumnDefinitions="138,*">
+                    <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <Border Grid.Column="1" BorderBrush="{DynamicResource BaselineBrush}" BorderThickness="1,0,0,0">
+                        <controls:BarPanel Fraction="{Binding Fraction}" Height="18">
+                            <Border Background="{DynamicResource DataBarBrush}" CornerRadius="0,4,4,0" />
+                            <TextBlock Text="{Binding Value}" FontSize="12" VerticalAlignment="Center" />
+                        </controls:BarPanel>
+                    </Border>
+                </Grid>
+            </Button>
+        </DataTemplate>
+        <DataTemplate x:Key="GameTemplate">
+            <Button Classes="row" Command="{Binding $parent[UserControl].DataContext.SelectGameCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding}" ToolTip.Tip="{Binding Title}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid>
+        <ScrollViewer x:Name="Report" IsVisible="{Binding ShowsInsights}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="16" Margin="0,0,16,0">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                    <Border Classes="card" Padding="24,20">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="HeadlineText" Text="{Binding Insights.Headline}" FontSize="68" FontWeight="SemiBold" LineHeight="82" />
+                            <TextBlock Text="{DynamicResource Insights_HeroCaption}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding Insights.Quip}" Classes="body" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- The gap is a margin inside each item: item containers clip, and a rounded width would cut the last border. -->
+                    <ItemsControl x:Name="TileList" Grid.Column="1" ItemsSource="{Binding Insights.Tiles}" Margin="0,0,-16,-16">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Classes="card" Padding="18,14" Margin="0,0,16,16" AutomationProperties.Name="{Binding}">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Label}" Classes="body" />
+                                        <TextBlock Text="{Binding Value}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Insights_PlaytimeTitle}" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock Text="{DynamicResource Insights_PlaytimeHelp}" Classes="body" Margin="0,6,0,0" />
+                            <ItemsControl x:Name="PlaytimeBars" ItemsSource="{Binding Insights.PlaytimeBars}" ItemTemplate="{StaticResource BarTemplate}" Classes="rows" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Grid.Column="1" IsVisible="{Binding Insights.HasGenres}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Insights_GenresTitle}" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock Text="{DynamicResource Insights_GenresHelp}" Classes="body" Margin="0,6,0,0" />
+                            <ItemsControl x:Name="GenreBars" ItemsSource="{Binding Insights.GenreBars}" ItemTemplate="{StaticResource BarTemplate}" Classes="rows" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Insights_MostPlayedTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Insights.MostPlayedHelp}" Classes="body" Margin="0,6,0,0" />
+                            <ItemsControl x:Name="MostPlayedList" ItemsSource="{Binding Insights.MostPlayed}" ItemTemplate="{StaticResource GameTemplate}" Classes="rows" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Grid.Column="1">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Insights_GemsTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Insights.ForgottenGemsHelp}" Classes="body" Margin="0,6,0,0" />
+                            <ItemsControl x:Name="ForgottenGemsList" ItemsSource="{Binding Insights.ForgottenGems}" ItemTemplate="{StaticResource GameTemplate}" Classes="rows" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Grid.Column="2">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Insights_IdleTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Insights.IdleHelp}" Classes="body" Margin="0,6,0,0" />
+                            <ItemsControl x:Name="IdleList" ItemsSource="{Binding Insights.IdleGames}" ItemTemplate="{StaticResource GameTemplate}" Classes="rows" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <Grid ColumnDefinitions="2*,*" ColumnSpacing="16">
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Insights_ProjectionTitle}" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ProjectionText" Text="{Binding Insights.Projection}" Classes="body" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Grid.Column="1">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Insights_FollowTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Insights.FollowThrough}" Classes="body" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <TextBlock Text="{Binding Insights.Untracked}" IsVisible="{Binding Insights.HasUntracked}" Classes="caption" TextWrapping="Wrap" Margin="0,0,0,8" />
+            </StackPanel>
+        </ScrollViewer>
+        <Border x:Name="NoData" Classes="card" VerticalAlignment="Top" Margin="0,0,16,0" IsVisible="{Binding !ShowsInsights}">
+            <StackPanel Margin="10">
+                <TextBlock Text="{DynamicResource Insights_NoDataTitle}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{DynamicResource Insights_NoDataHelp}" Classes="body" Margin="0,12,0,0" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

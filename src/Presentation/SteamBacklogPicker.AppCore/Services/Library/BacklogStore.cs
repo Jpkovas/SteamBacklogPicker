@@ -50,6 +50,18 @@ public sealed class BacklogStore
         }
     }
 
+    /// <summary>Every classified game of the account. Later changes do not affect the returned snapshot.</summary>
+    public IReadOnlyDictionary<uint, BacklogStatus> GetStatuses(string accountId)
+    {
+        var key = NormalizeAccountId(accountId);
+        lock (_syncRoot)
+        {
+            // Accounts are replaced on every change, never mutated, so the dictionary can be shared.
+            return key is not null && _accounts.TryGetValue(key, out var account)
+                ? account.Games : new Dictionary<uint, BacklogStatus>();
+        }
+    }
+
     public IReadOnlyList<BacklogHistory> GetHistory(string accountId)
     {
         var key = NormalizeAccountId(accountId);

@@ -73,6 +73,27 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task RefreshAsync_ShouldNotTurnProgramsIntoGames()
+    {
+        using var fixture = new Fixture();
+        fixture.Local.Games =
+        [
+            Game(10, "Game"),
+            Game(20, "Program") with { ProductCategory = ProductCategory.Software },
+            Game(30, "Never described") with { ProductCategory = ProductCategory.Unknown }
+        ];
+        fixture.Catalog.Fetch = (ids, language, _, _) => Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(
+            ids.ToDictionary(id => id, id => new CatalogLookupResult(id, CatalogLookupStatus.Found,
+                new CatalogItem { AppId = id, Name = "Store name " + id, Language = language, ProductType = "game" })));
+
+        await fixture.RefreshAsync();
+
+        fixture.Latest.Games.Should().OnlyContain(game => game.Title.StartsWith("Store name "));
+        fixture.Latest.Games.Select(game => game.ProductCategory).Should().Equal(
+            ProductCategory.Game, ProductCategory.Software, ProductCategory.Game);
+    }
+
+    [Fact]
     public async Task RefreshAsync_ShouldAvoidFloodingObserversForAnUnchangedTwoThousandGameCatalog()
     {
         using var fixture = new Fixture();

@@ -65,7 +65,7 @@ public sealed class CombinedGameLibraryService : IGameLibraryService
         var installState = PrioritizeInstallState(current.InstallState, incoming.InstallState);
         var category = incoming.ProductCategory != ProductCategory.Unknown ? incoming.ProductCategory : current.ProductCategory;
         var sizeOnDisk = incoming.SizeOnDisk ?? current.SizeOnDisk;
-        var lastPlayed = incoming.LastPlayed ?? current.LastPlayed;
+        var lastPlayed = GameEntryEnrichment.Latest(current.LastPlayed, incoming.LastPlayed);
         var deck = incoming.DeckCompatibility != SteamDeckCompatibility.Unknown
             ? incoming.DeckCompatibility
             : current.DeckCompatibility;
@@ -82,6 +82,10 @@ public sealed class CombinedGameLibraryService : IGameLibraryService
             ProductCategory = category,
             SizeOnDisk = sizeOnDisk,
             LastPlayed = lastPlayed,
+            Playtime = GameEntryEnrichment.Longest(current.Playtime, incoming.Playtime),
+            RecentPlaytime = GameEntryEnrichment.Longest(current.RecentPlaytime, incoming.RecentPlaytime),
+            Achievements = incoming.Achievements ?? current.Achievements,
+            Metadata = incoming.Metadata == GameMetadata.Empty ? current.Metadata : incoming.Metadata,
             Tags = tags,
             StoreCategoryIds = categories,
             DeckCompatibility = deck,

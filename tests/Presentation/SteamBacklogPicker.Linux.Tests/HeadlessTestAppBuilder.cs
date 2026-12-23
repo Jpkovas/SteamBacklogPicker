@@ -25,6 +25,10 @@ public sealed class HeadlessTestApplication : Avalonia.Application
         {
             Source = new Uri("avares://SteamBacklogPicker.Linux/Styles/AppStyles.axaml")
         });
+        Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://SteamBacklogPicker.Linux/"))
+        {
+            Source = new Uri("avares://SteamBacklogPicker.Linux/Assets/Icons.axaml")
+        });
         var localization = new LocalizationService();
         localization.SetLanguage("en-US");
         foreach (var (key, value) in localization.GetAllStrings()) Resources[key] = value;

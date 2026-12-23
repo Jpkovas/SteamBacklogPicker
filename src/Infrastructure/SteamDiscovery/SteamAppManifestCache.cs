@@ -256,7 +256,10 @@ public sealed class SteamAppManifestCache : IDisposable
                 ? InstallState.Installed
                 : stateFlags.HasValue ? InstallState.Available : InstallState.Unknown;
 
-            var lastPlayed = ParseLastPlayed(appState.FindPath("UserConfig", "LastPlayed"));
+            // The session date is accepted at the root of the manifest too. The newest one wins.
+            var lastPlayed = Latest(
+                ParseLastPlayed(appState.FindPath("LastPlayed")),
+                ParseLastPlayed(appState.FindPath("UserConfig", "LastPlayed")));
 
             entry = new GameEntry
             {
@@ -332,14 +335,20 @@ public sealed class SteamAppManifestCache : IDisposable
         return null;
     }
 
+    private static DateTimeOffset? Latest(DateTimeOffset? left, DateTimeOffset? right)
+        => left is null || right > left ? right : left;
+
     private static DateTimeOffset? ParseLastPlayed(ValveKeyValueNode? node)
     {
+        // Steam's marker for "played, but nobody knows when". As a date it would claim a session in January 1970.
+        const long unknownDate = 86400;
+
         if (node?.Value is null)
         {
             return null;
         }
 
-        if (!long.TryParse(node.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) || seconds <= 0)
+        if (!long.TryParse(node.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) || seconds <= 0 || seconds == unknownDate)
         {
             return null;
         }

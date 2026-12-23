@@ -11,6 +11,8 @@ using SteamBacklogPicker.UI.Services.Launch;
 using SteamBacklogPicker.UI.Services.Library;
 using SteamBacklogPicker.UI.Services.Localization;
 using SteamBacklogPicker.UI.Services.Notifications;
+using SteamBacklogPicker.UI.Services.Preferences;
+using SteamBacklogPicker.UI.Services.Store;
 
 namespace SteamBacklogPicker.UI.ViewModels;
 
@@ -30,6 +32,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private Func<ILocalizationService, string>? _statusFactory;
     private string _statusMessage = string.Empty;
     private readonly Func<ProcessStartInfo, Process?> _processStarter;
+    private readonly UserPreferencesStore _userPreferences;
+    private readonly TimeProvider _timeProvider;
+    private readonly GameTextFormatter _text;
     private GameEntry? _selectedGameEntry;
 
     public MainViewModel(
@@ -41,7 +46,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IGameLaunchService gameLaunchService,
         Func<ProcessStartInfo, Process?>? processStarter = null,
         BacklogStore? backlogStore = null,
-        ILibraryExportDestination? exportDestination = null)
+        ILibraryExportDestination? exportDestination = null,
+        UserPreferencesStore? userPreferences = null,
+        TimeProvider? timeProvider = null)
     {
         _selectionEngine = selectionEngine ?? throw new ArgumentNullException(nameof(selectionEngine));
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
@@ -50,6 +57,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _localizationService = localizationService ?? throw new ArgumentNullException(nameof(localizationService));
         _gameLaunchService = gameLaunchService ?? throw new ArgumentNullException(nameof(gameLaunchService));
         _processStarter = processStarter ?? Process.Start;
+        _userPreferences = userPreferences ?? new UserPreferencesStore();
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _text = new GameTextFormatter(_localizationService, StoreVocabulary.Default);
 
         _localizationService.LanguageChanged += OnLanguageChanged;
 
@@ -60,12 +70,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _selectedGame = _emptyGame;
 
         RefreshCommand = new AsyncRelayCommand(RefreshLibraryAsync);
-        DrawCommand = new AsyncRelayCommand(DrawAsync, () => _eligibleGameCount > 0);
+        DrawCommand = new AsyncRelayCommand(DrawAsync, () => DrawableGameCount > 0);
         LaunchCommand = new RelayCommand(LaunchGame, () => SelectedGame.CanLaunch);
         InstallCommand = new RelayCommand(InstallGame, () => SelectedGame.CanInstall);
+        OpenStoreCommand = new RelayCommand(() => RunSelectedAction(options => options.Store, "GameLaunch_ActionUnavailable"), () => SelectedGame.CanOpenStore);
+        OpenInSteamCommand = new RelayCommand(() => RunSelectedAction(options => options.Library, "GameLaunch_ActionUnavailable"), () => SelectedGame.CanOpenLibrary);
         ChangeLanguageCommand = new RelayCommand(ChangeLanguage);
 
         InitializeWorkspace(backlogStore ?? new BacklogStore());
+        InitializeDrawing();
+        InitializeInsights();
+        InitializeDuel();
         InitializeExport(exportDestination ?? new DocumentsLibraryExportDestination());
 
         SetStatus(loc => loc.GetString("Status_LoadingLibrary"));
@@ -80,9 +95,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public RelayCommand InstallCommand { get; }
 
+    /// <summary>Opens the store page of the selected game in the Steam client.</summary>
+    public RelayCommand OpenStoreCommand { get; }
+
+    /// <summary>Shows the selected game in the library of the Steam client.</summary>
+    public RelayCommand OpenInSteamCommand { get; }
+
     public RelayCommand ChangeLanguageCommand { get; }
 
     public string CurrentLanguage => _localizationService.CurrentLanguage;
+
+    private DateTimeOffset Now => _timeProvider.GetLocalNow();
 
     public GameDetailsViewModel SelectedGame
     {
@@ -97,8 +120,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _selectedGame = value;
 
             OnPropertyChanged();
-            LaunchCommand.RaiseCanExecuteChanged();
-            InstallCommand.RaiseCanExecuteChanged();
+            RaiseGameActionsChanged();
             OnPropertyChanged(nameof(HasSelection));
             NotifySelectionChanged();
         }
@@ -130,6 +152,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_vmDisposed || IsRefreshing) return;
         IsRefreshing = true;
+        try
+        {
+            do
+            {
+                _refreshAgain = false;
+                await ReadLibraryAsync().ConfigureAwait(true);
+            }
+            while (_refreshAgain && !_vmDisposed);
+        }
+        finally
+        {
+            if (!_vmDisposed)
+            {
+                IsRefreshing = false;
+                DrawCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    private async Task ReadLibraryAsync()
+    {
         SetStatus(loc => loc.GetString("Status_LoadingLibrary"));
         try
         {
@@ -151,77 +194,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SetStatus(loc => loc.GetString("Workspace_RefreshFailed"));
             }
         }
-        finally
-        {
-            if (!_vmDisposed)
-            {
-                IsRefreshing = false;
-                DrawCommand.RaiseCanExecuteChanged();
-            }
-        }
-    }
-
-    private async Task DrawAsync()
-    {
-        if (_vmDisposed) return;
-        if (_library.Count == 0)
-        {
-            await RefreshLibraryAsync().ConfigureAwait(true);
-            if (_library.Count == 0)
-            {
-                return;
-            }
-        }
-        var account = _accountId;
-        var version = _libraryVersion;
-
-        try
-        {
-            IsDrawing = true;
-            SetStatus(loc => loc.GetString("Status_Drawing"));
-            await Task.Yield();
-            if (_vmDisposed || account != _accountId || version != _libraryVersion) return;
-            var candidates = _selectionEngine.FilterGames(FilterWorkspaceGames()).ToArray();
-            if (AvoidRepeats)
-            {
-                var unplayedCycle = candidates.Where(game => !_drawnCycle.Contains(game.Id)).ToArray();
-                if (unplayedCycle.Length == 0) { _drawnCycle.Clear(); unplayedCycle = candidates; }
-                candidates = unplayedCycle;
-            }
-            if (candidates.Length == 0) { UpdateEligibilitySummary(); return; }
-            // Both services persist decisions. Keep their file flushes off the dispatcher,
-            // then publish only while the initiating account/snapshot is still current.
-            var token = _lifetime.Token;
-            var game = await Task.Run(() =>
-            {
-                token.ThrowIfCancellationRequested();
-                var selected = _selectionEngine.PickNext(candidates);
-                _backlog.RecordDraw(account, selected);
-                return selected;
-            }, token).ConfigureAwait(true);
-            if (_vmDisposed || account != _accountId || version != _libraryVersion) return;
-            _drawnCycle.Add(game.Id);
-            ApplySelection(game);
-            RefreshHistory();
-            SetStatus(loc => loc.GetString("Status_Drawn", game.Title));
-        }
-        catch (Exception ex)
-        {
-            if (!_vmDisposed) SetStatusRaw(ex.Message);
-        }
-        finally
-        {
-            if (!_vmDisposed) IsDrawing = false;
-        }
     }
 
     private void ApplySelection(GameEntry game)
     {
-        var launchOptions = _gameLaunchService.GetLaunchOptions(game);
-        var coverPath = _artLocator.FindHeroImage(game);
-        var details = GameDetailsViewModel.FromGame(game, coverPath, _localizationService, launchOptions);
-        _selectedGameEntry = game;
-        SelectedGame = details;
+        PreviewSelection(game);
+        var coverPath = SelectedGame.CoverImagePath;
         // Windows may fetch a remote inline image itself. Respect the same network setting
         // as the artwork control instead of bypassing it through a toast notification.
         var toastPath = NetworkEnabled || Uri.TryCreate(coverPath, UriKind.Absolute, out var imageUri) && imageUri.IsFile
@@ -229,7 +207,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _toastNotificationService.ShowGameSelected(game, toastPath);
     }
 
-    private void LaunchGame()
+    private void LaunchGame() => RunSelectedAction(options => options.Launch, "GameLaunch_LaunchUnavailable");
+
+    private void InstallGame() => RunSelectedAction(options => options.Install, "GameLaunch_InstallUnavailable");
+
+    private void RunSelectedAction(Func<GameLaunchOptions, GameLaunchAction> choose, string unavailableKey)
     {
         if (_selectedGameEntry is null)
         {
@@ -239,52 +221,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var launchOptions = _gameLaunchService.GetLaunchOptions(_selectedGameEntry);
         SelectedGame.UpdateLaunchOptions(launchOptions);
-        LaunchCommand.RaiseCanExecuteChanged();
-        InstallCommand.RaiseCanExecuteChanged();
+        RaiseGameActionsChanged();
 
-        var launchAction = launchOptions.Launch;
-        if (!launchAction.IsSupported)
+        var action = choose(launchOptions);
+        if (!action.IsSupported)
         {
-            HandleActionFailure(launchAction.ErrorMessage);
+            HandleActionFailure(action.ErrorMessage);
             return;
         }
 
-        if (launchAction.ProcessStartInfo is null)
+        if (action.ProcessStartInfo is null)
         {
-            HandleActionFailure("Launch information for this game is not available.");
+            HandleActionFailure(_localizationService.GetString(unavailableKey));
             return;
         }
 
-        TryStartProcess(launchAction.ProcessStartInfo);
+        TryStartProcess(action.ProcessStartInfo);
     }
 
-    private void InstallGame()
+    private void RaiseGameActionsChanged()
     {
-        if (_selectedGameEntry is null)
-        {
-            HandleActionFailure(_localizationService.GetString("Status_NoGamesFound"));
-            return;
-        }
-
-        var launchOptions = _gameLaunchService.GetLaunchOptions(_selectedGameEntry);
-        SelectedGame.UpdateLaunchOptions(launchOptions);
         LaunchCommand.RaiseCanExecuteChanged();
         InstallCommand.RaiseCanExecuteChanged();
-
-        var installAction = launchOptions.Install;
-        if (!installAction.IsSupported)
-        {
-            HandleActionFailure(installAction.ErrorMessage);
-            return;
-        }
-
-        if (installAction.ProcessStartInfo is null)
-        {
-            HandleActionFailure("Installation information for this game is not available.");
-            return;
-        }
-
-        TryStartProcess(installAction.ProcessStartInfo);
+        OpenStoreCommand.RaiseCanExecuteChanged();
+        OpenInSteamCommand.RaiseCanExecuteChanged();
     }
 
     private void TryStartProcess(ProcessStartInfo startInfo)
@@ -303,7 +263,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(message))
         {
-            message = "This action is not available for the selected game.";
+            message = _localizationService.GetString("GameLaunch_ActionUnavailable");
         }
 
         SetStatusRaw(message);
@@ -319,8 +279,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         else
         {
-            LaunchCommand.RaiseCanExecuteChanged();
-            InstallCommand.RaiseCanExecuteChanged();
+            RaiseGameActionsChanged();
         }
     }
 
@@ -341,6 +300,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void UpdateEligibilitySummary()
     {
         _libraryVersion++; // Pending draws also belong to the effective filters of their snapshot.
+        _statuses = _backlog.GetStatuses(_accountId);
         IReadOnlyList<GameEntry> eligibleGames;
         try
         {
@@ -348,14 +308,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            _eligibleGames = Array.Empty<GameEntry>();
             _eligibleGameCount = 0;
             SetStatusRaw(ex.Message);
-            DrawCommand.RaiseCanExecuteChanged();
+            UpdateDrawModes();
             return;
         }
 
+        _eligibleGames = eligibleGames;
         _eligibleGameCount = eligibleGames.Count;
-        PopulateCards(eligibleGames);
+        UpdateDrawModes();
+        PopulateCards(OrderForDisplay(eligibleGames));
         var total = _library.Count;
 
         if (!ReferenceEquals(SelectedGame, _emptyGame) &&
@@ -386,18 +349,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 loc.FormatGameCount(total)));
         }
 
-        DrawCommand.RaiseCanExecuteChanged();
         NotifyLibraryChanged();
     }
 
     private void ChangeLanguage(object? parameter)
     {
-        if (parameter is not string languageCode)
+        if (parameter is not string languageCode || !_localizationService.SupportedLanguages.Contains(languageCode, StringComparer.OrdinalIgnoreCase))
         {
             return;
         }
 
         _localizationService.SetLanguage(languageCode);
+        SavePreference(preferences => preferences with { Language = _localizationService.CurrentLanguage });
+    }
+
+    /// <summary>Interface preferences always take effect, even when the disk refuses to keep them.</summary>
+    private void SavePreference(Func<UserPreferences, UserPreferences> change)
+    {
+        if (!_userPreferences.Update(change)) SetStatus(loc => loc.GetString("Settings_PreferenceNotSaved"));
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
@@ -410,6 +379,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ReapplyStatus();
         OnPropertyChanged(nameof(CurrentLanguage));
         if (_synchronization is not null) _synchronization.Language = CurrentLanguage;
+        _refreshAgain = IsRefreshing;
         UpdateEligibilitySummary();
         RefreshHistory();
         NotifyWorkspaceLocalization();

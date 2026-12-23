@@ -1,0 +1,269 @@
+// Opens the packaged app with a small invented library, plays with every page and photographs what it finds.
+// Use: swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>
+import AppKit
+import ApplicationServices
+
+guard CommandLine.arguments.count == 3 else {
+    print("Use: swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>")
+    exit(2)
+}
+
+let pictures = URL(fileURLWithPath: CommandLine.arguments[2])
+let steam = FileManager.default.temporaryDirectory.appendingPathComponent("SmokeSteam-\(UUID().uuidString)")
+let process = Process()
+
+var problems: [String] = []
+var announcements: [String] = []
+var listener: AXObserver?
+
+func finish(_ problem: String? = nil) -> Never {
+    if process.isRunning {
+        process.terminate()
+    }
+    try? FileManager.default.removeItem(at: steam)
+    problems += problem.map { [$0] } ?? []
+    print("Told to VoiceOver: \(announcements)")
+    problems.forEach { print("FAILED: \($0)") }
+    if problems.isEmpty {
+        print("Every page answered.")
+    }
+    exit(problems.isEmpty ? 0 : 1)
+}
+
+// MARK: A Steam folder
+
+func write(_ content: String, to path: String) throws {
+    let file = steam.appendingPathComponent(path)
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try content.write(to: file, atomically: true, encoding: .utf8)
+}
+
+func createSteamFolder() throws {
+    let games: [(title: String, minutes: Int, idleDays: Int?, gigabytes: Int?)] = [
+        ("Last Lantern", 0, nil, 4), ("Neon Orchard", 41, 412, 3), ("Drift Cartographer", 7_350, 2, 11), ("Paper Kingdoms", 14_210, 95, 7),
+        ("Brass Monsoon", 0, nil, 92), ("Quiet Orbit", 262, 611, nil), ("Salt and Circuit", 95, 9, 3), ("Moss Engine", 0, nil, nil),
+        ("Cinder Rally", 540, 190, 38), ("Tiny Parliament", 28, 233, nil), ("Volt Monastery", 0, nil, 2), ("Copper Saints", 0, nil, nil)
+    ]
+    let now = Int(Date().timeIntervalSince1970)
+    var activity = ""
+    for (index, game) in games.enumerated() {
+        let id = 90_000_010 + index * 10
+        let session = game.idleDays.map { #""LastPlayed" "\#(now - $0 * 86_400)""# } ?? ""
+        activity += #""\#(id)" { "name" "\#(game.title)" "AppType" "game" "Playtime" "\#(game.minutes)" "Playtime2wks" "\#(min(game.minutes, 200))" \#(session) } "#
+        if let gigabytes = game.gigabytes {
+            try write(
+                #""AppState" { "appid" "\#(id)" "name" "\#(game.title)" "StateFlags" "4" "SizeOnDisk" "\#(gigabytes << 30)" }"#,
+                to: "steamapps/appmanifest_\(id).acf"
+            )
+        }
+    }
+    try write(#""LibraryFolders" { "0" { "path" "\#(steam.path)" } }"#, to: "steamapps/libraryfolders.vdf")
+    try write(#""users" { "76561198000000000" { "MostRecent" "1" } }"#, to: "config/loginusers.vdf")
+    try write(
+        #""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { \#(activity) } } } } }"#,
+        to: "userdata/39734272/config/localconfig.vdf"
+    )
+}
+
+// MARK: The app, as assistive technologies see it
+
+/// Follows what the app asks VoiceOver to say.
+func listen(to app: AXUIElement) {
+    AXObserverCreateWithInfoCallback(process.processIdentifier, { _, _, _, details, _ in
+        announcements.append((details as NSDictionary)[kAXAnnouncementKey] as? String ?? "")
+    }, &listener)
+    guard let listener, AXObserverAddNotification(listener, app, kAXAnnouncementRequestedNotification as CFString, nil) == .success else {
+        finish("Nobody can follow the announcements of the app.")
+    }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(listener), .defaultMode)
+}
+
+/// Lets the announcements arrive. Without a listener it returns at once.
+func idle(for seconds: TimeInterval) {
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))
+}
+
+func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+}
+
+func children(of element: AXUIElement) -> [AXUIElement] {
+    attribute(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
+}
+
+func find(_ identifier: String) -> AXUIElement? {
+    var pending = attribute(kAXWindowsAttribute, of: AXUIElementCreateApplication(process.processIdentifier)) as? [AXUIElement] ?? []
+    while let element = pending.popLast() {
+        if attribute(kAXIdentifierAttribute, of: element) as? String == identifier {
+            return element
+        }
+        pending += children(of: element)
+    }
+    return nil
+}
+
+func waitFor(_ identifier: String, enabled: Bool = false) -> AXUIElement {
+    for _ in 0..<60 {
+        if let element = find(identifier), !enabled || attribute(kAXEnabledAttribute, of: element) as? Bool == true {
+            return element
+        }
+        guard process.isRunning else { finish("The app closed while showing \(identifier).") }
+        idle(for: 0.25)
+    }
+    describe()
+    finish("\(identifier) did not show up.")
+}
+
+/// Keys and announcements need the app in front, and somebody may be using this computer.
+func bringToFront() {
+    for _ in 0..<20 where !isInFront() {
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        idle(for: 0.1)
+    }
+}
+
+func isInFront() -> Bool {
+    attribute(kAXFrontmostAttribute, of: app) as? Bool == true
+}
+
+func click(_ identifier: String) {
+    bringToFront()
+    AXUIElementPerformAction(waitFor(identifier, enabled: true), kAXPressAction as CFString)
+    idle(for: 0.4)
+}
+
+func value(of identifier: String, _ name: String = kAXValueAttribute) -> String {
+    attribute(name, of: waitFor(identifier)) as? String ?? ""
+}
+
+/// Notes a value that never becomes the expected one, and goes on.
+func check(_ identifier: String, _ name: String = kAXValueAttribute, is expected: String, after action: String) {
+    for _ in 0..<20 where value(of: identifier, name) != expected {
+        idle(for: 0.25)
+    }
+    let found = value(of: identifier, name)
+    print("After \(action): \(found)")
+    if found != expected {
+        problems.append("Expected \"\(expected)\" after \(action), and found \"\(found)\".")
+    }
+}
+
+func checkMatch(_ number: Int, after action: String) {
+    check("Duel_Progress", is: "Quartas de final, duelo \(number) de 4", after: action)
+}
+
+/// Notes an announcement that never comes, and goes on.
+func checkAnnouncement(_ expected: String) {
+    for _ in 0..<20 where !announcements.contains(expected) {
+        idle(for: 0.25)
+    }
+    if !announcements.contains(expected) {
+        problems.append("VoiceOver was never told \"\(expected)\".\(isInFront() ? "" : " The app is no longer in front.")")
+    }
+}
+
+func press(_ key: CGKeyCode, _ flags: CGEventFlags = [], isHeld: Bool = false) {
+    bringToFront()
+    for isDown in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: isDown)
+        event?.flags = flags
+        event?.setIntegerValueField(.keyboardEventAutorepeat, value: isHeld && isDown ? 1 : 0)
+        event?.postToPid(process.processIdentifier)
+    }
+    idle(for: 0.4)
+}
+
+/// Prints what a screen reader finds in the window.
+func describe() {
+    func line(_ element: AXUIElement, depth: Int) {
+        let texts = [kAXRoleAttribute, kAXIdentifierAttribute, kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute, kAXHelpAttribute]
+            .map { attribute($0, of: element).map { "\($0)" } ?? "" }
+        print(String(repeating: "  ", count: depth) + texts.joined(separator: " | "))
+        children(of: element).forEach { line($0, depth: depth + 1) }
+    }
+    (attribute(kAXWindowsAttribute, of: AXUIElementCreateApplication(process.processIdentifier)) as? [AXUIElement] ?? []).forEach { line($0, depth: 0) }
+}
+
+func photograph(_ name: String) {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let window = windows.first {
+        $0[kCGWindowOwnerPID as String] as? Int32 == process.processIdentifier && $0[kCGWindowLayer as String] as? Int == 0
+    }
+    guard let number = window?[kCGWindowNumber as String] as? Int else { finish("The app has no window for \(name).") }
+    let camera = Process()
+    camera.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    camera.arguments = ["-x", "-o", "-l", String(number), pictures.appendingPathComponent("app-\(name).png").path]
+    try? camera.run()
+    camera.waitUntilExit()
+}
+
+// MARK: The visit
+
+guard AXIsProcessTrusted() else {
+    finish("This terminal may not control other apps. Allow it in System Settings, Privacy & Security, Accessibility.")
+}
+try createSteamFolder()
+try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+process.executableURL = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("Contents/MacOS/SteamBacklogPickerMac")
+process.arguments = ["-AppleLocale", "pt_BR", "-AppleLanguages", "(\"pt-BR\")"]
+process.environment = ProcessInfo.processInfo.environment.merging(["STEAM_PATH": steam.path]) { $1 }
+try process.run()
+print("Screen recording: \(CGPreflightScreenCaptureAccess())")
+
+let digit2: CGKeyCode = 19, digit3: CGKeyCode = 20, letterD: CGKeyCode = 2, letterZ: CGKeyCode = 6
+let leftArrow: CGKeyCode = 123, rightArrow: CGKeyCode = 124, delete: CGKeyCode = 51
+let arrowFlags: CGEventFlags = [.maskNumericPad, .maskSecondaryFn]
+
+sleep(4)
+let app = AXUIElementCreateApplication(process.processIdentifier)
+bringToFront()
+print("In front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "nobody")")
+listen(to: app)
+photograph("start")
+_ = waitFor("Filters_DrawButton", enabled: true)
+photograph("discover-empty")
+describe()
+
+click("Draw_Mode_NeverPlayed")
+press(letterD, .maskCommand)
+_ = waitFor("GameDetails_DrawSummary")
+let drawn = "Jogo sorteado: \(value(of: "GameDetails_SelectedTitle"))"
+check("StatusMessage", is: drawn, after: "the draw")
+checkAnnouncement(drawn)
+photograph("discover")
+describe()
+
+press(digit2, .maskCommand)
+click("Draw_Mode_Surprise")
+_ = waitFor("Duel_Start", enabled: true)
+photograph("duel-intro")
+click("Duel_Start")
+checkMatch(1, after: "the start")
+check("Duel_LeftCard", kAXRoleAttribute, is: kAXButtonRole, after: "the start")
+photograph("duel")
+describe()
+press(leftArrow, arrowFlags)
+checkMatch(2, after: "the left arrow")
+checkAnnouncement("Quartas de final, duelo 2 de 4")
+press(leftArrow, arrowFlags, isHeld: true)
+checkMatch(2, after: "holding the left arrow")
+press(delete)
+checkMatch(1, after: "Delete")
+press(rightArrow, arrowFlags)
+checkMatch(2, after: "the right arrow")
+press(letterZ, .maskCommand)
+checkMatch(1, after: "Command and Z")
+for _ in 0..<7 where find("Duel_RightCard") != nil {
+    click("Duel_RightCard")
+}
+checkAnnouncement("Vencedor do duelo: \(value(of: "Duel_ChampionTitle"))")
+photograph("duel-result")
+describe()
+
+press(digit3, .maskCommand)
+idle(for: 1)
+photograph("insights")
+describe()
+_ = waitFor("Insights_Headline")
+finish()

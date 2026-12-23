@@ -1,30 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Threading;
+using System.Windows.Input;
 using Domain;
+using Domain.Selection;
 using SteamBacklogPicker.UI.Services.Library;
 using SteamBacklogPicker.UI.Services.Localization;
+using SteamBacklogPicker.UI.Services.Preferences;
+using SteamBacklogPicker.UI.Services.Store;
 
 namespace SteamBacklogPicker.UI.ViewModels;
-
-public sealed record LibraryCardViewModel
-{
-    private readonly Func<string?> _resolveCover;
-    public LibraryCardViewModel(GameEntry entry, string? coverImagePath, string reason, string backlogLabel)
-        : this(entry, () => coverImagePath, reason, backlogLabel) { }
-    internal LibraryCardViewModel(GameEntry entry, Func<string?> resolveCover, string reason, string backlogLabel)
-    { Entry = entry; _resolveCover = resolveCover; Reason = reason; BacklogLabel = backlogLabel; }
-    public GameEntry Entry { get; }
-    public string? CoverImagePath => _resolveCover();
-    public string Reason { get; }
-    public string BacklogLabel { get; }
-    public string Title => Entry.Title;
-    public uint? AppId => Entry.SteamAppId;
-    public override string ToString() => Title;
-}
-public sealed record HistoryRow(uint AppId, string Title, string Time)
-{
-    public override string ToString() => Title;
-}
 
 public sealed partial class MainViewModel
 {
@@ -35,9 +19,14 @@ public sealed partial class MainViewModel
     private BacklogStore _backlog = null!;
     private string _accountId = "local";
     private bool _initialized, _isRefreshing, _isConnecting;
+    // A new language or network mode stops the read in progress. Without another one the library would stay as it was.
+    private bool _refreshAgain;
     private volatile bool _vmDisposed;
     private int _libraryVersion, _installedCount, _familyCount, _missingNameCount;
     private readonly Dictionary<GameIdentifier, LibraryCardViewModel> _cardCache = new();
+    private readonly LibrarySearchIndex _search = new(StoreVocabulary.Default);
+    private CardContent _cardContent = null!;
+    private Dictionary<GameIdentifier, GameEntry> _gamesById = new();
     private IReadOnlyList<LibraryCardViewModel> _suggestionCandidates = Array.Empty<LibraryCardViewModel>();
     private string? _lastRefreshError;
     private string _searchText = "", _activePage = "discover", _ownershipFilter = "all", _backlogFilter = "active";
@@ -59,6 +48,12 @@ public sealed partial class MainViewModel
     public AsyncRelayCommand ConnectSteamCommand { get; private set; } = null!;
     public AsyncRelayCommand DisconnectSteamCommand { get; private set; } = null!;
 
+    /// <summary>Order of the library page. Remembered between sessions.</summary>
+    public ChoiceList<LibrarySort> SortChoices { get; private set; } = null!;
+
+    /// <summary>Statuses that <see cref="BacklogFilter"/> accepts.</summary>
+    public ChoiceList<string> BacklogFilterChoices { get; private set; } = null!;
+
     public ObservableCollection<HistoryRow> History { get; } = new SnapshotCollection<HistoryRow>();
     public IReadOnlyList<LibraryCardViewModel> VisibleGames => _visibleGames;
     public IReadOnlyList<LibraryCardViewModel> Suggestions => _suggestions;
@@ -76,6 +71,9 @@ public sealed partial class MainViewModel
     public bool IsLibraryPage => ActivePage == "library";
     public bool IsHistoryPage => ActivePage == "history";
     public bool IsSettingsPage => ActivePage == "settings";
+    public bool IsInsightsPage => ActivePage == "insights";
+    public bool IsDuelPage => ActivePage == "duel";
+    public bool ShowsFilters => IsDiscoverPage || IsLibraryPage;
     public string ActivePage
     {
         get => _activePage;
@@ -83,15 +81,28 @@ public sealed partial class MainViewModel
         {
             if (!SetProperty(ref _activePage, value)) return;
             AdvancedFilters = false;
-            foreach (var property in new[] { nameof(IsDiscoverPage), nameof(IsLibraryPage), nameof(IsHistoryPage), nameof(IsSettingsPage), nameof(PageTitle), nameof(PageSubtitle) })
+            foreach (var property in new[] { nameof(IsDiscoverPage), nameof(IsLibraryPage), nameof(IsHistoryPage), nameof(IsSettingsPage),
+                nameof(IsInsightsPage), nameof(IsDuelPage), nameof(ShowsFilters), nameof(PageTitle), nameof(PageSubtitle) })
                 OnPropertyChanged(property);
+            // Another game can be selected on other pages, and the result of a duel acts on the selected game.
+            if (IsDuelFinished) EndDuel();
+            UpdateInsights();
         }
     }
     public string PageTitle => L("Workspace_" + ActivePage);
     public string PageSubtitle => L("Workspace_" + ActivePage + "_Subtitle");
     public string SearchText { get => _searchText; set { if (SetProperty(ref _searchText, value ?? "")) UpdateEligibilitySummary(); } }
     public string OwnershipFilter { get => _ownershipFilter; set { if (SetProperty(ref _ownershipFilter, value)) UpdateEligibilitySummary(); } }
-    public string BacklogFilter { get => _backlogFilter; set { if (SetProperty(ref _backlogFilter, value)) UpdateEligibilitySummary(); } }
+    public string BacklogFilter
+    {
+        get => _backlogFilter;
+        set
+        {
+            if (!SetProperty(ref _backlogFilter, value)) return;
+            BacklogFilterChoices.Select(value);
+            UpdateEligibilitySummary();
+        }
+    }
     public bool AvoidRepeats
     {
         get => _avoidRepeats;
@@ -111,12 +122,19 @@ public sealed partial class MainViewModel
             return (string.IsNullOrWhiteSpace(filters.RequiredCollection) ? 0 : 1)
                 + (filters.ExcludeDeckUnsupported ? 1 : 0)
                 + (filters.RequireMacCompatible ? 1 : 0)
-                + (filters.IncludedCategories.Count == 1 && filters.IncludedCategories[0] == ProductCategory.Game ? 0 : 1);
+                + (filters.IncludedCategories.Count == 1 && filters.IncludedCategories[0] == ProductCategory.Game ? 0 : 1)
+                + (filters.Playtime is null ? 0 : 1)
+                + (filters.Players == PlayerMode.Any ? 0 : 1)
+                + (filters.RequiredGenreId is null && filters.RequiredTagId is null ? 0 : 1)
+                + (filters.MinimumReviewPercentage is null ? 0 : 1)
+                + (filters.RequiredLanguage is null ? 0 : 1)
+                + (filters.RequireControllerSupport ? 1 : 0);
         }
     }
     public bool HasAdvancedFilterCount => AdvancedFilterCount > 0;
     public bool IsRefreshing { get => _isRefreshing; private set { SetProperty(ref _isRefreshing, value); OnPropertyChanged(nameof(HasNoMatches)); } }
-    public string? LastRefreshError { get => _lastRefreshError; private set => SetProperty(ref _lastRefreshError, value); }
+    public string? LastRefreshError { get => _lastRefreshError; private set { SetProperty(ref _lastRefreshError, value); OnPropertyChanged(nameof(HasLastRefreshError)); } }
+    public bool HasLastRefreshError => !string.IsNullOrEmpty(LastRefreshError);
     public bool IsConnecting { get => _isConnecting; private set { SetProperty(ref _isConnecting, value); OnPropertyChanged(nameof(IsSyncBusy)); } }
     public bool HasSynchronization => _synchronization is not null;
     public bool IsConnected => _synchronization?.Status.IsConnected == true;
@@ -132,12 +150,27 @@ public sealed partial class MainViewModel
     public bool NetworkEnabled
     {
         get => _synchronization?.NetworkEnabled ?? false;
-        set { if (_synchronization is null) return; _synchronization.NetworkEnabled = value; OnPropertyChanged(); }
+        set
+        {
+            if (_synchronization is null || _synchronization.NetworkEnabled == value) return;
+            _synchronization.NetworkEnabled = value;
+            _refreshAgain = IsRefreshing;
+            OnPropertyChanged();
+        }
     }
-    public string SelectionReason => _selectedGameEntry is null ? "" : ReasonFor(_selectedGameEntry);
+    public string SelectionReason => _selectedGameEntry switch
+    {
+        null => "",
+        { InstallState: InstallState.Installed } game => L("Workspace_ReasonInstalled") + GameTextFormatter.Separator + OriginOf(game),
+        var game => OriginOf(game),
+    };
     public string SelectedBacklogLabel => _selectedGameEntry?.SteamAppId is uint id ? StatusLabel(_backlog.GetStatus(_accountId, id)) : "";
     public string EmptyTitle => L(HasLibrary ? "Workspace_NoMatches" : "Workspace_NoLibrary");
     public string EmptyDescription => L(HasLibrary ? "Workspace_NoMatchesHelp" : "Workspace_NoLibraryHelp");
+
+    /// <summary>The way out of an empty page: other filters, or a library in the first place.</summary>
+    public ICommand EmptyActionCommand => HasLibrary ? ResetFiltersCommand : RefreshCommand;
+    public string EmptyActionLabel => L(HasLibrary ? "Workspace_ClearFilters" : "Workspace_Sync");
     public string LibraryCountSummary => _localizationService.GetString("Workspace_CountSummary", _eligibleGameCount, _library.Count);
     private string L(string key) => _localizationService.GetString(key);
 
@@ -145,6 +178,14 @@ public sealed partial class MainViewModel
     {
         _backlog = backlog;
         _avoidRepeats = backlog.GetAvoidRepeats(_accountId);
+        _cardContent = new CardContent(this);
+        SortChoices = new ChoiceList<LibrarySort>(sort =>
+        {
+            SavePreference(preferences => preferences with { LibrarySort = sort });
+            UpdateEligibilitySummary();
+        });
+        BacklogFilterChoices = new ChoiceList<string>(filter => BacklogFilter = filter);
+        RebuildWorkspaceChoices();
         _synchronization = _libraryService as ILibrarySynchronization;
         if (_synchronization is not null)
         {
@@ -152,31 +193,36 @@ public sealed partial class MainViewModel
             _synchronization.SnapshotChanged += OnSnapshotChanged;
             _synchronization.StatusChanged += OnSyncStatusChanged;
         }
-        NavigateCommand = new RelayCommand(value => { if (value is string page && page is "discover" or "library" or "history" or "settings") ActivePage = page; });
+        NavigateCommand = new RelayCommand(value => { if (value is string page && Pages.Contains(page)) ActivePage = page; });
         SelectGameCommand = new RelayCommand(value =>
         {
-            var game = value switch { LibraryCardViewModel card => _library.FirstOrDefault(g => g.Id == card.Entry.Id), HistoryRow row => _library.FirstOrDefault(g => g.SteamAppId == row.AppId), _ => null };
-            if (game is not null) { PreviewSelection(game); ActivePage = "discover"; }
+            var id = value switch
+            {
+                LibraryCardViewModel card => card.Entry.Id,
+                HistoryRow row => GameIdentifier.ForSteam(row.AppId),
+                InsightGame insight => insight.Entry.Id,
+                _ => null
+            };
+            if (id is not null && _gamesById.TryGetValue(id, out var game)) { PreviewSelection(game); ActivePage = "discover"; }
         });
         SetOwnershipFilterCommand = new RelayCommand(value => OwnershipFilter = value as string ?? "all");
         SetBacklogFilterCommand = new RelayCommand(value => BacklogFilter = value as string ?? "active");
-        ResetFiltersCommand = new RelayCommand(() =>
-        {
-            _searchText = ""; _ownershipFilter = "all"; _backlogFilter = "active";
-            Preferences.ResetFilters();
-            OnPropertyChanged(nameof(SearchText)); OnPropertyChanged(nameof(OwnershipFilter)); OnPropertyChanged(nameof(BacklogFilter));
-            UpdateEligibilitySummary();
-        });
+        ResetFiltersCommand = new RelayCommand(() => ReplaceFilters(new SelectionFilters(), "active"));
         SetBacklogStatusCommand = new RelayCommand(SetBacklogStatus, _ => HasSelection);
         UndoBacklogCommand = new RelayCommand(UndoBacklog, () => CanUndoBacklog);
         ClearHistoryCommand = new RelayCommand(() =>
         {
-            try { _backlog.ClearHistory(_accountId); _drawnCycle.Clear(); RefreshHistory(); }
+            try { _backlog.ClearHistory(_accountId); _drawnCycle.Clear(); RefreshHistory(); _selectionEngine.ClearHistory(); }
             catch (Exception ex) { SetStatusRaw(ex.Message); }
         });
         ConnectSteamCommand = new AsyncRelayCommand(ConnectSteamAsync, () => HasSynchronization && !IsConnected);
         DisconnectSteamCommand = new AsyncRelayCommand(DisconnectSteamAsync, () => IsConnected);
-        CancelSyncCommand = new RelayCommand(() => { _loginCancellation?.Cancel(); _synchronization?.CancelSynchronization(); });
+        CancelSyncCommand = new RelayCommand(() =>
+        {
+            _refreshAgain = false;
+            _loginCancellation?.Cancel();
+            _synchronization?.CancelSynchronization();
+        });
     }
 
     private void AcceptSnapshot(IReadOnlyList<GameEntry> games, string accountId)
@@ -197,35 +243,43 @@ public sealed partial class MainViewModel
             _cardCache.Clear();
             _accountId = accountId; _drawnCycle.Clear(); _undo = null; ResetSelection();
             _avoidRepeats = _backlog.GetAvoidRepeats(accountId);
+            _statuses = _backlog.GetStatuses(accountId);
+            _lastDraw = null;
             OnPropertyChanged(nameof(AvoidRepeats));
             OnPropertyChanged(nameof(AccountSummary)); OnPropertyChanged(nameof(CanUndoBacklog));
         }
         var previousId = _selectedGameEntry?.Id;
         _library.Clear();
         _library.AddRange(ordered);
+        _gamesById = new Dictionary<GameIdentifier, GameEntry>(ordered.Length);
+        foreach (var game in ordered) _gamesById.TryAdd(game.Id, game);
         _installedCount = _library.Count(game => game.InstallState == InstallState.Installed);
         _familyCount = _library.Count(game => game.OwnershipType == OwnershipType.FamilyShared);
         _missingNameCount = _library.Count(game => game.Title.StartsWith("App ", StringComparison.Ordinal));
         var identifiers = _library.Select(game => game.Id).ToHashSet();
         foreach (var id in _cardCache.Keys.Where(id => !identifiers.Contains(id)).ToArray()) _cardCache.Remove(id);
         _drawnCycle.IntersectWith(identifiers);
+        _search.Retain(identifiers);
         Preferences.UpdateCollections(GetAvailableCollections());
+        Preferences.UpdateStoreTerms(_library);
         if (previousId is not null && _library.FirstOrDefault(g => g.Id == previousId) is { } selected) PreviewSelection(selected);
         else if (previousId is not null) ResetSelection();
         UpdateEligibilitySummary();
-        if (!HasSelection && _visibleGames.FirstOrDefault() is { } first) PreviewSelection(first.Entry);
+        if (!HasSelection && (_suggestionCandidates.FirstOrDefault() ?? _visibleGames.FirstOrDefault()) is { } first) PreviewSelection(first.Entry);
         RefreshHistory();
+        RefreshDuel(accountChanged);
+        InvalidateInsights();
     }
 
     private IEnumerable<GameEntry> FilterWorkspaceGames()
     {
+        var words = LibrarySearchIndex.ParseQuery(SearchText);
         return _library.Where(game =>
         {
-            if (!string.IsNullOrWhiteSpace(SearchText) && !game.Title.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase)
-                && !(game.SteamAppId?.ToString().Contains(SearchText, StringComparison.Ordinal) ?? false)) return false;
+            if (_search.Match(game, words, CurrentLanguage) == SearchMatch.None) return false;
             if (OwnershipFilter == "family" && game.OwnershipType != OwnershipType.FamilyShared) return false;
             if (OwnershipFilter == "owned" && game.OwnershipType != OwnershipType.Owned) return false;
-            var status = game.SteamAppId is uint id ? _backlog.GetStatus(_accountId, id) : BacklogStatus.None;
+            var status = StatusOf(game);
             return BacklogFilter switch
             {
                 "all" => true, "want" => status == BacklogStatus.WantToPlay, "playing" => status == BacklogStatus.Playing,
@@ -236,58 +290,117 @@ public sealed partial class MainViewModel
         });
     }
 
+    private IReadOnlyList<GameEntry> OrderForDisplay(IReadOnlyList<GameEntry> games)
+    {
+        var sort = _userPreferences.Current.LibrarySort;
+        if (sort != LibrarySort.Title) return LibrarySorter.Sort(games, sort);
+        var words = LibrarySearchIndex.ParseQuery(SearchText);
+        // The library is already in title order. A search puts matching names before matching studios and tags.
+        return words.Count == 0
+            ? games
+            : games.OrderByDescending(game => _search.Match(game, words, CurrentLanguage)).ToArray();
+    }
+
+    private void ReplaceFilters(SelectionFilters filters, string backlogFilter)
+    {
+        _searchText = ""; _ownershipFilter = "all"; _backlogFilter = backlogFilter;
+        BacklogFilterChoices.Select(backlogFilter);
+        Preferences.ReplaceFilters(filters);
+        OnPropertyChanged(nameof(SearchText)); OnPropertyChanged(nameof(OwnershipFilter)); OnPropertyChanged(nameof(BacklogFilter));
+        UpdateEligibilitySummary();
+    }
+
+    private void RebuildWorkspaceChoices()
+    {
+        SortChoices.Replace(
+            Enum.GetValues<LibrarySort>().Select(sort => new Choice<LibrarySort>(sort, L("Sort_" + sort))),
+            _userPreferences.Current.LibrarySort);
+        BacklogFilterChoices.Replace(new Choice<string>[]
+        {
+            new("active", L("Workspace_Active")),
+            new("all", L("Workspace_AllStates")),
+            new("want", StatusLabel(BacklogStatus.WantToPlay)),
+            new("playing", StatusLabel(BacklogStatus.Playing)),
+            new("completed", StatusLabel(BacklogStatus.Completed)),
+            new("later", StatusLabel(BacklogStatus.Later)),
+            new("hidden", StatusLabel(BacklogStatus.Hidden)),
+        }, BacklogFilter);
+    }
+
     private void PopulateCards(IReadOnlyList<GameEntry> games)
     {
         var cards = new LibraryCardViewModel[games.Count];
-        for (var index = 0; index < games.Count; index++)
-        {
-            var game = games[index];
-            if (!_cardCache.TryGetValue(game.Id, out var card) || card.Entry != game)
-            {
-                var reason = ReasonFor(game);
-                var label = game.SteamAppId is uint id ? StatusLabel(_backlog.GetStatus(_accountId, id)) : "";
-                // Only realized controls ask for the path; filtering never probes every game's filesystem.
-                card = new LibraryCardViewModel(game, () => _artLocator.FindHeroImage(game), reason, label);
-                _cardCache[game.Id] = card;
-            }
-            cards[index] = card;
-        }
+        for (var index = 0; index < games.Count; index++) cards[index] = CardFor(games[index]);
         if (_visibleGames.SequenceEqual(cards)) return;
         _visibleGames = cards;
-        _suggestionCandidates = cards.OrderByDescending(card => card.Entry.InstallState == InstallState.Installed)
-            .ThenByDescending(card => card.Entry.SteamAppId is uint id && _backlog.GetStatus(_accountId, id) == BacklogStatus.WantToPlay)
-            .Take(4).ToArray();
+        _suggestionCandidates = DailyPicks.Choose(games.Select(CandidateFor), Now, SuggestionCount + 1)
+            .Select(candidate => CardFor(candidate.Game)).ToArray();
         OnPropertyChanged(nameof(VisibleGames));
         UpdateSuggestions();
     }
 
+    /// <summary>Reuses the card while nothing about the game changed, so lists keep their rows and scroll position.</summary>
+    private LibraryCardViewModel CardFor(GameEntry game)
+    {
+        var status = StatusOf(game);
+        if (_cardCache.TryGetValue(game.Id, out var card) && card.Entry == game && card.Status == status) return card;
+        card = new LibraryCardViewModel(game, status, _cardContent);
+        _cardCache[game.Id] = card;
+        return card;
+    }
+
     private void UpdateSuggestions()
     {
-        var suggestions = _suggestionCandidates.Where(card => card.Entry.Id != _selectedGameEntry?.Id).Take(3).ToArray();
+        var suggestions = _suggestionCandidates.Where(card => card.Entry.Id != _selectedGameEntry?.Id).Take(SuggestionCount).ToArray();
         if (_suggestions.SequenceEqual(suggestions)) return;
         _suggestions = suggestions;
         OnPropertyChanged(nameof(Suggestions)); OnPropertyChanged(nameof(HasSuggestions));
     }
 
-    private string ReasonFor(GameEntry game) => game.InstallState == InstallState.Installed ? L("Workspace_ReasonInstalled")
-        : game.OwnershipType == OwnershipType.FamilyShared ? L("Workspace_ReasonFamily")
-        : game.OwnershipType == OwnershipType.Owned ? L("Workspace_ReasonOwned") : L("Workspace_ReasonLocal");
+    private string ReasonFor(GameEntry game) => game.InstallState == InstallState.Installed ? L("Workspace_ReasonInstalled") : OriginOf(game);
+    private string OriginOf(GameEntry game) => L(game.OwnershipType switch
+    {
+        OwnershipType.FamilyShared => "Workspace_ReasonFamily",
+        OwnershipType.Owned => "Workspace_ReasonOwned",
+        _ => "Workspace_ReasonLocal",
+    });
     private string StatusLabel(BacklogStatus status) => L("Backlog_" + status);
+
+    /// <summary>Statuses in the order menus show them. "None" comes last because it undoes the others.</summary>
+    public IReadOnlyList<Choice<BacklogStatus>> StatusChoices => new[]
+    {
+        BacklogStatus.WantToPlay, BacklogStatus.Playing, BacklogStatus.Completed, BacklogStatus.Later, BacklogStatus.Hidden, BacklogStatus.None,
+    }.Select(status => new Choice<BacklogStatus>(status, StatusLabel(status))).ToArray();
+
     private void PreviewSelection(GameEntry game)
     {
         _selectedGameEntry = game;
-        SelectedGame = GameDetailsViewModel.FromGame(game, _artLocator.FindHeroImage(game), _localizationService, _gameLaunchService.GetLaunchOptions(game));
+        SelectedGame = GameDetailsViewModel.FromGame(game, _artLocator.FindHeroImage(game), _localizationService,
+            _gameLaunchService.GetLaunchOptions(game), () => GameFactSheet.Describe(game, _localizationService, _text, Now));
+        // The buttons of a finished duel act on the selected game, so the result ends when they differ.
+        if (_duel?.Champion is { } champion && champion.Id != game.Id) EndDuel();
     }
     private void SetBacklogStatus(object? value)
     {
-        if (_selectedGameEntry?.SteamAppId is not uint id || value is not string text || !Enum.TryParse<BacklogStatus>(text, out var status) || !Enum.IsDefined(status)) return;
+        if (_selectedGameEntry is not { } game || value is not string text || !Enum.TryParse<BacklogStatus>(text, out var status)) return;
+        SetBacklogStatus(game, status);
+    }
+    /// <summary>Classifies a game straight from a list, without selecting it.</summary>
+    public void SetBacklogStatus(LibraryCardViewModel card, BacklogStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        // The card may belong to an account that is no longer active.
+        if (_gamesById.TryGetValue(card.Entry.Id, out var game)) SetBacklogStatus(game, status);
+    }
+    private void SetBacklogStatus(GameEntry game, BacklogStatus status)
+    {
+        if (game.SteamAppId is not uint id || !Enum.IsDefined(status)) return;
         try
         {
             var previous = _backlog.GetStatus(_accountId, id);
             _backlog.SetStatus(_accountId, id, status);
-            _cardCache.Remove(GameIdentifier.ForSteam(id));
             _undo = (_accountId, id, previous);
-            UpdateEligibilitySummary(); NotifySelectionChanged();
+            UpdateEligibilitySummary(); NotifySelectionChanged(); InvalidateInsights();
             SetStatus(loc => loc.GetString("Workspace_BacklogSaved"));
         }
         catch (Exception ex) { SetStatusRaw(ex.Message); }
@@ -298,15 +411,13 @@ public sealed partial class MainViewModel
         try
         {
             _backlog.SetStatus(_accountId, undo.Id, undo.Previous);
-            _cardCache.Remove(GameIdentifier.ForSteam(undo.Id));
-            _undo = null; UpdateEligibilitySummary(); NotifySelectionChanged();
+            _undo = null; UpdateEligibilitySummary(); NotifySelectionChanged(); InvalidateInsights();
         }
         catch (Exception ex) { SetStatusRaw(ex.Message); }
     }
     private void RefreshHistory()
     {
-        var next = _backlog.GetHistory(_accountId).Select(item =>
-            new HistoryRow(item.AppId, item.Title, item.SelectedAt.ToLocalTime().ToString("g"))).ToArray();
+        var next = _backlog.GetHistory(_accountId).Select(DescribeDraw).ToArray();
         if (History.SequenceEqual(next)) return;
         if (next.Length > 0 && next.Skip(1).SequenceEqual(History.Take(next.Length - 1)) &&
             (next.Length == History.Count + 1 || next.Length == History.Count))
@@ -316,10 +427,20 @@ public sealed partial class MainViewModel
         }
         else ((SnapshotCollection<HistoryRow>)History).ReplaceWith(next);
         OnPropertyChanged(nameof(HasHistory));
+        InvalidateInsights();
+    }
+    private HistoryRow DescribeDraw(BacklogHistory draw)
+    {
+        var time = _text.DateAndTime(draw.SelectedAt);
+        if (!_gamesById.TryGetValue(GameIdentifier.ForSteam(draw.AppId), out var game) || game.PlayState == PlayState.Unknown)
+            return new HistoryRow(draw.AppId, draw.Title, time);
+        var played = WasPlayedAfter(game, draw);
+        return new HistoryRow(draw.AppId, draw.Title, time, L(played ? "History_Played" : "History_Waiting"), played);
     }
     private void NotifySelectionChanged()
     {
         UpdateSuggestions();
+        UpdateSelectionReasons();
         OnPropertyChanged(nameof(SelectionReason)); OnPropertyChanged(nameof(SelectedBacklogLabel));
         OnPropertyChanged(nameof(CanUndoBacklog));
         SetBacklogStatusCommand?.RaiseCanExecuteChanged(); UndoBacklogCommand?.RaiseCanExecuteChanged();
@@ -328,14 +449,32 @@ public sealed partial class MainViewModel
     {
         foreach (var property in new[] { nameof(TotalGameCount), nameof(EligibleGameCount), nameof(InstalledGameCount),
             nameof(FamilyGameCount), nameof(MissingNameCount), nameof(HasNoMatches), nameof(HasLibrary),
-            nameof(EmptyTitle), nameof(EmptyDescription), nameof(LibraryCountSummary),
+            nameof(EmptyTitle), nameof(EmptyDescription), nameof(EmptyActionCommand), nameof(EmptyActionLabel), nameof(LibraryCountSummary),
             nameof(AdvancedFilterCount), nameof(HasAdvancedFilterCount) }) OnPropertyChanged(property);
         RaiseExportCanExecuteChanged();
     }
     private void NotifyWorkspaceLocalization()
     {
-        foreach (var property in new[] { nameof(PageTitle), nameof(PageSubtitle), nameof(AccountSummary), nameof(SyncSummary), nameof(LastSyncSummary) }) OnPropertyChanged(property);
+        foreach (var property in new[] { nameof(PageTitle), nameof(PageSubtitle), nameof(AccountSummary), nameof(SyncSummary), nameof(LastSyncSummary), nameof(Shortcuts) }) OnPropertyChanged(property);
+        RebuildWorkspaceChoices(); RefreshDuel(accountChanged: false); InvalidateInsights();
         NotifySelectionChanged(); NotifyLibraryChanged();
+    }
+    private sealed class CardContent(MainViewModel owner) : ICardContent
+    {
+        // Only realized controls ask for a path; filtering never probes every game's filesystem.
+        public string? Cover(GameEntry game) => owner._artLocator.FindHeroImage(game);
+        public string Origin(GameEntry game) => owner.ReasonFor(game);
+        public string Highlight(GameEntry game, BacklogStatus status)
+        {
+            var now = owner.Now;
+            var candidate = new DrawCandidate(game, status == BacklogStatus.WantToPlay, status == BacklogStatus.Playing);
+            return DrawPlanner.Explain(candidate, now) is [var strongest, ..] ? owner._text.Reason(strongest, game, now) : Origin(game);
+        }
+        public string Activity(GameEntry game) => owner._text.Activity(game, owner.Now);
+        public string Description(GameEntry game) => owner._text.Description(game);
+        // A row without a status invites to pick one instead of repeating "unsorted" down the whole list.
+        public string StatusLabel(BacklogStatus status) => status == BacklogStatus.None ? owner.L("Library_Classify") : owner.StatusLabel(status);
+        public string StatusActionName(GameEntry game) => owner._localizationService.GetString("Library_StatusAutomation", game.Title);
     }
     private void Dispatch(Action action)
     {

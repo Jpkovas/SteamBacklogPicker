@@ -27,7 +27,7 @@ struct FlowLayout: Layout {
 
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            if current.width + size.width > width, !current.items.isEmpty {
+            if !current.items.isEmpty, current.width + spacing + size.width > width {
                 rows.append(current)
                 current = Row()
             }

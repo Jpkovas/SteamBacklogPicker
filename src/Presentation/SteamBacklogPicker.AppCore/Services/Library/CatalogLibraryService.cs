@@ -3,6 +3,7 @@ using System.Text.Json;
 using Domain;
 using SteamCatalog;
 using SteamClientAdapter;
+using SteamBacklogPicker.UI.Services.Localization;
 
 namespace SteamBacklogPicker.UI.Services.Library;
 
@@ -169,7 +170,9 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
                 else if (family.Status == FamilySnapshotStatus.Success
                     || family.Status == FamilySnapshotStatus.Error && family.IsFromCache)
                 {
-                    games = family.HasFamily ? MergeFamily(local, family) : ClearUnconfirmedFamilyOwnership(local);
+                    games = family.HasFamily
+                        ? DescribeFamilyGames(MergeFamily(local, family), local, isLocalProfile: account == localAccount)
+                        : ClearUnconfirmedFamilyOwnership(local);
                     Publish(games, account, run);
                     if (family.IsStale || family.Status == FamilySnapshotStatus.Error)
                         synchronizationError = family.ErrorCode ?? "family_snapshot_stale";
@@ -257,7 +260,12 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
 
     private static IReadOnlyList<GameEntry> VisibleLocal(IReadOnlyList<GameEntry> games, string localAccount, string account)
         => account == localAccount ? games : games.Where(game => game.InstallState == InstallState.Installed)
-            .Select(game => game with { OwnershipType = OwnershipType.Unknown, Tags = Array.Empty<string>() }).ToArray();
+            .Select(game => game with
+            {
+                // Collections and activity belong to the profile on disk, not to the connected account.
+                OwnershipType = OwnershipType.Unknown, Tags = Array.Empty<string>(),
+                Playtime = null, RecentPlaytime = null, LastPlayed = null, Achievements = null
+            }).ToArray();
 
     private static IReadOnlyList<GameEntry> Enrich(IReadOnlyList<GameEntry> games,
         IReadOnlyDictionary<uint, CatalogLookupResult> metadata, string language)
@@ -281,6 +289,8 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         if (result.Status != CatalogLookupStatus.Found || result.Item is not { } item
             || item.AppId != game.SteamAppId || item.Language != language || string.IsNullOrWhiteSpace(item.Name)) return game;
         var category = Category(item.ProductType, game.ProductCategory);
+        // The public store calls programs games too, so its "game" only names a type that nobody else knew.
+        if (category == ProductCategory.Game && game.ProductCategory != ProductCategory.Unknown) category = game.ProductCategory;
         var platforms = new List<SteamPlatform>(3);
         if (item.Platforms.HasFlag(CatalogPlatforms.Windows)) platforms.Add(SteamPlatform.Windows);
         if (item.Platforms.HasFlag(CatalogPlatforms.Linux)) platforms.Add(SteamPlatform.Linux);
@@ -352,6 +362,29 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             };
         }
         return entries.Values.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    /// <summary>Completes games that only exist in the family response with store data already cached by the Steam client.</summary>
+    private IReadOnlyList<GameEntry> DescribeFamilyGames(IReadOnlyList<GameEntry> games, IReadOnlyList<GameEntry> local, bool isLocalProfile)
+    {
+        var known = local.Select(game => game.Id).ToHashSet();
+        var borrowed = games.Where(game => !known.Contains(game.Id)).Select(game => game.SteamAppId!.Value).ToArray();
+        if (borrowed.Length == 0) return games;
+        var store = _profile.DescribeApps(borrowed);
+        // The profile records every app that the account opened, borrowed ones included, so absence means "never opened".
+        TimeSpan? playtime = isLocalProfile && local.Any(game => game.Playtime is not null) ? TimeSpan.Zero : null;
+        return games.Select(game =>
+        {
+            if (known.Contains(game.Id)) return game;
+            var entry = game with { Playtime = playtime };
+            if (!store.TryGetValue(game.SteamAppId!.Value, out var app)) return entry;
+            return entry.WithStoreData(app) with
+            {
+                Title = IsMissingName(entry) && !string.IsNullOrWhiteSpace(app.Name) ? app.Name : entry.Title,
+                ProductCategory = entry.ProductCategory == ProductCategory.Unknown
+                    ? Category(app.Type, ProductCategory.Unknown) : entry.ProductCategory
+            };
+        }).ToArray();
     }
 
     private static IReadOnlyList<GameEntry> ClearUnconfirmedFamilyOwnership(IReadOnlyList<GameEntry> games)
@@ -452,7 +485,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             previous = _activeRun;
-            run = new SynchronizationRun(++_generation, token, _language, SteamLanguage(_language), _networkEnabled);
+            run = new SynchronizationRun(++_generation, token, _language, SteamLanguages.FromInterface(_language), _networkEnabled);
             _activeRun = run;
             _status = _status with { Generation = _generation, IsBusy = false, QrChallengeUrl = null };
         }
@@ -548,12 +581,6 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     }
     private string EffectiveAccount(string? localAccount = null)
         => _family.CurrentIdentity?.SteamId.ToString(CultureInfo.InvariantCulture) ?? localAccount ?? ReadLocalAccount();
-    private static string SteamLanguage(string language) => language.ToLowerInvariant() switch
-    {
-        "pt" or "pt-br" or "brazilian" => "brazilian", "pt-pt" or "portuguese" => "portuguese",
-        "es" or "es-es" or "spanish" => "spanish", "de" or "de-de" or "german" => "german",
-        "fr" or "fr-fr" or "french" => "french", _ => "english"
-    };
     private static string Text(string language, string pt, string en)
         => language.StartsWith("pt", StringComparison.OrdinalIgnoreCase) || language == "brazilian" ? pt : en;
     private static ProductCategory Category(string? value, ProductCategory fallback) => value?.ToLowerInvariant() switch
