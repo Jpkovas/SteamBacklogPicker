@@ -424,6 +424,8 @@ final class AppStore: ObservableObject {
         diagnosticLogger.info("Opening Steam \(action) URL: \(value)")
         if !openURL(url) {
             diagnosticLogger.error("Opening Steam \(action) URL failed: \(value)")
+            // The result of a duel has the same buttons, and no place for the message.
+            page = .discover
             setStatus(.raw(text("GameLaunch_OpenFailed")))
         }
     }

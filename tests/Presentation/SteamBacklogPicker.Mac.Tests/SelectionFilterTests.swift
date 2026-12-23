@@ -280,11 +280,13 @@ final class SelectionFilterTests: XCTestCase {
             initialLanguage: .english
         )
 
+        store.page = .duel
         store.selectedGame = makeGame(appId: 10, installState: .installed)
         store.openSelectedGame()
 
         XCTAssertEqual(openedURLs.map(\.absoluteString), ["steam://run/10"])
         XCTAssertEqual(store.statusMessage, "Could not open the Steam link on this Mac.")
+        XCTAssertEqual(store.page, .discover, "Only this page shows the message.")
         XCTAssertEqual(diagnostics.infoMessages, ["Opening Steam launch URL: steam://run/10"])
         XCTAssertEqual(diagnostics.errorMessages, ["Opening Steam launch URL failed: steam://run/10"])
     }
