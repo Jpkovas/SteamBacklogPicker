@@ -107,11 +107,7 @@ final class AppStoreTests: XCTestCase {
     }
 
     func testModeIsRemembered() {
-        let suiteName = "SteamBacklogPickerMacTests-\(UUID().uuidString)"
-        guard let userDefaults = UserDefaults(suiteName: suiteName) else {
-            return XCTFail("Could not create isolated user defaults suite.")
-        }
-        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let userDefaults = MemoryDefaults()
 
         makeStore([], userDefaults: userDefaults).preferences.drawMode = .quickSession
 

@@ -38,3 +38,13 @@ func testFormatter(_ language: AppLanguage) -> GameTextFormatter {
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     return GameTextFormatter(language: language, calendar: calendar)
 }
+
+/// Preferences that live in memory. A suite of its own would leave a file in the Library folder of whoever runs the tests.
+final class MemoryDefaults: UserDefaults {
+    private var values: [String: Any] = [:]
+
+    override func object(forKey defaultName: String) -> Any? { values[defaultName] }
+    override func string(forKey defaultName: String) -> String? { values[defaultName] as? String }
+    override func data(forKey defaultName: String) -> Data? { values[defaultName] as? Data }
+    override func set(_ value: Any?, forKey defaultName: String) { values[defaultName] = value }
+}

@@ -524,15 +524,7 @@ final class SelectionFilterTests: XCTestCase {
     }
 
     func testPersistedPreferencesRestoreContentFiltersLanguageAndHistory() async {
-        let suiteName = "SteamBacklogPickerMacTests-\(UUID().uuidString)"
-        guard let userDefaults = UserDefaults(suiteName: suiteName) else {
-            XCTFail("Could not create isolated user defaults suite.")
-            return
-        }
-        userDefaults.removePersistentDomain(forName: suiteName)
-        defer {
-            userDefaults.removePersistentDomain(forName: suiteName)
-        }
+        let userDefaults = MemoryDefaults()
 
         let firstStore = makeStore(
             randomDouble: { 0 },
@@ -566,15 +558,7 @@ final class SelectionFilterTests: XCTestCase {
     }
 
     func testPartialPersistedPreferencesDecodeWithDefaultsAndNormalize() {
-        let suiteName = "SteamBacklogPickerMacTests-\(UUID().uuidString)"
-        guard let userDefaults = UserDefaults(suiteName: suiteName) else {
-            XCTFail("Could not create isolated user defaults suite.")
-            return
-        }
-        userDefaults.removePersistentDomain(forName: suiteName)
-        defer {
-            userDefaults.removePersistentDomain(forName: suiteName)
-        }
+        let userDefaults = MemoryDefaults()
 
         let legacyJSON = """
         {
