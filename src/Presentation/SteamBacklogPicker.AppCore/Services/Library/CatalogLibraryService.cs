@@ -289,6 +289,8 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         if (result.Status != CatalogLookupStatus.Found || result.Item is not { } item
             || item.AppId != game.SteamAppId || item.Language != language || string.IsNullOrWhiteSpace(item.Name)) return game;
         var category = Category(item.ProductType, game.ProductCategory);
+        // The public store calls programs games too, so its "game" only names a type that nobody else knew.
+        if (category == ProductCategory.Game && game.ProductCategory != ProductCategory.Unknown) category = game.ProductCategory;
         var platforms = new List<SteamPlatform>(3);
         if (item.Platforms.HasFlag(CatalogPlatforms.Windows)) platforms.Add(SteamPlatform.Windows);
         if (item.Platforms.HasFlag(CatalogPlatforms.Linux)) platforms.Add(SteamPlatform.Linux);
