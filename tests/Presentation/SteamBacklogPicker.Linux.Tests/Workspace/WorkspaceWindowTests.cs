@@ -229,6 +229,26 @@ public sealed class WorkspaceWindowTests
     }
 
     [AvaloniaFact]
+    public async Task Escape_ShouldCloseAnOpenListBeforeTheFilters()
+    {
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
+        app.ViewModel.AdvancedFilters = true;
+        app.Settle();
+        var terms = app.Window.FindControl<ComboBox>("TermFilterBox")!;
+        terms.Focus();
+        terms.IsDropDownOpen = true;
+        app.Settle();
+
+        app.Press(Key.Escape, PhysicalKey.Escape);
+        terms.IsDropDownOpen.Should().BeFalse();
+        app.ViewModel.AdvancedFilters.Should().BeTrue("the list was in front of the filters");
+
+        app.Press(Key.Escape, PhysicalKey.Escape);
+        app.ViewModel.AdvancedFilters.Should().BeFalse();
+        app.Window.FindControl<Control>("FiltersToggle")!.IsFocused.Should().BeTrue();
+    }
+
+    [AvaloniaFact]
     public async Task ClosedLists_ShouldFollowTheLanguage()
     {
         using var app = await WindowFixture.OpenAsync(SampleLibrary());

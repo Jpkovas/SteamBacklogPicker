@@ -10,7 +10,7 @@ Vale para os clientes Windows (WPF) e Linux (Avalonia). Os itens marcados com **
 - [x] Os modos de sorteio são botões de rádio: o leitor de tela anuncia o nome, a descrição e qual está ativo.
 - [x] Biblioteca e Histórico funcionam só com o teclado: setas percorrem, Enter abre, Shift+F10 ou a tecla de menu classifica, e o foco continua na linha. **teste**
 - [x] O Duelo é jogável do começo ao fim com as setas e Backspace. **teste**
-- [x] Esc fecha os filtros e devolve o foco ao botão que os abriu. **teste**
+- [x] Esc fecha primeiro a lista aberta, depois os filtros, e devolve o foco ao botão que os abriu. **teste**
 - [x] O elemento com foco tem contorno visível, inclusive nas listas, nos modos e nas cartas do Duelo.
 
 ## Comunicação assistiva

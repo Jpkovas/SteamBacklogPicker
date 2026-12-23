@@ -28,7 +28,9 @@ public partial class MainWindow : Window
         // Changing the system setting takes the user out of this window, so coming back is the moment to read it again.
         Activated += (_, _) => viewModel.IsMotionAllowed = VisualMotion.AnimationsEnabled;
         viewModel.PropertyChanged += OnViewModelChanged;
-        PreviewKeyDown += OnKeyDown;
+        PreviewKeyDown += OnPreviewKeyDown;
+        // An open list closes with the same key and comes first, so this one waits until the list let it pass.
+        KeyDown += OnEscapeKeyDown;
     }
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -95,23 +97,26 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is DataTooLongException or ArgumentException or IOException or NotSupportedException)
         { return null; }
     }
-    private void OnKeyDown(object sender, KeyEventArgs e)
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         var control = Keyboard.Modifiers == ModifierKeys.Control;
         if (e.Key == Key.F && control)
         {
             _viewModel.NavigateCommand.Execute("library"); SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true;
         }
-        else if (e.Key == Key.Escape)
-        {
-            var hadFilters = _viewModel.AdvancedFilters;
-            _viewModel.RunShortcut("Escape", control: false);
-            // Left alone otherwise, because this key also closes an open list.
-            if (hadFilters) { FiltersButton.Focus(); e.Handled = true; }
-        }
+        else if (e.Key == Key.Escape) return;
         // Holding a key would otherwise decide a whole duel at once.
         else if (e.IsRepeat && _viewModel.IsDuelPage && e.Key is Key.Left or Key.Right or Key.Back or Key.Enter or Key.Space) e.Handled = true;
         else if (control || Keyboard.Modifiers == ModifierKeys.None) e.Handled = _viewModel.RunShortcut(e.Key.ToString(), control);
+    }
+
+    private void OnEscapeKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        var hadFilters = _viewModel.AdvancedFilters;
+        e.Handled = _viewModel.RunShortcut("Escape", control: false);
+        // The focus would otherwise vanish with the panel.
+        if (hadFilters) FiltersButton.Focus();
     }
 
     private void OnRowKeyDown(object sender, KeyEventArgs e)

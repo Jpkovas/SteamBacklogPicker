@@ -125,7 +125,8 @@
                                     <Setter Property="TextWrapping" Value="NoWrap" />
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SearchText}" Value="">
+                                        <!-- The view model only hears about the text after a pause. -->
+                                        <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>

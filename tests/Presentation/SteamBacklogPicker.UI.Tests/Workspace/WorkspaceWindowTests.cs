@@ -231,6 +231,44 @@ public sealed class WorkspaceWindowTests
     });
 
     [Fact]
+    public Task Escape_ShouldCloseAnOpenListBeforeTheFilters() => RunAsync(app =>
+    {
+        app.ViewModel.AdvancedFilters = true;
+        app.Settle();
+        var terms = app.Find<ComboBox>("TermFilterBox");
+        terms.Focus();
+        terms.IsDropDownOpen = true;
+        app.Settle();
+
+        app.Press(Key.Escape);
+        terms.IsDropDownOpen.Should().BeFalse();
+        app.ViewModel.AdvancedFilters.Should().BeTrue("the list was in front of the filters");
+
+        app.Press(Key.Escape);
+        app.ViewModel.AdvancedFilters.Should().BeFalse();
+        app.Find<UIElement>("FiltersButton").IsKeyboardFocused.Should().BeTrue();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task SearchPlaceholder_ShouldGiveWayToTheFirstLetter() => RunAsync(app =>
+    {
+        app.Open("library");
+        var placeholder = Descendants((DependencyObject)app.Find<TextBox>("SearchBox").Parent).OfType<TextBlock>()
+            .Single(text => text.Text == app.Workspace.Localization.GetString("Workspace_Search"));
+        placeholder.IsVisible.Should().BeTrue();
+
+        app.Find<TextBox>("SearchBox").Text = "c";
+        app.Settle();
+        placeholder.IsVisible.Should().BeFalse("only the search waits for a pause in the typing");
+
+        app.Find<TextBox>("SearchBox").Clear();
+        app.Settle();
+        placeholder.IsVisible.Should().BeTrue();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task ClosedLists_ShouldFollowTheLanguage() => RunAsync(async app =>
     {
         app.Open("library");

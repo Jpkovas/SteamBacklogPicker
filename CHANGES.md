@@ -22,6 +22,7 @@ Correções de defeitos anteriores a esta versão:
 - O idioma escolhido era esquecido ao fechar o aplicativo. O filtro de estado do backlog ficava no idioma antigo depois da troca, e as datas do histórico ignoravam o idioma da interface.
 - **Limpar histórico** limpava a tela, mas deixava os últimos 50 sorteios em `settings.json`.
 - As listas não podiam ser usadas pelo teclado. No WPF, a barra de rolagem e o botão principal desabilitado quase não apareciam.
+- No WPF, a dica da busca ficava por cima do texto durante a digitação, e Esc fechava o painel de filtros junto com a lista aberta dentro dele.
 - Sem biblioteca, a tela oferecia limpar filtros em vez de sincronizar.
 
 Diferença de plataforma explícita: o cliente macOS continua com a interface anterior e não recebe estes recursos. Não há data de paridade prometida.
