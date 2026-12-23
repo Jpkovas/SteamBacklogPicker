@@ -112,6 +112,8 @@ Exporte logo depois de conectar. A resposta da Steam vale por 30 minutos: passad
 
 O JSON tem `schemaVersion` 2, data, conta, totais e a lista `games`. O CSV segue a RFC 4180, em UTF-8 sem BOM, com valores múltiplos separados por `|`. As colunas novas entram sempre no fim, para não quebrar planilhas existentes. Um valor vazio quer dizer que o Steam não informou, não que é zero.
 
+Para juntar bibliotecas de várias pessoas, use o JSON: o campo `account` traz o SteamID64 de quem exportou, ou `local` quando o Steam deste computador não diz qual é a conta. O CSV não diz de quem é a lista.
+
 | Colunas do CSV | Conteúdo |
 | --- | --- |
 | `steam_app_id`, `store`, `store_id`, `title` | Identificação |
