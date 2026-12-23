@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace SteamTestUtilities.ValveFormat;
@@ -28,6 +29,7 @@ public static class ValveDocumentWriter
     private const uint AppInfoMagic = 0x07564400;
     private const uint AppInfoVersion = 41;
     private const int EntryMetadataLength = 60;
+    private const uint ChangeNumber = 1;
 
     public static string ToText(string name, ValveObject root)
     {
@@ -55,7 +57,10 @@ public static class ValveDocumentWriter
 
             writer.Write(appId);
             writer.Write((uint)(EntryMetadataLength + payload.Length));
-            writer.Write(new byte[EntryMetadataLength]);
+            // The client discards the whole file when an entry has no change number or a hash that is not the one of its data.
+            writer.Write(new byte[EntryMetadataLength - sizeof(uint) - SHA1.HashSizeInBytes]);
+            writer.Write(ChangeNumber);
+            writer.Write(SHA1.HashData(payload.GetBuffer().AsSpan(0, (int)payload.Length)));
             writer.Write(payload.GetBuffer(), 0, (int)payload.Length);
         }
 
