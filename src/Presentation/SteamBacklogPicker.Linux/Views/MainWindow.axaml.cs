@@ -121,7 +121,13 @@ public partial class MainWindow : Window
             SearchBox.SelectAll();
             e.Handled = true;
         }
-        else e.Handled = viewModel.RunShortcut(e.Key.ToString(), control);
+        else
+        {
+            var hadFilters = viewModel.AdvancedFilters;
+            e.Handled = viewModel.RunShortcut(e.Key.ToString(), control);
+            // The focus would otherwise vanish with the panel.
+            if (e.Key == Key.Escape && hadFilters && !viewModel.AdvancedFilters) FiltersToggle.Focus(NavigationMethod.Tab);
+        }
     }
 
     private void OnRowKeyDown(object? sender, KeyEventArgs e)

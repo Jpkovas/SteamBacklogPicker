@@ -205,6 +205,30 @@ public sealed class WorkspaceWindowTests
     }
 
     [AvaloniaFact]
+    public async Task Escape_ShouldCloseTheFiltersAndReturnTheFocus()
+    {
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
+        app.ViewModel.AdvancedFilters = true;
+        app.Settle();
+        app.Window.FindControl<ComboBox>("TermFilterBox")!.Focus();
+
+        app.Press(Key.Escape, PhysicalKey.Escape);
+
+        app.ViewModel.AdvancedFilters.Should().BeFalse();
+        app.Window.FindControl<Control>("FiltersToggle")!.IsFocused.Should().BeTrue("the focus would otherwise vanish with the panel");
+
+        app.Execute("LibraryNavigation");
+        var sort = app.Window.FindControl<ComboBox>("SortBox")!;
+        sort.Focus();
+        app.Press(Key.Escape, PhysicalKey.Escape);
+        sort.IsFocused.Should().BeTrue("nothing was open, so nothing moves");
+        sort.IsDropDownOpen = true;
+        app.Settle();
+        app.Press(Key.Escape, PhysicalKey.Escape);
+        sort.IsDropDownOpen.Should().BeFalse("the shortcut must not keep the key from an open list");
+    }
+
+    [AvaloniaFact]
     public async Task ClosedLists_ShouldFollowTheLanguage()
     {
         using var app = await WindowFixture.OpenAsync(SampleLibrary());
