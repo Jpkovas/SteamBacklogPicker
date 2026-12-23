@@ -89,7 +89,9 @@ public sealed class SelectionEngine : ISelectionEngine
         }
     }
 
-    public GameEntry PickNext(IEnumerable<GameEntry> games)
+    public GameEntry PickNext(IEnumerable<GameEntry> games) => PickNext(games, weight: null);
+
+    public GameEntry PickNext(IEnumerable<GameEntry> games, Func<GameEntry, double>? weight)
     {
         ArgumentNullException.ThrowIfNull(games);
 
@@ -104,11 +106,24 @@ public sealed class SelectionEngine : ISelectionEngine
             var previous = CopyState();
             try
             {
-                var selected = ChooseGame(candidates);
+                var selected = ChooseGame(candidates, weight);
                 RegisterSelection(selected);
                 SaveSettings();
                 return selected;
             }
+            catch { RestoreState(previous); throw; }
+        }
+    }
+
+    public void RecordSelection(GameEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        lock (_syncRoot)
+        {
+            // The player already decided, so neither the filters nor the random sequence take part.
+            var previous = CopyState();
+            try { RegisterSelection(game); SaveSettings(); }
             catch { RestoreState(previous); throw; }
         }
     }
@@ -317,6 +332,11 @@ public sealed class SelectionEngine : ISelectionEngine
                 }
             }
 
+            if (!filters.MatchesStoreData(game))
+            {
+                continue;
+            }
+
             results.Add(game);
         }
 
@@ -346,13 +366,13 @@ public sealed class SelectionEngine : ISelectionEngine
         return set;
     }
 
-    private GameEntry ChooseGame(IReadOnlyList<GameEntry> candidates)
+    private GameEntry ChooseGame(IReadOnlyList<GameEntry> candidates, Func<GameEntry, double>? weight)
     {
         var weights = new double[candidates.Count];
         double total = 0;
         for (var i = 0; i < candidates.Count; i++)
         {
-            weights[i] = Math.Max(0, GetWeight(candidates[i]));
+            weights[i] = GetWeight(candidates[i], weight);
             total += weights[i];
         }
 
@@ -370,19 +390,31 @@ public sealed class SelectionEngine : ISelectionEngine
 
         var threshold = NextRandom() * total;
         var cumulative = 0d;
+        var lastPossible = 0;
         for (var i = 0; i < candidates.Count; i++)
         {
+            // A zero weight means "never", even when the threshold lands exactly on the boundary.
+            if (weights[i] <= 0)
+            {
+                continue;
+            }
+
+            lastPossible = i;
             cumulative += weights[i];
-            if (threshold <= cumulative || i == candidates.Count - 1)
+            if (threshold <= cumulative)
             {
                 return candidates[i];
             }
         }
 
-        return candidates[^1];
+        return candidates[lastPossible];
     }
 
-    private static double GetWeight(GameEntry game) => 1d;
+    private static double GetWeight(GameEntry game, Func<GameEntry, double>? weight)
+    {
+        var value = weight?.Invoke(game) ?? 1d;
+        return double.IsFinite(value) ? Math.Max(0, value) : 0;
+    }
 
     private double NextRandom()
     {

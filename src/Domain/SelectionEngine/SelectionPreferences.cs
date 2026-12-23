@@ -24,6 +24,8 @@ public sealed class SelectionPreferences
 
     public int HistoryLimit { get; set; } = 50;
 
+    public DrawMode DrawMode { get; set; }
+
     public SelectionPreferences Clone()
     {
         return new SelectionPreferences
@@ -32,6 +34,7 @@ public sealed class SelectionPreferences
             Seed = Seed,
             RecentGameExclusionCount = RecentGameExclusionCount,
             HistoryLimit = HistoryLimit,
+            DrawMode = DrawMode,
         };
     }
 
@@ -47,6 +50,11 @@ public sealed class SelectionPreferences
         if (RecentGameExclusionCount < 0)
         {
             RecentGameExclusionCount = 0;
+        }
+
+        if (!Enum.IsDefined(DrawMode))
+        {
+            DrawMode = DrawMode.Surprise;
         }
     }
 }
