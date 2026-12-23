@@ -49,7 +49,7 @@ func createSteamFolder() throws {
     for (index, game) in games.enumerated() {
         let id = 90_000_010 + index * 10
         let session = game.idleDays.map { #""LastPlayed" "\#(now - $0 * 86_400)""# } ?? ""
-        activity += #""\#(id)" { "name" "\#(game.title)" "Playtime" "\#(game.minutes)" "Playtime2wks" "\#(min(game.minutes, 200))" \#(session) } "#
+        activity += #""\#(id)" { "name" "\#(game.title)" "AppType" "game" "Playtime" "\#(game.minutes)" "Playtime2wks" "\#(min(game.minutes, 200))" \#(session) } "#
         if let gigabytes = game.gigabytes {
             try write(
                 #""AppState" { "appid" "\#(id)" "name" "\#(game.title)" "StateFlags" "4" "SizeOnDisk" "\#(gigabytes << 30)" }"#,
