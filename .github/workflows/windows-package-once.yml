@@ -1,0 +1,32 @@
+# Temporary: the Windows package of v0.8.0, which the release run builds only after a macOS machine that GitHub does not have.
+name: Windows package of v0.8.0
+
+on:
+  push:
+    branches: [claude/compassionate-edison-pr8n05]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.8.0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Package self-contained Windows x64 portable app
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Version 0.8.0 -OutputDirectory ./artifacts/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steambacklogpicker-windows-x64-portable
+          path: |
+            artifacts/windows/*.zip
+            artifacts/windows/*.sha256
+          if-no-files-found: error
+          retention-days: 7
