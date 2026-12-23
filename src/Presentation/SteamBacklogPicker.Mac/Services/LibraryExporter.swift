@@ -25,7 +25,10 @@ struct LibraryExporter {
     let exportedAt: Date
     var statuses: [UInt32: BacklogStatus] = [:]
 
-    static func suggestedFileName(for format: LibraryExportFormat, at date: Date, calendar: Calendar = .current) -> String {
+    /// In local time, but never in the calendar of the system: 2026 has to read as 2026 in every country.
+    static func suggestedFileName(for format: LibraryExportFormat, at date: Date, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let stamp = String(
             format: "%04d%02d%02d-%02d%02d%02d",

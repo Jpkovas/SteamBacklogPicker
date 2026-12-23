@@ -214,6 +214,8 @@ private struct ShortcutsCard: View {
             Shortcut(keys: "⌘F", action: "Shortcut_Search"),
             Shortcut(keys: store.text("Shortcut_KeysPages"), action: "Shortcut_Pages"),
             Shortcut(keys: "⌘R", action: "Shortcut_Sync"),
+            Shortcut(keys: "⌘E", action: "Workspace_ExportCsv"),
+            Shortcut(keys: "⇧⌘E", action: "Workspace_ExportJson"),
             Shortcut(keys: "↩", action: "Shortcut_OpenRow"),
             Shortcut(keys: store.text("Shortcut_KeysClassify"), action: "Shortcut_ClassifyRow"),
             Shortcut(keys: "← →", action: "Shortcut_DuelPick"),

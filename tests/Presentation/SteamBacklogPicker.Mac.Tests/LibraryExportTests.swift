@@ -47,11 +47,10 @@ final class LibraryExportTests: XCTestCase {
     }
 
     func testSuggestedFileNameUsesTheLocalTimeAndTheExtension() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: -3 * 3_600)!
+        let timeZone = TimeZone(secondsFromGMT: -3 * 3_600)!
 
-        XCTAssertEqual(LibraryExporter.suggestedFileName(for: .csv, at: testNow, calendar: calendar), "steam-library-20261220-120000.csv")
-        XCTAssertEqual(LibraryExporter.suggestedFileName(for: .json, at: testNow, calendar: calendar), "steam-library-20261220-120000.json")
+        XCTAssertEqual(LibraryExporter.suggestedFileName(for: .csv, at: testNow, timeZone: timeZone), "steam-library-20261220-120000.csv")
+        XCTAssertEqual(LibraryExporter.suggestedFileName(for: .json, at: testNow, timeZone: timeZone), "steam-library-20261220-120000.json")
     }
 
     private static let properties = [
