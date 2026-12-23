@@ -215,6 +215,7 @@ final class AppStoreLibraryTests: XCTestCase {
     }
 
     func testConnectionDuringAReadingReadsAgain() async throws {
+        steam.on(.pollLogin, .approval(of: FakeSteam.relative))
         let connected = Collected<Bool>()
         let store = makeStore { _ in
             // The files take as long as the login.
@@ -223,7 +224,7 @@ final class AppStoreLibraryTests: XCTestCase {
             return FakeStoreNames()
         }
         let reading = Task { await store.refreshLibrary() }
-        while !store.isRefreshing { await Task.yield() }
+        await waitUntil { store.isRefreshing }
 
         store.connectSteam()
         await store.login?.value
@@ -232,8 +233,8 @@ final class AppStoreLibraryTests: XCTestCase {
         await reading.value
         await settle(store)
 
-        XCTAssertEqual(store.library.count, 4)
-        XCTAssertEqual(store.account, FakeSteam.me)
+        XCTAssertEqual(store.account, FakeSteam.relative, "The files were being read for the profile of this computer.")
+        XCTAssertTrue(store.library.contains { $0.title == "Borrowed" })
         XCTAssertFalse(store.isRefreshing)
     }
 
@@ -285,7 +286,8 @@ final class AppStoreLibraryTests: XCTestCase {
     // MARK: Helpers
 
     private func makeStore(names: @escaping @Sendable (String) -> SteamAppNameResolving = { _ in FakeStoreNames() }) -> AppStore {
-        let session = SteamFamilySession(client: steam.client, now: { testNow }, pause: { _ in await Task.yield() })
+        let clock = FakeClock()
+        let session = SteamFamilySession(client: steam.client, now: { clock.now }, pause: { clock.advance(by: $0) })
         return AppStore(
             synchronizer: LibrarySynchronizer(session: session, steamDirectory: folder.url, makeResolver: { language, _ in names(language) }, now: { testNow }),
             backlogURL: directory.appendingPathComponent("backlog.json"),

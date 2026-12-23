@@ -189,7 +189,7 @@ final class SteamFamilySessionTests: XCTestCase {
 
     private func makeSession() -> SteamFamilySession {
         let clock = clock
-        return SteamFamilySession(client: steam.client, answers: answers, now: { clock.now }, pause: { clock.set(clock.now.addingTimeInterval($0)) })
+        return SteamFamilySession(client: steam.client, answers: answers, now: { clock.now }, pause: { clock.advance(by: $0) })
     }
 
     private func expect(_ problem: SyncProblem, from session: SteamFamilySession) async {

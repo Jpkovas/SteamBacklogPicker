@@ -1,5 +1,15 @@
-import Foundation
+import XCTest
 @testable import SteamBacklogPickerMac
+
+/// Lets other tasks run until something happens. A test that waits forever says less than one that fails.
+@MainActor
+func waitUntil(_ happened: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+    let end = Date().addingTimeInterval(10)
+    while !happened() {
+        guard Date() < end else { return XCTFail("It never happened.", file: file, line: line) }
+        await Task.yield()
+    }
+}
 
 /// A clock that only moves when somebody moves it.
 final class FakeClock: @unchecked Sendable {
@@ -10,6 +20,10 @@ final class FakeClock: @unchecked Sendable {
 
     func set(_ date: Date) {
         lock.withLock { self.date = date }
+    }
+
+    func advance(by seconds: TimeInterval) {
+        lock.withLock { date += seconds }
     }
 }
 

@@ -117,13 +117,13 @@ final class AppStoreBacklogTests: XCTestCase {
         store.isMotionAllowed = { true }
         let draw = Task { await store.drawGame() }
         var shown: [String] = []
-        while store.selectedGame == nil {
+        await waitUntil {
             if let title = store.suspenseTitle, title != shown.last {
                 shown.append(title)
                 XCTAssertEqual(store.decisions.draws.count, 1, "The game is chosen and saved before the show.")
                 XCTAssertTrue(store.isDrawing)
             }
-            await Task.yield()
+            return store.selectedGame != nil
         }
         await draw.value
 

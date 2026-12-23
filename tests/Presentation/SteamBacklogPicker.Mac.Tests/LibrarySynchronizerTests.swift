@@ -166,7 +166,7 @@ final class LibrarySynchronizerTests: XCTestCase {
         let clock = clock
         let names = names
         return LibrarySynchronizer(
-            session: SteamFamilySession(client: steam.client, now: { clock.now }, pause: { _ in }),
+            session: SteamFamilySession(client: steam.client, now: { clock.now }, pause: { clock.advance(by: $0) }),
             steamDirectory: folder.url,
             lastLibraries: lastLibraries,
             makeResolver: { _, _ in names },
