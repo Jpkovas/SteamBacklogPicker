@@ -155,6 +155,67 @@ public sealed class WorkspaceWindowTests
         app.OpenMenuItems().Single(option => option.IsChecked).Header.Should().Be("Want to play");
     }
 
+    [AvaloniaTheory]
+    [InlineData(Key.Apps, PhysicalKey.ContextMenu, RawInputModifiers.None)]
+    [InlineData(Key.F10, PhysicalKey.F10, RawInputModifiers.Shift)]
+    public async Task Library_ShouldBeUsableWithTheKeyboardAlone(Key menuKey, PhysicalKey menuPhysicalKey, RawInputModifiers menuModifiers)
+    {
+        using var app = await WindowFixture.OpenAsync(Library());
+        app.Execute("LibraryNavigation");
+        app.Window.FindControl<ComboBox>("SortBox")!.Focus();
+        app.Press(Key.Tab, PhysicalKey.Tab);
+        app.FocusedRow().Should().Be("Alder");
+        app.Press(Key.Down, PhysicalKey.ArrowDown);
+        app.FocusedRow().Should().Be("Birch");
+
+        app.Press(menuKey, menuPhysicalKey, menuModifiers);
+        app.OpenMenuItems().Should().HaveCount(6);
+        app.Press(Key.Enter, PhysicalKey.Enter);
+        app.ViewModel.VisibleGames[1].Status.Should().Be(BacklogStatus.WantToPlay);
+        app.FocusedRow().Should().Be("Birch", "the row was replaced, but the user has not left it");
+
+        app.Press(menuKey, menuPhysicalKey, menuModifiers);
+        for (var step = 0; step < 2; step++) app.Press(Key.Down, PhysicalKey.ArrowDown);
+        app.Press(Key.Enter, PhysicalKey.Enter);
+        app.ViewModel.VisibleGames.Should().NotContain(card => card.Title == "Birch", "completed games leave the default filter");
+        app.FocusedRow().Should().Be("Cedar", "the next game takes the place of the one that left");
+
+        app.Press(Key.Enter, PhysicalKey.Enter);
+        app.ViewModel.IsDiscoverPage.Should().BeTrue();
+        app.ViewModel.SelectedGame.Title.Should().Be("Cedar");
+    }
+
+    [AvaloniaFact]
+    public async Task RightClick_ShouldOpenTheMenuOfTheRowUnderThePointer()
+    {
+        using var app = await WindowFixture.OpenAsync(Library());
+        app.Execute("LibraryNavigation");
+        var row = app.Window.FindControl<ListBox>("LibraryList")!.ContainerFromIndex(2)!;
+
+        app.Click(row, MouseButton.Right);
+        app.Click(app.OpenMenuItems().Single(option => Equals(option.Header, "Playing")));
+
+        app.ViewModel.VisibleGames[2].Title.Should().Be("Cedar");
+        app.ViewModel.VisibleGames[2].Status.Should().Be(BacklogStatus.Playing);
+        app.ViewModel.IsLibraryPage.Should().BeTrue();
+    }
+
+    [AvaloniaFact]
+    public async Task History_ShouldOpenAGameWithTheKeyboard()
+    {
+        using var app = await WindowFixture.OpenAsync(Library());
+        await app.Workspace.DrawAsync();
+        var drawn = app.ViewModel.SelectedGame.Title;
+        app.ViewModel.SelectGameCommand.Execute(app.ViewModel.VisibleGames.First(card => card.Title != drawn));
+        app.Execute("HistoryNavigation");
+        app.Window.FindControl<ListBox>("HistoryList")!.ContainerFromIndex(0)!.Focus();
+
+        app.Press(Key.Enter, PhysicalKey.Enter);
+
+        app.ViewModel.IsDiscoverPage.Should().BeTrue();
+        app.ViewModel.SelectedGame.Title.Should().Be(drawn);
+    }
+
     [AvaloniaFact]
     public async Task ClosedLists_ShouldFollowTheLanguage()
     {
@@ -332,14 +393,16 @@ public sealed class WorkspaceWindowTests
             Settle();
         }
 
-        public void Click(Control control)
+        public string? FocusedRow() => (Window.FocusManager!.GetFocusedElement() as ListBoxItem)?.DataContext?.ToString();
+
+        public void Click(Control control, MouseButton button = MouseButton.Left)
         {
             control.BringIntoView();
             Settle();
             var root = TopLevel.GetTopLevel(control)!;
             var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
-            root.MouseDown(center, MouseButton.Left);
-            root.MouseUp(center, MouseButton.Left);
+            root.MouseDown(center, button);
+            root.MouseUp(center, button);
             Settle();
         }
 

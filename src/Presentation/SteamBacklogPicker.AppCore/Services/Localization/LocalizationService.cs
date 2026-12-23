@@ -323,6 +323,8 @@ public sealed class LocalizationService : ILocalizationService
         ["Shortcut_KeysPages"] = "Ctrl + 1 a 6",
         ["Duel_Details"] = "Ver detalhes",
         ["Library_Classify"] = "Classificar",
+        ["Shortcut_OpenRow"] = "Abrir o jogo selecionado na lista",
+        ["Shortcut_ClassifyRow"] = "Classificar o jogo selecionado na biblioteca",
     };
 
     private static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -641,6 +643,8 @@ public sealed class LocalizationService : ILocalizationService
         ["Shortcut_KeysPages"] = "Ctrl + 1 to 6",
         ["Duel_Details"] = "See details",
         ["Library_Classify"] = "Set status",
+        ["Shortcut_OpenRow"] = "Open the game selected in a list",
+        ["Shortcut_ClassifyRow"] = "Classify the game selected in the library",
     };
 
     private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> _translations;

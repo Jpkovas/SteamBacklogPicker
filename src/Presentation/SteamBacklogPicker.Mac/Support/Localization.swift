@@ -330,7 +330,9 @@ struct Localization {
         "Shortcut_Dismiss": "Fechar os filtros e cancelar a conexão em andamento",
         "Shortcut_KeysPages": "Ctrl + 1 a 6",
         "Duel_Details": "Ver detalhes",
-        "Library_Classify": "Classificar"
+        "Library_Classify": "Classificar",
+        "Shortcut_OpenRow": "Abrir o jogo selecionado na lista",
+        "Shortcut_ClassifyRow": "Classificar o jogo selecionado na biblioteca"
     ]
 
     private static let english: [String: String] = [
@@ -650,7 +652,9 @@ struct Localization {
         "Shortcut_Dismiss": "Close the filters and cancel a connection in progress",
         "Shortcut_KeysPages": "Ctrl + 1 to 6",
         "Duel_Details": "See details",
-        "Library_Classify": "Set status"
+        "Library_Classify": "Set status",
+        "Shortcut_OpenRow": "Open the game selected in a list",
+        "Shortcut_ClassifyRow": "Classify the game selected in the library"
     ]
 
     static func text(_ key: String, language: AppLanguage) -> String {

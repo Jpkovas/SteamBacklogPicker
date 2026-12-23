@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using QRCoder;
 using SteamBacklogPicker.Linux.Controls;
 using SteamBacklogPicker.UI.Services.Library;
@@ -123,21 +124,71 @@ public partial class MainWindow : Window
         else e.Handled = viewModel.RunShortcut(e.Key.ToString(), control);
     }
 
+    private void OnRowKeyDown(object? sender, KeyEventArgs e)
+    {
+        // Rows keep the focus instead of handing it to their buttons, so the arrows can walk through the list.
+        if (e.Source is not ListBoxItem { DataContext: { } game } row) return;
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+        {
+            _viewModel?.SelectGameCommand.Execute(game);
+            e.Handled = true;
+        }
+        // Avalonia only knows the menu key here, and many keyboards do not have one.
+        else if (e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift && game is LibraryCardViewModel card)
+        {
+            ShowRowMenu(row, card);
+            e.Handled = true;
+        }
+    }
+
+    private void OnRowContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (e.Source is not Control { DataContext: LibraryCardViewModel card } source) return;
+        if (e.TryGetPosition(null, out _)) ShowStatusMenu(source, card, PlacementMode.Pointer);
+        else ShowRowMenu(source, card);
+        e.Handled = true;
+    }
+
+    private void ShowRowMenu(Control row, LibraryCardViewModel card)
+    {
+        var button = row.GetVisualDescendants().OfType<Button>().FirstOrDefault(option => option.Classes.Contains("status"));
+        ShowStatusMenu(button ?? row, card, PlacementMode.BottomEdgeAlignedRight);
+    }
+
     private void OnCardStatusClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: LibraryCardViewModel card } button || _viewModel is not { } viewModel) return;
+        if (sender is Button { DataContext: LibraryCardViewModel card } button) ShowStatusMenu(button, card, PlacementMode.BottomEdgeAlignedRight);
+    }
+
+    private void ShowStatusMenu(Control target, LibraryCardViewModel card, PlacementMode placement)
+    {
+        if (_viewModel is not { } viewModel) return;
         // Built on demand: a menu per row would multiply the cost of scrolling a large library.
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        var menu = new MenuFlyout { Placement = placement };
         foreach (var choice in viewModel.StatusChoices)
         {
             if (choice.Value == BacklogStatus.None) menu.Items.Add(new Separator());
             var item = new MenuItem { Header = choice.Label, ToggleType = MenuItemToggleType.Radio, IsChecked = choice.Value == card.Status };
-            item.Click += (_, _) => viewModel.SetBacklogStatus(card, choice.Value);
+            item.Click += (_, _) =>
+            {
+                var row = LibraryList.Items.IndexOf(card);
+                viewModel.SetBacklogStatus(card, choice.Value);
+                FocusRow(row);
+            };
             menu.Items.Add(item);
         }
 
-        menu.ShowAt(button);
+        menu.ShowAt(target);
     }
+
+    // A new status replaces the rows, and the focused one with them. A game that left the filter gives its place to the next.
+    private void FocusRow(int row) => Dispatcher.UIThread.Post(() =>
+    {
+        if (row < 0 || LibraryList.ItemCount == 0) return;
+        row = Math.Min(row, LibraryList.ItemCount - 1);
+        LibraryList.ScrollIntoView(row);
+        LibraryList.ContainerFromIndex(row)?.Focus();
+    }, DispatcherPriority.Background);
 
     protected override void OnClosed(EventArgs e)
     {

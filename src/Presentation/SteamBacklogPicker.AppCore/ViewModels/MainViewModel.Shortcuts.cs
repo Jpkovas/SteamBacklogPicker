@@ -17,6 +17,8 @@ public sealed partial class MainViewModel
         new ShortcutHint("Ctrl + F", L("Shortcut_Search")),
         new ShortcutHint(L("Shortcut_KeysPages"), L("Shortcut_Pages")),
         new ShortcutHint("F5", L("Shortcut_Sync")),
+        new ShortcutHint("Enter", L("Shortcut_OpenRow")),
+        new ShortcutHint("Shift + F10", L("Shortcut_ClassifyRow")),
         new ShortcutHint("\u2190  \u2192", L("Shortcut_DuelPick")),
         new ShortcutHint("Backspace", L("Shortcut_DuelUndo")),
         new ShortcutHint("Esc", L("Shortcut_Dismiss")),

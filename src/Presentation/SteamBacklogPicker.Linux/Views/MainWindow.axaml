@@ -280,7 +280,7 @@
                         <TextBlock Text="{DynamicResource Library_SortLabel}" VerticalAlignment="Center" Classes="body" />
                         <ComboBox x:Name="SortBox" ItemsSource="{Binding SortChoices.Options}" SelectedItem="{Binding SortChoices.Selected, Mode=TwoWay}" Width="220" AutomationProperties.Name="{DynamicResource Library_SortLabel}" />
                     </StackPanel>
-                    <ListBox Grid.Row="1" ItemsSource="{Binding VisibleGames}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{DynamicResource Workspace_library}" x:Name="LibraryList" Margin="0,0,-16,0">
+                    <ListBox Grid.Row="1" ItemsSource="{Binding VisibleGames}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{DynamicResource Workspace_library}" x:Name="LibraryList" Margin="0,0,-16,0" KeyDown="OnRowKeyDown" ContextRequested="OnRowContextRequested">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid ColumnDefinitions="*,8,Auto" Margin="0,0,16,8">
@@ -316,7 +316,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Button Content="{DynamicResource Workspace_ClearHistory}" Command="{Binding ClearHistoryCommand}" HorizontalAlignment="Right" Margin="0,0,0,18" Classes="secondary" />
-                    <ListBox Grid.Row="1" ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="HistoryList" Margin="0,0,-16,0">
+                    <ListBox Grid.Row="1" ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="HistoryList" Margin="0,0,-16,0" KeyDown="OnRowKeyDown">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Button Command="{Binding $parent[Window].DataContext.SelectGameCommand}" CommandParameter="{Binding}" Padding="0" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" Margin="0,0,16,8" Classes="secondary gameCard" HorizontalAlignment="Stretch">
