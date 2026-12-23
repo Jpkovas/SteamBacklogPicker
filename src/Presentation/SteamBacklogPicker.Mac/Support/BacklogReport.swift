@@ -78,7 +78,7 @@ struct BacklogReport: Equatable {
 
         let largestGenre = insights.genres.map(\.games).max() ?? 0
         genreBars = insights.genres.compactMap { genre in
-            guard let label = StoreGenres.name(genre.genreId, language: formatter.language) else { return nil }
+            guard let label = StoreVocabulary.genreName(genre.genreId, language: formatter.language) else { return nil }
             return ReportBar(
                 group: .genre(genre.genreId),
                 label: label,

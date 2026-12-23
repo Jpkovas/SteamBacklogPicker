@@ -96,14 +96,17 @@ final class SharedRuleTests: XCTestCase {
         XCTAssertEqual(tags.filter { !fits(roguelike, $0) }, shared.longCommitmentTags)
     }
 
-    func testGenreNamesMatchTheVocabularyOfTheOtherApps() throws {
-        let genres = try StoreVocabularyFile.terms(of: "genre")
-        XCTAssertFalse(genres.isEmpty)
-        for genre in genres {
-            XCTAssertEqual(StoreGenres.name(genre.id, language: .english), genre.english)
-            XCTAssertEqual(StoreGenres.name(genre.id, language: .portuguese), genre.portuguese)
+    func testStoreNamesMatchTheVocabularyOfTheOtherApps() throws {
+        for (kind, names) in [("genre", StoreVocabulary.genres), ("tag", StoreVocabulary.tags)] {
+            let terms = try StoreVocabularyFile.terms(of: kind)
+            XCTAssertFalse(terms.isEmpty)
+            XCTAssertEqual(names.count, terms.count)
+            for term in terms {
+                XCTAssertEqual(names[term.id], StoreVocabulary.Term(english: term.english, portuguese: term.portuguese), "\(kind) \(term.id)")
+            }
         }
-        XCTAssertNil(StoreGenres.name(999, language: .english))
+        XCTAssertNil(StoreVocabulary.genreName(999, language: .english))
+        XCTAssertNil(StoreVocabulary.tagName(1, language: .english))
     }
 
     private func describe(_ game: ReportGame) -> String {

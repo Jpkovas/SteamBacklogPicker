@@ -24,6 +24,8 @@ struct GameMetadata: Codable, Equatable {
     var reviewScore: Int?
     var metacriticScore: Int?
     var releaseDate: Date?
+    /// Steam language codes, such as "english" and "brazilian", in store order.
+    var languages: [String] = []
     var controllerSupport = ControllerSupport.unknown
     var developer: String?
 }

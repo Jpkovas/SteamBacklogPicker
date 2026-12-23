@@ -36,9 +36,8 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         self.timeout = max(0, timeout)
         self.maximumConcurrentRequests = max(1, min(8, maximumConcurrentRequests))
         self.sessionConfiguration = sessionConfiguration
-        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
-        self.cacheURL = cacheURL ?? support.appendingPathComponent("SteamBacklogPicker/steam-app-names.json")
+        self.cacheURL = cacheURL ?? AppFiles.directory(fileManager: fileManager)
+            .appendingPathComponent("steam-app-names.json", isDirectory: false)
     }
 
     private struct CacheEntry: Codable {

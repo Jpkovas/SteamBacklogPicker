@@ -147,7 +147,7 @@ struct GameTextFormatter {
 
     func genres(_ game: GameEntry) -> String {
         game.metadata.genreIds
-            .compactMap { StoreGenres.name($0, language: language) }
+            .compactMap { StoreVocabulary.genreName($0, language: language) }
             .prefix(Self.genreLimit)
             .joined(separator: ", ")
     }

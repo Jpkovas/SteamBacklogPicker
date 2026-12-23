@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -36,61 +38,42 @@ public sealed class LibraryExportTests : IDisposable
     public void Dispose() => Directory.Delete(_temporaryDirectory, recursive: true);
 
     [Fact]
-    public async Task WriteAsync_ShouldWriteEscapedCsvWithEveryGame()
+    public async Task WriteAsync_ShouldMatchTheSharedContract()
     {
-        using var stream = new MemoryStream();
+        var shared = SharedExport.Load();
 
-        await LibraryExporter.WriteAsync(stream, LibraryExportFormat.Csv, SampleGames(),
-            game => game.SteamAppId == 20 ? BacklogStatus.Playing : BacklogStatus.None,
-            "local", DateTimeOffset.UnixEpoch);
+        var csv = await WriteAsync(LibraryExportFormat.Csv);
+        var json = await WriteAsync(LibraryExportFormat.Json);
 
-        var bytes = stream.ToArray();
-        bytes.Take(3).Should().NotEqual(new byte[] { 0xEF, 0xBB, 0xBF }, "machine consumers should not see a BOM in the first header");
-        var lines = Encoding.UTF8.GetString(bytes).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        lines.Should().HaveCount(4);
-        lines[0].Should().Be(string.Join(',', LibraryExporter.CsvColumns));
-        lines[1].Should().Be("10,Steam,10,Owned game,Owned,Installed,Game,None,2048,2024-05-01T12:30:00Z,Verified,Windows|Linux,RPG|Favorites,2|22"
-            + ",754,30,12,40,RPG|999999,Souls-like,96,94,2022-02-25,\"FromSoftware, Inc.\",Full,english|brazilian");
-        lines[2].Should().Be("20,Steam,20,\"Family, \"\"Shared\"\" Edition\",FamilyShared,Available,Game,Playing,,,Unknown,,,"
-            + ",,,,,,,,,,,Unknown,", "missing data stays empty instead of turning into zeros");
-        lines[3].Should().StartWith("30,Steam,30,Legacy share,Unknown,Available,Soundtrack,None");
+        csv.Take(3).Should().NotEqual(new byte[] { 0xEF, 0xBB, 0xBF }, "machine consumers should not see a BOM in the first header");
+        Encoding.UTF8.GetString(csv).Should().Be(string.Concat(shared.Csv.Select(line => line + "\r\n")));
+        Normalize(JsonNode.Parse(json)!).Should().Be(Normalize(shared.Json));
+
+        async Task<byte[]> WriteAsync(LibraryExportFormat format)
+        {
+            using var stream = new MemoryStream();
+            var statuses = shared.Games.ToDictionary(game => game.AppId, game => Enum.Parse<BacklogStatus>(game.Status));
+            await LibraryExporter.WriteAsync(stream, format, shared.Games.Select(game => game.ToEntry()).ToArray(),
+                game => statuses[game.SteamAppId!.Value], shared.Account, shared.ExportedAt.ToOffset(TimeSpan.FromHours(-3)));
+            return stream.ToArray();
+        }
+
+        // Property order included. Escapes such as \u00E7 and the character itself are the same text.
+        static string Normalize(JsonNode node) => node.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
+#pragma warning disable CS0618 // Legacy state must still export as a current install state.
     [Fact]
-    public async Task WriteAsync_ShouldWriteParseableJsonWithCounts()
+    public async Task WriteAsync_ShouldNormalizeTheLegacySharedState()
     {
         using var stream = new MemoryStream();
-        var exportedAt = new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.FromHours(-3));
+        var game = new GameEntry { Id = GameIdentifier.ForSteam(30), Title = "Legacy share", InstallState = InstallState.Shared };
 
-        await LibraryExporter.WriteAsync(stream, LibraryExportFormat.Json, SampleGames(),
-            _ => BacklogStatus.WantToPlay, "76561198000000000", exportedAt);
+        await LibraryExporter.WriteAsync(stream, LibraryExportFormat.Csv, new[] { game }, _ => BacklogStatus.None, "local", DateTimeOffset.UnixEpoch);
 
-        using var document = JsonDocument.Parse(stream.ToArray());
-        var root = document.RootElement;
-        root.GetProperty("schemaVersion").GetInt32().Should().Be(LibraryExporter.SchemaVersion);
-        root.GetProperty("exportedAt").GetDateTimeOffset().Should().Be(exportedAt);
-        root.GetProperty("account").GetString().Should().Be("76561198000000000");
-        root.GetProperty("gameCount").GetInt32().Should().Be(3);
-        root.GetProperty("ownedCount").GetInt32().Should().Be(1);
-        root.GetProperty("familySharedCount").GetInt32().Should().Be(1);
-        root.GetProperty("installedCount").GetInt32().Should().Be(1);
-        var games = root.GetProperty("games").EnumerateArray().ToArray();
-        games.Should().HaveCount(3);
-        games[0].GetProperty("steamAppId").GetUInt32().Should().Be(10);
-        games[0].GetProperty("platforms").EnumerateArray().Select(value => value.GetString()).Should().Equal("Windows", "Linux");
-        games[0].GetProperty("storeCategoryIds").EnumerateArray().Select(value => value.GetInt32()).Should().Equal(2, 22);
-        games[0].GetProperty("playtimeMinutes").GetInt32().Should().Be(754);
-        games[0].GetProperty("genres").EnumerateArray().Select(value => value.GetString()).Should().Equal("RPG", "999999");
-        games[0].GetProperty("releaseDate").GetString().Should().Be("2022-02-25");
-        games[1].GetProperty("playtimeMinutes").ValueKind.Should().Be(JsonValueKind.Null);
-        games[1].GetProperty("releaseDate").ValueKind.Should().Be(JsonValueKind.Null);
-        games[1].GetProperty("tags").GetArrayLength().Should().Be(0);
-        games[1].GetProperty("title").GetString().Should().Be("Family, \"Shared\" Edition");
-        games[1].GetProperty("ownership").GetString().Should().Be("FamilyShared");
-        games[1].GetProperty("sizeOnDiskBytes").ValueKind.Should().Be(JsonValueKind.Null);
-        games[1].GetProperty("backlogStatus").GetString().Should().Be("WantToPlay");
-        games[2].GetProperty("installState").GetString().Should().Be("Available");
+        Encoding.UTF8.GetString(stream.ToArray()).Should().Contain("30,Steam,30,Legacy share,Unknown,Available,Game,None,");
     }
+#pragma warning restore CS0618
 
     [Fact]
     public void SuggestFileName_ShouldUseTimestampAndExtension()
@@ -233,27 +216,6 @@ public sealed class LibraryExportTests : IDisposable
             Title = "Owned game",
             OwnershipType = OwnershipType.Owned,
             InstallState = InstallState.Installed,
-            SizeOnDisk = 2048,
-            LastPlayed = new DateTimeOffset(2024, 5, 1, 9, 30, 0, TimeSpan.FromHours(-3)),
-            Tags = new[] { "RPG", " ", "Favorites" },
-            StoreCategoryIds = new[] { 2, 22 },
-            DeckCompatibility = SteamDeckCompatibility.Verified,
-            SupportedPlatforms = new[] { SteamPlatform.Windows, SteamPlatform.Linux },
-            Playtime = TimeSpan.FromMinutes(754),
-            RecentPlaytime = TimeSpan.FromMinutes(30),
-            Achievements = new AchievementProgress(12, 40),
-            Metadata = new GameMetadata
-            {
-                // The second genre does not exist in the vocabulary.
-                GenreIds = new[] { 3, 999999 },
-                StoreTagIds = new[] { 29482 },
-                ReviewPercentage = 96,
-                MetacriticScore = 94,
-                ReleaseDate = new DateTimeOffset(2022, 2, 25, 0, 0, 0, TimeSpan.Zero),
-                Developer = "FromSoftware, Inc.",
-                ControllerSupport = ControllerSupport.Full,
-                Languages = new[] { "english", "brazilian" },
-            },
         },
         new GameEntry
         {
@@ -262,16 +224,76 @@ public sealed class LibraryExportTests : IDisposable
             OwnershipType = OwnershipType.FamilyShared,
             InstallState = InstallState.Available,
         },
-#pragma warning disable CS0618 // Legacy state must still export as a current install state.
         new GameEntry
         {
             Id = GameIdentifier.ForSteam(30),
-            Title = "Legacy share",
-            InstallState = InstallState.Shared,
+            Title = "Soundtrack",
+            InstallState = InstallState.Available,
             ProductCategory = ProductCategory.Soundtrack,
         },
-#pragma warning restore CS0618
     };
+
+    /// <summary>The contract that the macOS app also has to satisfy.</summary>
+    private sealed record SharedExport(string Account, DateTimeOffset ExportedAt, SharedGame[] Games, string[] Csv, JsonNode Json)
+    {
+        public static SharedExport Load()
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "SharedCases", "library-export.json");
+            return JsonSerializer.Deserialize<SharedExport>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        }
+    }
+
+    private sealed record SharedGame(uint AppId, string Title, string Ownership, string InstallState, string Category, string Status)
+    {
+        public long? Size { get; init; }
+        public DateTimeOffset? LastPlayed { get; init; }
+        public string[] Collections { get; init; } = Array.Empty<string>();
+        public int[] StoreCategories { get; init; } = Array.Empty<int>();
+        public string Deck { get; init; } = "Unknown";
+        public string[] Platforms { get; init; } = Array.Empty<string>();
+        public int? Minutes { get; init; }
+        public int? RecentMinutes { get; init; }
+        public int? Unlocked { get; init; }
+        public int? Total { get; init; }
+        public int[] Genres { get; init; } = Array.Empty<int>();
+        public int[] Tags { get; init; } = Array.Empty<int>();
+        public int? Reviews { get; init; }
+        public int? Metacritic { get; init; }
+        public string? Released { get; init; }
+        public string? Developer { get; init; }
+        public string Controller { get; init; } = "Unknown";
+        public string[] Languages { get; init; } = Array.Empty<string>();
+
+        public GameEntry ToEntry() => new()
+        {
+            Id = GameIdentifier.ForSteam(AppId),
+            Title = Title,
+            OwnershipType = Enum.Parse<OwnershipType>(Ownership),
+            InstallState = Enum.Parse<InstallState>(InstallState),
+            ProductCategory = Enum.Parse<ProductCategory>(Category),
+            SizeOnDisk = Size,
+            LastPlayed = LastPlayed,
+            Tags = Collections,
+            StoreCategoryIds = StoreCategories,
+            DeckCompatibility = Enum.Parse<SteamDeckCompatibility>(Deck),
+            SupportedPlatforms = Platforms.Select(Enum.Parse<SteamPlatform>).ToArray(),
+            // Whole minutes are exported, so the seconds of a session must not round them up.
+            Playtime = Minutes is { } minutes ? TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(59) : null,
+            RecentPlaytime = RecentMinutes is { } recent ? TimeSpan.FromMinutes(recent) : null,
+            Achievements = Unlocked is { } unlocked ? new AchievementProgress(unlocked, Total!.Value) : null,
+            Metadata = new GameMetadata
+            {
+                GenreIds = Genres,
+                StoreTagIds = Tags,
+                ReviewPercentage = Reviews,
+                MetacriticScore = Metacritic,
+                ReleaseDate = Released is null ? null : DateTimeOffset.Parse(Released + "T00:00:00Z", CultureInfo.InvariantCulture),
+                Developer = Developer,
+                ControllerSupport = Enum.Parse<ControllerSupport>(Controller),
+                Languages = Languages,
+            },
+        };
+    }
 
     private sealed class MemoryDestination : ILibraryExportDestination
     {
