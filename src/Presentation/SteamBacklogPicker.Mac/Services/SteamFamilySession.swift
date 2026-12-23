@@ -15,6 +15,8 @@ actor SteamFamilySession {
     private let now: @Sendable () -> Date
     private let pause: Pause
     private var session: SteamFamilyClient.Session?
+    /// The latest thing that went wrong with Steam, for the diagnostic log. It never holds an address or a credential.
+    private(set) var lastFailure: SteamFamilyClient.Failure?
     private var logins = 0
     /// Accounts whose earlier answers no longer count, even when their file could not be deleted.
     private var denied = Set<String>()
@@ -36,6 +38,7 @@ actor SteamFamilySession {
     /// Shows a QR code, waits for somebody to approve it in the Steam app and returns the account.
     func connect(showing challenge: @escaping @Sendable (URL) async -> Void) async throws -> String {
         session = nil
+        lastFailure = nil
         logins += 1
         let attempt = logins
         do {
@@ -66,7 +69,8 @@ actor SteamFamilySession {
                 }
             }
             throw SyncProblem.loginExpired
-        } catch is SteamFamilyClient.Failure {
+        } catch let failure as SteamFamilyClient.Failure {
+            lastFailure = failure
             throw SyncProblem.loginFailed
         }
     }
@@ -80,6 +84,7 @@ actor SteamFamilySession {
             return age >= 0 && age < Self.rightsLast ? .current(earlier.content) : .outdated(earlier.content, .familyOutdated)
         }
 
+        lastFailure = nil
         do {
             let family = try await client.family(of: session, language: language)
             // Somebody may have disconnected while Steam was answering.
@@ -89,12 +94,14 @@ actor SteamFamilySession {
             return .current(family)
         } catch SteamFamilyClient.Failure.refused {
             guard self.session == session else { return .denied(nil) }
+            lastFailure = .refused
             self.session = nil
             denied.insert(account)
             try? answers.delete(account)
             return .denied(.accessEnded)
         } catch {
             guard self.session == session else { return .denied(nil) }
+            lastFailure = error as? SteamFamilyClient.Failure
             return earlier.map { .outdated($0.content, .familyUnavailable) } ?? .unavailable(.familyUnavailable)
         }
     }

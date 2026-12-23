@@ -196,5 +196,5 @@ final class SteamActivityTests: XCTestCase {
 }
 
 private struct NoNames: SteamAppNameResolving {
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] { [:] }
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers { SteamAppAnswers() }
 }

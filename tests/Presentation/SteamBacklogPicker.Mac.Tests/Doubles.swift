@@ -43,19 +43,22 @@ final class Collected<Value>: @unchecked Sendable {
 final class FakeStoreNames: SteamAppNameResolving, @unchecked Sendable {
     private let known: @Sendable (UInt32) -> SteamAppDescription?
     private let remembered: @Sendable (UInt32) -> SteamAppDescription?
+    private let isReachable: Bool
     let asked = Collected<Set<UInt32>>()
 
     init(
         remembering remembered: @escaping @Sendable (UInt32) -> SteamAppDescription? = { _ in nil },
-        knowing known: @escaping @Sendable (UInt32) -> SteamAppDescription? = { _ in nil }
+        knowing known: @escaping @Sendable (UInt32) -> SteamAppDescription? = { _ in nil },
+        isReachable: Bool = true
     ) {
         self.known = known
         self.remembered = remembered
+        self.isReachable = isReachable
     }
 
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
         asked.append(appIds)
-        return describe(appIds, with: known)
+        return isReachable ? SteamAppAnswers(apps: describe(appIds, with: known)) : SteamAppAnswers(isComplete: false)
     }
 
     func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
@@ -64,5 +67,18 @@ final class FakeStoreNames: SteamAppNameResolving, @unchecked Sendable {
 
     private func describe(_ appIds: Set<UInt32>, with source: (UInt32) -> SteamAppDescription?) -> [UInt32: SteamAppDescription] {
         Dictionary(uniqueKeysWithValues: appIds.compactMap { id in source(id).map { (id, $0) } })
+    }
+}
+
+final class FakeDiagnosticLogger: DiagnosticLogging {
+    private(set) var infoMessages: [String] = []
+    private(set) var errorMessages: [String] = []
+
+    func info(_ message: String) {
+        infoMessages.append(message)
+    }
+
+    func error(_ message: String) {
+        errorMessages.append(message)
     }
 }

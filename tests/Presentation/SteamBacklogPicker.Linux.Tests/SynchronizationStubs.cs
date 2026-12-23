@@ -16,6 +16,7 @@ internal sealed class CatalogStub : ISteamCatalogService
 internal sealed class FamilyStub : ISteamFamilySessionService
 {
     private readonly FamilySnapshot _snapshot;
+    private SteamSessionIdentity? _identity;
 
     public FamilyStub(params FamilyApp[] apps)
         : this(new FamilySnapshot { Status = FamilySnapshotStatus.Success, HasFamily = apps.Length > 0, Apps = apps })
@@ -24,14 +25,32 @@ internal sealed class FamilyStub : ISteamFamilySessionService
 
     public FamilyStub(FamilySnapshot snapshot) => _snapshot = snapshot;
 
-    public SteamSessionIdentity? CurrentIdentity { get; init; }
+    public SteamSessionIdentity? CurrentIdentity { get => _identity; init => _identity = value; }
 
-    public Task<SteamSessionIdentity> LoginWithQrAsync(IProgress<SteamLoginProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>What happens after the player asks for a code.</summary>
+    public Func<SteamSessionIdentity>? Login { get; init; }
 
-    public Task LogoutAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    /// <summary>Keeps every question about the family waiting until it completes.</summary>
+    public Task Ready { get; set; } = Task.CompletedTask;
 
-    public Task<FamilySnapshot> GetFamilySnapshotAsync(ulong steamId, string language = "english", CatalogNetworkMode mode = CatalogNetworkMode.Offline, CancellationToken cancellationToken = default)
-        => Task.FromResult(_snapshot with { SteamId = steamId, Language = language });
+    public async Task<SteamSessionIdentity> LoginWithQrAsync(IProgress<SteamLoginProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        await Task.Yield();
+        progress?.Report(new SteamLoginProgress(SteamLoginStage.AwaitingQrApproval, "https://s.team/q/1/fixture"));
+        return _identity = Login?.Invoke() ?? throw new NotSupportedException();
+    }
+
+    public Task LogoutAsync(CancellationToken cancellationToken = default)
+    {
+        _identity = null;
+        return Task.CompletedTask;
+    }
+
+    public async Task<FamilySnapshot> GetFamilySnapshotAsync(ulong steamId, string language = "english", CatalogNetworkMode mode = CatalogNetworkMode.Offline, CancellationToken cancellationToken = default)
+    {
+        await Ready.WaitAsync(cancellationToken);
+        return _snapshot with { SteamId = steamId, Language = language };
+    }
 }
 
 internal static class SynchronizationExtensions

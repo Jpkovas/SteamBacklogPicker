@@ -6,8 +6,15 @@ struct SteamAppDescription: Equatable {
     let type: String?
 }
 
+/// What Steam said about a group of apps. One that it does not know is simply missing.
+struct SteamAppAnswers: Equatable {
+    var apps: [UInt32: SteamAppDescription] = [:]
+    /// Whether every app got an answer, even if only "unknown".
+    var isComplete = true
+}
+
 protocol SteamAppNameResolving {
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription]
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers
     /// What earlier answers told, no matter how old. Asks nobody.
     func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription]
 }
@@ -63,8 +70,8 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         let fetchedAt: Date
     }
 
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
-        guard !appIds.isEmpty, !isCancelled() else { return [:] }
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
+        guard !appIds.isEmpty, !isCancelled() else { return SteamAppAnswers(isComplete: appIds.isEmpty) }
         let timestamp = now()
         var cache = loadCache().filter { _, entry in
             let age = timestamp.timeIntervalSince(entry.fetchedAt)
@@ -77,14 +84,14 @@ struct SteamAppNameResolver: SteamAppNameResolving {
             }
         }
         let incomplete = appIds.filter { result[$0]?.type == nil }
-        guard !incomplete.isEmpty else { return result }
+        guard !incomplete.isEmpty else { return SteamAppAnswers(apps: result) }
         let fetched = fetchDescriptions(of: incomplete)
-        for (appId, app) in fetched {
+        for (appId, app) in fetched.apps {
             result[appId] = app
             cache[cacheKey(appId)] = CacheEntry(name: app.name, type: app.type, language: language, fetchedAt: timestamp)
         }
-        if !fetched.isEmpty { saveCache(cache) }
-        return result
+        if !fetched.apps.isEmpty { saveCache(cache) }
+        return SteamAppAnswers(apps: result, isComplete: fetched.answered.isSuperset(of: incomplete))
     }
 
     func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
@@ -118,7 +125,7 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         }
     }
 
-    private func fetchDescriptions(of appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+    private func fetchDescriptions(of appIds: Set<UInt32>) -> StoreAnswers {
         let configuration = sessionConfiguration()
         configuration.timeoutIntervalForRequest = min(8, timeout)
         configuration.timeoutIntervalForResource = timeout
@@ -132,7 +139,10 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         // The batch service is undocumented and may refuse one day. The store takes one app per request and limits how many it answers.
         let refused = ids.filter { !together.answered.contains($0) }
         let alone = ask(refused.compactMap(singleQuery), in: session, until: deadline)
-        return together.apps.merging(alone.apps) { batch, _ in batch }
+        return StoreAnswers(
+            apps: together.apps.merging(alone.apps) { batch, _ in batch },
+            answered: together.answered.union(alone.answered)
+        )
     }
 
     private func ask(_ queries: [StoreQuery], in session: URLSession, until deadline: DispatchTime) -> StoreAnswers {

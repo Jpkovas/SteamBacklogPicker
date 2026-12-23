@@ -37,13 +37,13 @@ public sealed class SteamKitCatalogTransport : ISteamFamilyTransport, ICatalogMe
         using var operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         cancellationToken = operationCancellation.Token;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var loginTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             await ClearIdentityAsync(CancellationToken.None).ConfigureAwait(false);
             await ResetConnectionAsync().ConfigureAwait(false);
             progress?.Report(new SteamLoginProgress(SteamLoginStage.Connecting));
-            using var loginTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             loginTimeout.CancelAfter(TimeSpan.FromMinutes(3));
             var token = loginTimeout.Token;
             var connection = await GetConnectionAsync(token).ConfigureAwait(false);
@@ -91,7 +91,8 @@ public sealed class SteamKitCatalogTransport : ISteamFamilyTransport, ICatalogMe
         {
             await ClearIdentityAsync(CancellationToken.None).ConfigureAwait(false);
             await ResetConnectionAsync().ConfigureAwait(false);
-            var code = ex is SteamProtocolException protocol ? protocol.ErrorCode : "steam_login_failed_or_timed_out";
+            var code = loginTimeout.IsCancellationRequested ? SteamLoginException.ExpiredCode
+                : ex is SteamProtocolException protocol ? protocol.ErrorCode : "steam_login_failed";
             progress?.Report(new SteamLoginProgress(SteamLoginStage.Failed, MessageCode: code));
             // Do not forward exception payloads that could include session URLs, account details or tokens.
             throw new SteamLoginException(code);
@@ -465,5 +466,10 @@ public sealed class SteamKitCatalogTransport : ISteamFamilyTransport, ICatalogMe
 
 public sealed class SteamLoginException(string errorCode) : Exception(errorCode)
 {
+    public const string ExpiredCode = "steam_login_expired";
+
     public string ErrorCode { get; } = errorCode;
+
+    /// <summary>Nobody approved the code in time.</summary>
+    public bool IsExpired => ErrorCode == ExpiredCode;
 }

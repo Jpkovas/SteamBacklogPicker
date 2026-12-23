@@ -100,6 +100,13 @@ private struct ExportCard: View {
             .controlSize(.large)
             .disabled(!store.canExport)
             .padding(.top, 12)
+            if store.sync.isBusy {
+                Text(store.text("Workspace_ExportWaits"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("Settings_ExportWaits")
+            }
         }
     }
 }

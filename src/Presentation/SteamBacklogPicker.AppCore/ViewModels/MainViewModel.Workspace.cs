@@ -3,6 +3,7 @@ using System.Threading;
 using System.Windows.Input;
 using Domain;
 using Domain.Selection;
+using SteamCatalog;
 using SteamBacklogPicker.UI.Services.Library;
 using SteamBacklogPicker.UI.Services.Localization;
 using SteamBacklogPicker.UI.Services.Preferences;
@@ -142,8 +143,13 @@ public sealed partial class MainViewModel
     public string? QrChallengeUrl => _synchronization?.Status.QrChallengeUrl;
     public bool HasQrChallenge => !string.IsNullOrWhiteSpace(QrChallengeUrl);
     public string AccountSummary => _accountId == "local" ? L("Workspace_LocalAccount") : L("Workspace_Account") + " " + _accountId;
-    public string SyncSummary => _synchronization is null ? L("Workspace_LocalMode") : _synchronization.Status.Message;
-    public string? SyncError => _synchronization?.Status.Error;
+    public string SyncSummary => _synchronization?.Status switch
+    {
+        null => L("Workspace_LocalMode"),
+        { Stage: SyncStage.Names } status => _localizationService.GetString("Sync_Names", _text.Number(status.NamesDone), _text.Number(status.NamesTotal)),
+        var status => L("Sync_" + status.Stage),
+    };
+    public string? SyncError => _synchronization?.Status.Problem is { } problem ? L("Sync_Problem_" + problem) : null;
     public string LastSyncSummary => _synchronization?.Status.LastUpdated is { } time
         ? L("Workspace_Updated") + " " + time.ToLocalTime().ToString("HH:mm")
         : L("Workspace_LocalCoverage");
@@ -156,6 +162,7 @@ public sealed partial class MainViewModel
             _synchronization.NetworkEnabled = value;
             _refreshAgain = IsRefreshing;
             OnPropertyChanged();
+            if (_initialized) RefreshCommand.Execute(null);
         }
     }
     public string SelectionReason => _selectedGameEntry switch
@@ -455,7 +462,7 @@ public sealed partial class MainViewModel
     }
     private void NotifyWorkspaceLocalization()
     {
-        foreach (var property in new[] { nameof(PageTitle), nameof(PageSubtitle), nameof(AccountSummary), nameof(SyncSummary), nameof(LastSyncSummary), nameof(Shortcuts) }) OnPropertyChanged(property);
+        foreach (var property in new[] { nameof(PageTitle), nameof(PageSubtitle), nameof(AccountSummary), nameof(SyncSummary), nameof(SyncError), nameof(LastSyncSummary), nameof(Shortcuts) }) OnPropertyChanged(property);
         RebuildWorkspaceChoices(); RefreshDuel(accountChanged: false); InvalidateInsights();
         NotifySelectionChanged(); NotifyLibraryChanged();
     }
@@ -492,6 +499,7 @@ public sealed partial class MainViewModel
         foreach (var property in new[] { nameof(IsConnected), nameof(IsSyncBusy), nameof(QrChallengeUrl), nameof(HasQrChallenge),
             nameof(SyncSummary), nameof(SyncError), nameof(LastSyncSummary), nameof(NetworkEnabled) }) OnPropertyChanged(property);
         ConnectSteamCommand.RaiseCanExecuteChanged(); DisconnectSteamCommand.RaiseCanExecuteChanged();
+        RaiseExportCanExecuteChanged();
     });
     private async Task ConnectSteamAsync()
     {
@@ -501,6 +509,7 @@ public sealed partial class MainViewModel
         IsConnecting = true;
         try { await _synchronization.ConnectAsync(_loginCancellation.Token); await RefreshLibraryAsync(); }
         catch (OperationCanceledException) { SetStatus(loc => loc.GetString("Workspace_Canceled")); }
+        catch (SteamLoginException) { /* The status of the synchronization already tells why. */ }
         catch (Exception ex) { SetStatusRaw(ex.Message); }
         finally { IsConnecting = false; OnSyncStatusChanged(this, EventArgs.Empty); }
     }

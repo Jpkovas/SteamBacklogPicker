@@ -60,6 +60,30 @@ final class AppStoreLibraryTests: XCTestCase {
         XCTAssertEqual(store.statusMessage, "Exported 4 games to \(url.path)")
     }
 
+    func testExportWaitsForTheFamilyUnlessThePlayerGivesUp() async throws {
+        let store = makeStore()
+        var gamesMeanwhile: Int?
+        var exportsMeanwhile: Bool?
+        steam.during(.familyApps) {
+            await MainActor.run {
+                gamesMeanwhile = store.library.count
+                exportsMeanwhile = store.canExport
+            }
+        }
+        store.connectSteam()
+        await settle(store)
+        XCTAssertEqual(gamesMeanwhile, 2)
+        XCTAssertEqual(exportsMeanwhile, false, "A file without the family would look complete.")
+        XCTAssertTrue(store.canExport)
+
+        steam.during(.familyApps) { await MainActor.run { store.cancelSynchronization() } }
+        await store.refreshLibrary()
+        await settle(store)
+        XCTAssertEqual(store.sync.message, .canceled)
+        XCTAssertEqual(store.library.count, 2)
+        XCTAssertTrue(store.canExport)
+    }
+
     func testExportIgnoresTheFiltersAndTheSearch() async throws {
         let store = makeStore()
         await store.refreshLibrary()
@@ -152,12 +176,14 @@ final class AppStoreLibraryTests: XCTestCase {
     }
 
     func testLoginThatFailedSaysWhyAndCanBeRepeated() async throws {
-        let store = makeStore()
+        let log = FakeDiagnosticLogger()
+        let store = makeStore(log: log)
         steam.on(.beginLogin, .status(500))
         store.connectSteam()
         await settle(store)
         XCTAssertEqual(store.sync.problem, .loginFailed)
-        XCTAssertEqual(store.syncProblemSummary, store.text("Sync_Problem_loginFailed"))
+        XCTAssertEqual(store.syncProblemSummary, store.text("Sync_Problem_LoginFailed"))
+        XCTAssertEqual(log.errorMessages, ["Steam synchronization: LoginFailed (answered(500))."], "The player reads a sentence. The number is for whoever looks into it.")
 
         steam.on(.beginLogin, .code("https://s.team/q/1/1"))
         store.connectSteam()
@@ -167,7 +193,8 @@ final class AppStoreLibraryTests: XCTestCase {
     }
 
     func testAccessThatEndedLeavesTheLocalLibrary() async throws {
-        let store = makeStore()
+        let log = FakeDiagnosticLogger()
+        let store = makeStore(log: log)
         store.connectSteam()
         await settle(store)
         XCTAssertEqual(store.library.count, 4)
@@ -179,6 +206,7 @@ final class AppStoreLibraryTests: XCTestCase {
         XCTAssertFalse(store.isConnected)
         XCTAssertEqual(store.sync.problem, .accessEnded)
         XCTAssertEqual(store.sync.message, .partial)
+        XCTAssertEqual(log.errorMessages, ["Steam synchronization: AccessEnded (refused)."])
         XCTAssertEqual(store.library.map(\.title), ["Bought", "Installed 10"])
         XCTAssertFalse(store.library.contains { $0.ownershipType == .familyShared })
     }
@@ -285,7 +313,10 @@ final class AppStoreLibraryTests: XCTestCase {
 
     // MARK: Helpers
 
-    private func makeStore(names: @escaping @Sendable (String) -> SteamAppNameResolving = { _ in FakeStoreNames() }) -> AppStore {
+    private func makeStore(
+        names: @escaping @Sendable (String) -> SteamAppNameResolving = { _ in FakeStoreNames() },
+        log: DiagnosticLogging = NullDiagnosticLogger()
+    ) -> AppStore {
         let clock = FakeClock()
         let session = SteamFamilySession(client: steam.client, now: { clock.now }, pause: { clock.advance(by: $0) })
         return AppStore(
@@ -293,7 +324,7 @@ final class AppStoreLibraryTests: XCTestCase {
             backlogURL: directory.appendingPathComponent("backlog.json"),
             openURL: { _ in true },
             notificationSender: NullGameNotificationService(),
-            diagnosticLogger: NullDiagnosticLogger(),
+            diagnosticLogger: log,
             randomDouble: { 0 },
             initialLanguage: .english,
             persistState: false,

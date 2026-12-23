@@ -101,7 +101,11 @@ struct LibrarySynchronizer: Sendable {
                 if online {
                     for start in stride(from: 0, to: pending.count, by: Self.group) where !cancellation.isCancelled {
                         continuation.yield(.names(done: start, of: pending.count))
-                        describe(resolver.describeApps(Set(pending[start..<min(start + Self.group, pending.count)])))
+                        let answers = resolver.describeApps(Set(pending[start..<min(start + Self.group, pending.count)]))
+                        describe(answers.apps)
+                        if !answers.isComplete {
+                            problem = problem ?? .namesUnavailable
+                        }
                     }
                 } else {
                     // The language may have changed since the files were read.

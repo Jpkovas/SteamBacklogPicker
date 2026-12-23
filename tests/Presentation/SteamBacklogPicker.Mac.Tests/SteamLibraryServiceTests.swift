@@ -665,9 +665,9 @@ private struct FixtureAppNameResolver: SteamAppNameResolving {
     var names: [UInt32: String]
     var types: [UInt32: String] = [:]
 
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
-        Dictionary(uniqueKeysWithValues: appIds.compactMap { appId in
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
+        SteamAppAnswers(apps: Dictionary(uniqueKeysWithValues: appIds.compactMap { appId in
             names[appId].map { (appId, SteamAppDescription(name: $0, type: types[appId])) }
-        })
+        }))
     }
 }

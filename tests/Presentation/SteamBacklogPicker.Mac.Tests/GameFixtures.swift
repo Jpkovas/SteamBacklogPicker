@@ -43,7 +43,7 @@ extension SteamLibraryService {
     /// Reads the library and names it, like a synchronization does without the family.
     func loadLibrary() -> [GameEntry] {
         var library = readLocal()
-        library.describe(appNameResolver.describeApps(Set(library.undescribed)))
+        library.describe(appNameResolver.describeApps(Set(library.undescribed)).apps)
         return library.games
     }
 }

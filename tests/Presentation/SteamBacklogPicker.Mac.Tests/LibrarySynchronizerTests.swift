@@ -115,7 +115,22 @@ final class LibrarySynchronizerTests: XCTestCase {
 
         let updates = await self.updates(of: synchronizer)
 
-        XCTAssertEqual(updates.map(\.summary), ["finished familyUnavailable"])
+        XCTAssertEqual(updates.map(\.summary), ["finished FamilyUnavailable"])
+    }
+
+    func testNamesThatNobodyAnsweredAreToldAtTheEnd() async throws {
+        names = FakeStoreNames(isReachable: false)
+        let synchronizer = makeSynchronizer()
+        _ = try await synchronizer.session.connect { _ in }
+
+        let updates = await self.updates(of: synchronizer)
+        XCTAssertEqual(updates.map(\.summary), ["App 40, Borrowed, Bought, Installed 10", "names 0 of 1", "finished NamesUnavailable"])
+
+        steam.on(.familyGroup, .silence)
+        steam.on(.pollLogin, .approval(of: FakeSteam.relative))
+        _ = try await synchronizer.session.connect { _ in }
+        let both = await self.updates(of: synchronizer)
+        XCTAssertEqual(both.last?.summary, "finished FamilyUnavailable", "The family matters more than a few names.")
     }
 
     func testManyNamesComeInGroups() async throws {

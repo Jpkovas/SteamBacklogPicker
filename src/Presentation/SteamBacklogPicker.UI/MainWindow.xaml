@@ -505,6 +505,7 @@
                                     <Button x:Name="ExportCsvButton" Content="{DynamicResource Workspace_ExportCsv}" Command="{Binding ExportCsvCommand}" Style="{StaticResource Button}" Margin="0,0,10,8" />
                                     <Button x:Name="ExportJsonButton" Content="{DynamicResource Workspace_ExportJson}" Command="{Binding ExportJsonCommand}" Style="{StaticResource Button}" Margin="0,0,10,8" />
                                 </WrapPanel>
+                                <TextBlock x:Name="ExportWaits" Text="{DynamicResource Workspace_ExportWaits}" Style="{StaticResource Text}" Visibility="{Binding IsSyncBusy, Converter={StaticResource Visible}}" MaxWidth="720" HorizontalAlignment="Left" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,18">

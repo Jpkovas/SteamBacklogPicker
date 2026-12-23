@@ -234,6 +234,8 @@ public sealed class MainWindowPresentationTests : IDisposable
             await WaitUntilAsync(() => image.Source is not null);
             image.Source.Should().BeOfType<Bitmap>();
             image.IsEffectivelyVisible.Should().BeTrue();
+            window.FindControl<TextBlock>("ExportWaits")!.IsEffectivelyVisible.Should().BeTrue();
+            window.FindControl<Button>("ExportCsvButton")!.IsEffectivelyEnabled.Should().BeFalse();
             var originalBitmap = image.Source;
             library.SetChallenge("https://s.team/q/1/fixture-challenge");
             Dispatcher.UIThread.RunJobs();
@@ -247,6 +249,7 @@ public sealed class MainWindowPresentationTests : IDisposable
             await WaitUntilAsync(() => image.Source is null);
             image.Source.Should().BeNull();
             image.IsEffectivelyVisible.Should().BeFalse();
+            window.FindControl<TextBlock>("ExportWaits")!.IsEffectivelyVisible.Should().BeFalse();
         }
         finally { window.Close(); }
     }

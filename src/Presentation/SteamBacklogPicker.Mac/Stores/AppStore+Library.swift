@@ -127,6 +127,9 @@ extension AppStore {
             for await update in updates {
                 guard let self, !Task.isCancelled else { return }
                 self.apply(update)
+                if case let .finished(problem?) = update {
+                    await self.log(problem)
+                }
             }
         }
     }
@@ -195,7 +198,14 @@ extension AppStore {
         sync.isConnecting = false
         if isConnected {
             await readForNewAccount()
+        } else if let problem = sync.problem {
+            await log(problem)
         }
+    }
+
+    private func log(_ problem: SyncProblem) async {
+        let failure = await synchronizer.session.lastFailure.map { " (\($0))" } ?? ""
+        diagnosticLogger.error("Steam synchronization: \(problem.rawValue)\(failure).")
     }
 
     private func show(_ challenge: URL) {

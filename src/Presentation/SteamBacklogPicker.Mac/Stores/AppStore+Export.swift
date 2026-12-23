@@ -2,8 +2,9 @@ import Foundation
 
 /// The library as a file for other programs: every known game, whatever the filters.
 extension AppStore {
+    /// Until the synchronization ends, the file could miss the family without telling anyone.
     var canExport: Bool {
-        !library.isEmpty && !isExporting
+        !library.isEmpty && !isExporting && !sync.isBusy
     }
 
     func exportLibrary(as format: LibraryExportFormat) async {

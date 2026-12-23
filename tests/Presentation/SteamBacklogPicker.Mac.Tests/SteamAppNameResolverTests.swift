@@ -24,11 +24,11 @@ final class SteamAppNameResolverTests: XCTestCase {
             (200, #"{"response":{"apps":[{"appid":10,"name":"Last Lantern","app_type":1},{"appid":20,"name":" Paint Box ","app_type":2},"#
                 + #"{"appid":30},{"appid":40,"name":"Odd One","app_type":65536},{"appid":50,"name":"Not asked","app_type":1}]}}"#)
         }
-        let expected = [
+        let expected = SteamAppAnswers(apps: [
             10: SteamAppDescription(name: "Last Lantern", type: "game"),
             20: SteamAppDescription(name: "Paint Box", type: "application"),
             40: SteamAppDescription(name: "Odd One", type: "other")
-        ] as [UInt32: SteamAppDescription]
+        ])
 
         XCTAssertEqual(makeResolver().describeApps([10, 20, 30, 40]), expected)
         XCTAssertEqual(StoreStub.requests.map(appIds), [[10, 20, 30, 40]])
@@ -41,7 +41,7 @@ final class SteamAppNameResolverTests: XCTestCase {
     func testLargeLibrariesAreAskedInBatches() {
         StoreStub.reset { [self] url in (200, batch(appIds(in: url).map { ($0, "Game \($0)") })) }
 
-        let apps = makeResolver().describeApps(Set(1...250))
+        let apps = makeResolver().describeApps(Set(1...250)).apps
 
         XCTAssertEqual(apps.count, 250)
         XCTAssertEqual(apps[250]?.name, "Game 250")
@@ -55,7 +55,10 @@ final class SteamAppNameResolverTests: XCTestCase {
             return (200, isKnown ? #"{"10":{"success":true,"data":{"type":"dlc","name":"Neon Orchard Extras"}}}"# : #"{"20":{"success":false}}"#)
         }
 
-        XCTAssertEqual(makeResolver().describeApps([10, 20]), [10: SteamAppDescription(name: "Neon Orchard Extras", type: "dlc")])
+        XCTAssertEqual(
+            makeResolver().describeApps([10, 20]),
+            SteamAppAnswers(apps: [10: SteamAppDescription(name: "Neon Orchard Extras", type: "dlc")])
+        )
         XCTAssertEqual(StoreStub.requests.count, 3)
     }
 
@@ -63,34 +66,40 @@ final class SteamAppNameResolverTests: XCTestCase {
         let initial = Date(timeIntervalSince1970: 1_700_000_000)
         StoreStub.reset { [self] url in (200, batch([(10, url.absoluteString.contains("22%7D") ? "Português" : "English")])) }
         let english = makeResolver(cacheTTL: 60, now: { initial })
-        XCTAssertEqual(english.describeApps([10])[10]?.name, "English")
-        XCTAssertEqual(makeResolver(language: "brazilian", cacheTTL: 60, now: { initial }).describeApps([10])[10]?.name, "Português")
+        XCTAssertEqual(english.describeApps([10]).apps[10]?.name, "English")
+        XCTAssertEqual(makeResolver(language: "brazilian", cacheTTL: 60, now: { initial }).describeApps([10]).apps[10]?.name, "Português")
 
         StoreStub.reset { [self] _ in (200, batch([(10, "Renamed")])) }
-        XCTAssertEqual(english.describeApps([10])[10]?.name, "English")
-        XCTAssertEqual(makeResolver(cacheTTL: 60, now: { initial.addingTimeInterval(61) }).describeApps([10])[10]?.name, "Renamed")
+        XCTAssertEqual(english.describeApps([10]).apps[10]?.name, "English")
+        XCTAssertEqual(makeResolver(cacheTTL: 60, now: { initial.addingTimeInterval(61) }).describeApps([10]).apps[10]?.name, "Renamed")
     }
 
     func testCachedNamesOfEarlierVersionsSurviveUntilTheStoreSendsTheirType() throws {
         try #"{"english:10":{"name":"Old Name","language":"english","fetchedAt":\#(Date().timeIntervalSinceReferenceDate - 60)}}"#
             .write(to: cache, atomically: true, encoding: .utf8)
         StoreStub.reset { _ in (503, "") }
-        XCTAssertEqual(makeResolver().describeApps([10]), [10: SteamAppDescription(name: "Old Name", type: nil)])
+        XCTAssertEqual(
+            makeResolver().describeApps([10]),
+            SteamAppAnswers(apps: [10: SteamAppDescription(name: "Old Name", type: nil)], isComplete: false)
+        )
 
         StoreStub.reset { [self] _ in (200, batch([(10, "Store Name")])) }
-        XCTAssertEqual(makeResolver().describeApps([10]), [10: SteamAppDescription(name: "Store Name", type: "game")])
+        XCTAssertEqual(makeResolver().describeApps([10]), SteamAppAnswers(apps: [10: SteamAppDescription(name: "Store Name", type: "game")]))
     }
 
     func testCancelledResolutionDoesNotFetchOrCreateCache() {
         StoreStub.reset { [self] _ in (200, batch([(10, "Name")])) }
-        XCTAssertTrue(makeResolver(isCancelled: { true }).describeApps([10]).isEmpty)
+        XCTAssertTrue(makeResolver(isCancelled: { true }).describeApps([10]).apps.isEmpty)
         XCTAssertTrue(StoreStub.requests.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
     }
 
     func testNetworkRequestsAreBoundedAndCancelledAtDeadline() {
         let started = Date()
-        XCTAssertTrue(makeResolver(timeout: 0.2, maximumConcurrentRequests: 2).describeApps(Set(1...3_000)).isEmpty)
+        XCTAssertEqual(
+            makeResolver(timeout: 0.2, maximumConcurrentRequests: 2).describeApps(Set(1...3_000)),
+            SteamAppAnswers(isComplete: false)
+        )
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
         XCTAssertLessThanOrEqual(StoreStub.maximumActive, 2)
         XCTAssertGreaterThan(StoreStub.maximumActive, 0)

@@ -48,12 +48,13 @@ enum FamilyEvidence: Equatable, Sendable {
 
 /// Why a synchronization ended with less than it asked for. The raw value completes the key of its text.
 enum SyncProblem: String, Error, Equatable, Sendable {
-    case loginFailed
-    case loginExpired
-    case accessEnded
-    case familyUnavailable
-    case familyOutdated
-    case familyNotForgotten
+    case loginFailed = "LoginFailed"
+    case loginExpired = "LoginExpired"
+    case accessEnded = "AccessEnded"
+    case familyUnavailable = "FamilyUnavailable"
+    case familyOutdated = "FamilyOutdated"
+    case familyNotForgotten = "FamilyNotForgotten"
+    case namesUnavailable = "NamesUnavailable"
 
     var textKey: String { "Sync_Problem_\(rawValue)" }
 }

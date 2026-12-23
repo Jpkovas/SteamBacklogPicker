@@ -964,17 +964,4 @@ final class SelectionFilterTests: XCTestCase {
             callCount += 1
         }
     }
-
-    private final class FakeDiagnosticLogger: DiagnosticLogging {
-        private(set) var infoMessages: [String] = []
-        private(set) var errorMessages: [String] = []
-
-        func info(_ message: String) {
-            infoMessages.append(message)
-        }
-
-        func error(_ message: String) {
-            errorMessages.append(message)
-        }
-    }
 }
