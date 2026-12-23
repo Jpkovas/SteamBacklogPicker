@@ -86,6 +86,25 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(store.statusMessage, "3 games available to draw.")
     }
 
+    func testEmptyModeDoesNotBlameTheFiltersForMissingStoreData() {
+        let missing = "Reviews and genres from the store are missing. Open Steam on this computer, then refresh the library."
+        let noMatch = "No game fits this mode and the current filters."
+        let store = makeStore([testGame(1, "Untouched", minutes: 0)])
+
+        store.preferences.drawMode = .acclaimed
+        XCTAssertEqual(store.describeSelectedMode(store.drawModeCounts), missing)
+        store.preferences.drawMode = .quickSession
+        XCTAssertEqual(store.describeSelectedMode(store.drawModeCounts), missing)
+        store.preferences.drawMode = .keepGoing
+        XCTAssertEqual(store.describeSelectedMode(store.drawModeCounts), noMatch, "Playtime comes from the profile.")
+        store.preferences.drawMode = .neverPlayed
+        XCTAssertEqual(store.describeSelectedMode(store.drawModeCounts), store.drawModeHelp(.neverPlayed))
+
+        store.library[0].metadata.genreIds = [1]
+        store.preferences.drawMode = .quickSession
+        XCTAssertEqual(store.describeSelectedMode(store.drawModeCounts), noMatch)
+    }
+
     func testChangingTheModeKeepsTheSelectedGame() {
         let game = testGame(1, "Recent", minutes: 60, idleDays: 2)
         let store = makeStore([game, testGame(2, "Untouched", minutes: 0)])

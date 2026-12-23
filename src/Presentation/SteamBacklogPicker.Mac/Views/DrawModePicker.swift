@@ -7,7 +7,6 @@ struct DrawModePicker: View {
     var body: some View {
         let counts = store.drawModeCounts
         let selected = store.preferences.drawMode
-        let isModeEmpty = counts[selected] == 0 && (counts[.surprise] ?? 0) > 0
 
         VStack(alignment: .leading, spacing: 2) {
             SectionLabel(store.text("Draw_ModeLabel"))
@@ -17,7 +16,7 @@ struct DrawModePicker: View {
                 DrawModeRow(mode: mode, count: counts[mode] ?? 0, isSelected: mode == selected)
             }
 
-            Text(isModeEmpty ? store.text("Draw_ModeEmpty") : store.drawModeHelp(selected))
+            Text(store.describeSelectedMode(counts))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

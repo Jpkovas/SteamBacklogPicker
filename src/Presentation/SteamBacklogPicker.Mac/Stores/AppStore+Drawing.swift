@@ -39,4 +39,13 @@ extension AppStore {
     func drawModeHelp(_ mode: DrawMode) -> String {
         text("Draw_Mode_" + mode.rawValue + "_Help")
     }
+
+    /// What the selected mode does, or why it has no games while other modes do.
+    func describeSelectedMode(_ counts: [DrawMode: Int]) -> String {
+        let mode = preferences.drawMode
+        guard counts[mode] == 0, (counts[.surprise] ?? 0) > 0 else { return drawModeHelp(mode) }
+        // Without the store data of any game, the filters are not to blame.
+        let isStoreDataMissing = (mode == .acclaimed || mode == .quickSession) && library.allSatisfy { $0.metadata == GameMetadata() }
+        return text(isStoreDataMissing ? "Draw_ModeNeedsStoreData" : "Draw_ModeEmpty")
+    }
 }

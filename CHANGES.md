@@ -5,7 +5,7 @@
 O aplicativo passa a saber o que você jogou e usa isso para escolher. Vale para Windows e Linux; o macOS recebe os modos de sorteio, o Duelo e o Raio-X.
 
 - **Dados novos, sem rede.** Tempo de jogo, última sessão e conquistas do perfil local, mais gêneros, tags, avaliações, Metacritic, lançamento, estúdio, idiomas e suporte a controle do `appinfo.vdf`. Os jogos da família também recebem os dados da loja.
-- **Sete modos de sorteio**: Surpresa, Curadoria, Nunca abri, Segunda chance, Continuar, Aclamados e Sessão curta, cada um com a quantidade de jogos. O resultado mostra a chance real e os motivos em "Por que este?", com um suspense opcional antes da revelação.
+- **Sete modos de sorteio**: Surpresa, Curadoria, Nunca abri, Segunda chance, Continuar, Aclamados e Sessão curta, cada um com a quantidade de jogos. O resultado mostra a chance real e os motivos em "Por que este?", com um suspense opcional antes da revelação. Um modo vazio diz se o motivo são os filtros ou a falta dos dados da loja.
 - **Duelo**: chave eliminatória de até oito jogos, jogável só pelo teclado e com desfazer.
 - **Raio-X**: porcentagem nunca aberta, faixas de tempo e gêneros clicáveis, mais jogados, joias esquecidas, instalações paradas, previsão de término e quantos sorteados você jogou de fato.
 - **Busca** por nome, estúdio, gênero, tag ou App ID, sem depender de acento ou pontuação. **Filtros** por tempo de jogo, gênero ou tag, com quem jogar, avaliação mínima, idioma e controle. **Oito ordenações** e sugestões que mudam a cada dia.

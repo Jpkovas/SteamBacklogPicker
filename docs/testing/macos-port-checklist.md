@@ -46,7 +46,7 @@
 - Family-shared Steam entries preserve `shared` install state and family-sharing ownership for both manifest-backed and metadata-only games.
 - Draw selects an eligible game without freezing.
 - The page selector and ⌘1, ⌘2 and ⌘3 switch between Discover, Duel and Insights, and the View menu marks the current page.
-- Each draw mode shows how many games it has after the filters. The selected mode explains itself, or says that it has no games.
+- Each draw mode shows how many games it has after the filters. The selected mode explains itself, or says why it has no games: the filters, or store data that Steam does not have on this computer.
 - After a draw, the text under the title gives the number of candidates and the odds, and the chips below the artwork give the reasons.
 - In a duel, the arrow keys choose a side, Delete and ⌘Z take a choice back, a key held down counts once, and the result offers Play or Install.
 - Insights covers the whole library, whatever the filters. Clicking a bar lists its games, and clicking a game opens it in Discover.

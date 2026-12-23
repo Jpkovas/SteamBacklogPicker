@@ -23,10 +23,16 @@ public sealed partial class MainViewModel
 
     public RelayCommand SelectDrawModeCommand { get; private set; } = null!;
 
-    public string DrawModeDescription => IsDrawModeEmpty ? L("Draw_ModeEmpty") : SelectedDrawMode.Description;
+    public string DrawModeDescription => !IsDrawModeEmpty
+        ? SelectedDrawMode.Description
+        : L(IsStoreDataMissing ? "Draw_ModeNeedsStoreData" : "Draw_ModeEmpty");
 
     /// <summary>There are games to show, but none of them fits the selected mode.</summary>
     public bool IsDrawModeEmpty => _eligibleGameCount > 0 && DrawableGameCount == 0;
+
+    /// <summary>The selected mode reads reviews or genres, and no game of the library has any. The filters are not to blame.</summary>
+    private bool IsStoreDataMissing => Preferences.DrawMode is DrawMode.Acclaimed or DrawMode.QuickSession
+        && _library.TrueForAll(game => game.Metadata.Equals(GameMetadata.Empty));
 
     public int DrawableGameCount => SelectedDrawMode.Count;
 

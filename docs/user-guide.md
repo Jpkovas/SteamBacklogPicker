@@ -147,10 +147,10 @@ A telemetria começa desligada, e hoje a interface não tem nenhum controle que 
 ## Solução de problemas
 
 - **A biblioteca está vazia.** Abra o Steam com a sua conta neste computador pelo menos uma vez e clique em **Sincronizar**. No Linux e no macOS, se o Steam está em uma pasta incomum, inicie o aplicativo com a variável `STEAM_PATH` apontando para ela.
-- **Há jogos chamados `App 12345`.** O Steam ainda não guardou o nome deles neste computador. Ligue a atualização pela internet em **Configurações** e sincronize.
+- **Há jogos chamados `App 12345`.** O Steam ainda não guardou o nome deles neste computador. Ligue a atualização pela internet em **Configurações** e sincronize. No macOS a consulta é automática, e só ficam com número os itens que a própria Steam não descreve.
 - **Faltam jogos da família.** Conecte a conta em **Configurações**. Mesmo assim, é o Steam que confirma se há uma cópia disponível na hora de jogar.
 - **O Raio-X diz que não há histórico.** O tempo de jogo vem do perfil local. Entre no Steam com a sua conta neste computador e sincronize.
-- **Um jogo não tem gênero ou nota.** Esses dados vêm do cache do cliente Steam e aparecem depois que ele os guarda. Até lá, o jogo fica fora dos filtros que dependem deles.
+- **Faltam gêneros ou notas, ou Aclamados e Sessão curta estão vazios.** Esses dados vêm do cache do cliente Steam, o `appcache/appinfo.vdf`, que um programa de limpeza pode ter apagado. Abra o Steam e depois sincronize. Até lá, o jogo fica fora dos filtros e dos modos que dependem deles.
 - **Quero menos animação.** O aplicativo respeita a preferência do Windows, a do macOS e a do GNOME. Em outros ambientes, defina `SBP_REDUCED_MOTION=1`.
 
 ## Suporte

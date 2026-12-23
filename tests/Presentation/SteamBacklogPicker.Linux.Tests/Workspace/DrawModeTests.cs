@@ -92,6 +92,20 @@ public sealed class DrawModeTests
     }
 
     [Fact]
+    public async Task DrawModeDescription_ShouldNotBlameTheFiltersForMissingStoreData()
+    {
+        const string missing = "Reviews and genres from the store are missing. Open Steam on this computer, then sync.";
+        using var fixture = await OpenAsync(Game(10, "Untouched", minutes: 0), Game(20, "Mystery"));
+
+        fixture.ViewModel.SelectDrawModeCommand.Execute(fixture.Mode(DrawMode.Acclaimed));
+        fixture.ViewModel.DrawModeDescription.Should().Be(missing);
+        fixture.ViewModel.SelectDrawModeCommand.Execute(fixture.Mode(DrawMode.QuickSession));
+        fixture.ViewModel.DrawModeDescription.Should().Be(missing);
+        fixture.ViewModel.SelectDrawModeCommand.Execute(fixture.Mode(DrawMode.Continue));
+        fixture.ViewModel.DrawModeDescription.Should().Be("No game fits this mode and the current filters.", "playtime comes from the profile");
+    }
+
+    [Fact]
     public async Task DrawCommand_ShouldFavorBetterFitsAndTellTheOddsInCuratedMode()
     {
         using var fixture = await OpenAsync(
