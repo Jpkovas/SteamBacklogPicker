@@ -240,6 +240,24 @@ public sealed class SteamAppManifestCacheTests
         Assert.Equal(InstallState.Installed, entry.InstallState);
     }
 
+    [Theory]
+    [InlineData(1700000000, 0, 1700000000L)]
+    [InlineData(1700000000, 1600000000, 1700000000L)]
+    [InlineData(1600000000, 1700000000, 1700000000L)]
+    [InlineData(86400, 1500000000, 1500000000L)]
+    [InlineData(86400, 0, null)]
+    [InlineData(0, 0, null)]
+    public void Refresh_ShouldKeepTheNewestSessionRecordedInTheManifest(long atRoot, long atUserConfig, long? expected)
+    {
+        using var environment = new ManifestTestEnvironment();
+        environment.WriteManifest(60, "Session dates", 10, atUserConfig, rootLastPlayed: atRoot);
+
+        using var cache = environment.CreateCache(installed: Array.Empty<uint>(), shared: Array.Empty<uint>());
+
+        DateTimeOffset? date = expected is { } seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
+        Assert.Equal(date, Assert.Single(cache.GetInstalledGames()).LastPlayed);
+    }
+
     private sealed class ManifestTestEnvironment : IDisposable
     {
         private readonly string _root;
@@ -256,7 +274,7 @@ public sealed class SteamAppManifestCacheTests
 
         public string SteamAppsPath => Path.Combine(_root, "steamapps");
 
-        public void WriteManifest(uint appId, string title, long sizeOnDisk, long lastPlayedSeconds, string? lastOwner = null, int? stateFlags = 4)
+        public void WriteManifest(uint appId, string title, long sizeOnDisk, long lastPlayedSeconds, string? lastOwner = null, int? stateFlags = 4, long? rootLastPlayed = null)
         {
             var manifestPath = GetManifestPath(appId);
             Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
@@ -275,6 +293,7 @@ public sealed class SteamAppManifestCacheTests
                           "\n}";
 
             if (stateFlags.HasValue) content = content.Insert(content.LastIndexOf('}'), $"\n    \"StateFlags\" \"{stateFlags}\"\n");
+            if (rootLastPlayed.HasValue) content = content.Insert(content.LastIndexOf('}'), $"    \"LastPlayed\" \"{rootLastPlayed}\"\n");
             File.WriteAllText(manifestPath, content);
         }
 

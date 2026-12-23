@@ -169,7 +169,9 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
                 else if (family.Status == FamilySnapshotStatus.Success
                     || family.Status == FamilySnapshotStatus.Error && family.IsFromCache)
                 {
-                    games = family.HasFamily ? MergeFamily(local, family) : ClearUnconfirmedFamilyOwnership(local);
+                    games = family.HasFamily
+                        ? DescribeFamilyGames(MergeFamily(local, family), local, isLocalProfile: account == localAccount)
+                        : ClearUnconfirmedFamilyOwnership(local);
                     Publish(games, account, run);
                     if (family.IsStale || family.Status == FamilySnapshotStatus.Error)
                         synchronizationError = family.ErrorCode ?? "family_snapshot_stale";
@@ -257,7 +259,12 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
 
     private static IReadOnlyList<GameEntry> VisibleLocal(IReadOnlyList<GameEntry> games, string localAccount, string account)
         => account == localAccount ? games : games.Where(game => game.InstallState == InstallState.Installed)
-            .Select(game => game with { OwnershipType = OwnershipType.Unknown, Tags = Array.Empty<string>() }).ToArray();
+            .Select(game => game with
+            {
+                // Collections and activity belong to the profile on disk, not to the connected account.
+                OwnershipType = OwnershipType.Unknown, Tags = Array.Empty<string>(),
+                Playtime = null, RecentPlaytime = null, LastPlayed = null, Achievements = null
+            }).ToArray();
 
     private static IReadOnlyList<GameEntry> Enrich(IReadOnlyList<GameEntry> games,
         IReadOnlyDictionary<uint, CatalogLookupResult> metadata, string language)
@@ -352,6 +359,29 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             };
         }
         return entries.Values.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    /// <summary>Completes games that only exist in the family response with store data already cached by the Steam client.</summary>
+    private IReadOnlyList<GameEntry> DescribeFamilyGames(IReadOnlyList<GameEntry> games, IReadOnlyList<GameEntry> local, bool isLocalProfile)
+    {
+        var known = local.Select(game => game.Id).ToHashSet();
+        var borrowed = games.Where(game => !known.Contains(game.Id)).Select(game => game.SteamAppId!.Value).ToArray();
+        if (borrowed.Length == 0) return games;
+        var store = _profile.DescribeApps(borrowed);
+        // The profile records every app that the account opened, borrowed ones included, so absence means "never opened".
+        TimeSpan? playtime = isLocalProfile && local.Any(game => game.Playtime is not null) ? TimeSpan.Zero : null;
+        return games.Select(game =>
+        {
+            if (known.Contains(game.Id)) return game;
+            var entry = game with { Playtime = playtime };
+            if (!store.TryGetValue(game.SteamAppId!.Value, out var app)) return entry;
+            return entry.WithStoreData(app) with
+            {
+                Title = IsMissingName(entry) && !string.IsNullOrWhiteSpace(app.Name) ? app.Name : entry.Title,
+                ProductCategory = entry.ProductCategory == ProductCategory.Unknown
+                    ? Category(app.Type, ProductCategory.Unknown) : entry.ProductCategory
+            };
+        }).ToArray();
     }
 
     private static IReadOnlyList<GameEntry> ClearUnconfirmedFamilyOwnership(IReadOnlyList<GameEntry> games)

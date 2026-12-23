@@ -43,12 +43,16 @@ public sealed class ValveBinaryVdfParser
         Boolean = 0x14,
     }
 
-    public IDictionary<uint, ValveKeyValueNode> ParseAppInfo(Stream stream)
+    public IDictionary<uint, ValveKeyValueNode> ParseAppInfo(Stream stream) => ParseAppInfo(stream, AppInfoScope.Everything);
+
+    public IDictionary<uint, ValveKeyValueNode> ParseAppInfo(Stream stream, AppInfoScope scope)
     {
         if (stream is null)
         {
             throw new ArgumentNullException(nameof(stream));
         }
+
+        ArgumentNullException.ThrowIfNull(scope);
 
         if (!stream.CanSeek)
         {
@@ -61,7 +65,7 @@ public sealed class ValveBinaryVdfParser
                 buffer.Write(chunk, 0, count);
             }
             buffer.Position = 0;
-            return ParseAppInfo(buffer);
+            return ParseAppInfo(buffer, scope);
         }
 
         if (stream.Length - stream.Position > MaxDocumentBytes) throw new InvalidDataException("Appinfo document is too large.");
@@ -78,20 +82,20 @@ public sealed class ValveBinaryVdfParser
             var magicWithoutVersion = raw >> 8;
             if (magicWithoutVersion == ExpectedMagic)
             {
-                result = ParseModernAppInfo(stream);
+                result = ParseModernAppInfo(stream, scope);
             }
         }
 
         if (result is null)
         {
             stream.Position = origin;
-            result = ParseLegacyAppInfo(stream);
+            result = ParseLegacyAppInfo(stream, scope);
         }
 
         return result;
     }
 
-    private static IDictionary<uint, ValveKeyValueNode> ParseModernAppInfo(Stream stream)
+    private static IDictionary<uint, ValveKeyValueNode> ParseModernAppInfo(Stream stream, AppInfoScope scope)
     {
         var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         var result = new Dictionary<uint, ValveKeyValueNode>();
@@ -103,7 +107,7 @@ public sealed class ValveBinaryVdfParser
 
         while (stream.Position < stream.Length)
         {
-            if (!TryReadEntry(reader, version, stringTable, out var appId, out var node))
+            if (!TryReadEntry(reader, version, stringTable, scope, out var appId, out var node))
             {
                 break;
             }
@@ -173,6 +177,7 @@ public sealed class ValveBinaryVdfParser
         BinaryReader reader,
         byte version,
         string[]? stringTable,
+        AppInfoScope scope,
         out uint appId,
         out ValveKeyValueNode? node)
     {
@@ -199,7 +204,7 @@ public sealed class ValveBinaryVdfParser
             return false;
         }
 
-        if (size > MaxEntryBytes)
+        if (size > MaxEntryBytes || !scope.Includes(appId))
         {
             reader.BaseStream.Position = endPosition;
             return true;
@@ -229,7 +234,7 @@ public sealed class ValveBinaryVdfParser
                     throw new EndOfStreamException($"Unexpected end of stream while reading app {appId} payload.");
                 }
 
-                node = DeserializePayload(buffer, payloadLength, stringTable);
+                node = DeserializePayload(buffer, payloadLength, stringTable, scope.Section);
             }
             finally
             {
@@ -251,7 +256,8 @@ public sealed class ValveBinaryVdfParser
     private static ValveKeyValueNode? DeserializePayload(
         byte[] buffer,
         int length,
-        string[]? stringTable)
+        string[]? stringTable,
+        string? section)
     {
         if (length == 0)
         {
@@ -260,11 +266,11 @@ public sealed class ValveBinaryVdfParser
 
         if (IsValveZstdPayload(buffer, length))
         {
-            return DeserializeValveZstdPayload(buffer, length, stringTable);
+            return DeserializeValveZstdPayload(buffer, length, stringTable, section);
         }
 
         using var payloadStream = new MemoryStream(buffer, 0, length, writable: false, publiclyVisible: true);
-        return ReadPayloadNode(payloadStream, stringTable);
+        return ReadPayloadNode(payloadStream, stringTable, section);
     }
 
     private static bool IsValveZstdPayload(byte[] buffer, int length)
@@ -281,7 +287,8 @@ public sealed class ValveBinaryVdfParser
     private static ValveKeyValueNode DeserializeValveZstdPayload(
         byte[] buffer,
         int length,
-        string[]? stringTable)
+        string[]? stringTable,
+        string? section)
     {
         if (length < ValveZstdHeaderLength + ValveZstdFooterLength)
         {
@@ -317,7 +324,7 @@ public sealed class ValveBinaryVdfParser
         {
             var written = DecompressValveZstd(payload, decompressedBuffer.AsSpan(0, decompressedSize));
             using var decompressedStream = new MemoryStream(decompressedBuffer, 0, written, writable: false, publiclyVisible: true);
-            return ReadPayloadNode(decompressedStream, stringTable);
+            return ReadPayloadNode(decompressedStream, stringTable, section);
         }
         finally
         {
@@ -393,7 +400,7 @@ public sealed class ValveBinaryVdfParser
         }
     }
 
-    private static IDictionary<uint, ValveKeyValueNode> ParseLegacyAppInfo(Stream stream)
+    private static IDictionary<uint, ValveKeyValueNode> ParseLegacyAppInfo(Stream stream, AppInfoScope scope)
     {
         var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         var result = new Dictionary<uint, ValveKeyValueNode>();
@@ -430,6 +437,12 @@ public sealed class ValveBinaryVdfParser
                 }
             }
 
+            if (!scope.Includes(appId))
+            {
+                stream.Seek(size, SeekOrigin.Current);
+                continue;
+            }
+
             var payload = reader.ReadBytes((int)size);
             if (payload.Length != (int)size)
             {
@@ -447,7 +460,7 @@ public sealed class ValveBinaryVdfParser
                 continue;
             }
 
-            using var payloadStream = new MemoryStream(payload, writable: false);
+            using var payloadStream = new MemoryStream(payload, 0, payload.Length, writable: false, publiclyVisible: true);
             using var payloadReader = new BinaryReader(payloadStream, Encoding.UTF8);
             try
             {
@@ -506,100 +519,150 @@ public sealed class ValveBinaryVdfParser
 
     private static void ReadLegacyChildren(BinaryReader reader, ValveKeyValueNode parent, string[]? stringTable = null, int depth = 0, ParseBudget? budget = null)
     {
-        if (depth > MaxDepth) throw new InvalidDataException("Appinfo nesting limit exceeded.");
         budget ??= new ParseBudget();
-        while (true)
+        while (TryReadKey(reader, stringTable, depth, budget, out var type, out var key))
         {
-            var type = (ValveBinaryType)reader.ReadByte();
-            if (type == ValveBinaryType.End || type == ValveBinaryType.AlternateEnd)
-            {
-                return;
-            }
-
-            if (++budget.Nodes > 250_000) throw new InvalidDataException("Appinfo node limit exceeded.");
-            string key;
-            if (stringTable is null) key = ReadLegacyNullTerminatedString(reader);
-            else
-            {
-                var index = reader.ReadUInt32();
-                if (index >= stringTable.Length) throw new InvalidDataException("Appinfo string index is invalid.");
-                key = stringTable[index];
-            }
-            switch (type)
-            {
-                case ValveBinaryType.Child:
-                {
-                    var child = ValveKeyValueNode.CreateObject(key);
-                    parent.AddChild(child);
-                    ReadLegacyChildren(reader, child, stringTable, depth + 1, budget);
-                    break;
-                }
-                case ValveBinaryType.String:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, ReadLegacyNullTerminatedString(reader)));
-                    break;
-                case ValveBinaryType.Int32:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadInt32().ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case ValveBinaryType.Float32:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadSingle().ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case ValveBinaryType.Int64:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadInt64().ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case ValveBinaryType.UInt64:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt64().ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case ValveBinaryType.Pointer:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt32().ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case ValveBinaryType.UInt32:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt32().ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case ValveBinaryType.WideString:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, ReadLegacyWideString(reader)));
-                    break;
-                case ValveBinaryType.Color:
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt32().ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case ValveBinaryType.BinaryBlob:
-                {
-                    var length = reader.ReadInt32();
-                    if (length < 0 || length > MaxEntryBytes || length > reader.BaseStream.Length - reader.BaseStream.Position)
-                    {
-                        throw new InvalidDataException($"Binary data for key '{key}' has a negative length ({length}).");
-                    }
-
-                    var bytes = reader.ReadBytes(length);
-                    if (bytes.Length != length)
-                    {
-                        throw new EndOfStreamException($"Unexpected end of stream while reading binary data for key '{key}'.");
-                    }
-
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, Convert.ToBase64String(bytes)));
-                    break;
-                }
-                case ValveBinaryType.Boolean:
-                {
-                    var value = reader.ReadByte();
-                    parent.AddChild(ValveKeyValueNode.CreateValue(key, value != 0 ? "1" : "0"));
-                    break;
-                }
-                default:
-                    throw new InvalidDataException($"Unsupported Valve binary type: {type}.");
-            }
+            ReadLegacyValue(reader, parent, type, key, stringTable, depth, budget);
         }
     }
 
-    private static ValveKeyValueNode ReadPayloadNode(Stream stream, string[]? stringTable)
+    // Returns true once the section is complete. Whatever follows it in the payload is abandoned unread.
+    private static bool ReadSection(BinaryReader reader, ValveKeyValueNode parent, string[]? stringTable, string section, int depth, ParseBudget budget)
+    {
+        while (TryReadKey(reader, stringTable, depth, budget, out var type, out var key))
+        {
+            if (type == ValveBinaryType.Child && string.Equals(key, section, StringComparison.OrdinalIgnoreCase))
+            {
+                ReadLegacyValue(reader, parent, type, key, stringTable, depth, budget);
+                return true;
+            }
+
+            if (type == ValveBinaryType.Child && depth == 0 && string.Equals(key, "appinfo", StringComparison.OrdinalIgnoreCase))
+            {
+                var wrapper = ValveKeyValueNode.CreateObject(key);
+                parent.AddChild(wrapper);
+                if (ReadSection(reader, wrapper, stringTable, section, depth + 1, budget)) return true;
+                continue;
+            }
+
+            ReadLegacyValue(reader, parent, type, key, stringTable, depth, budget);
+        }
+
+        return false;
+    }
+
+    private static bool TryReadKey(BinaryReader reader, string[]? stringTable, int depth, ParseBudget budget, out ValveBinaryType type, out string key)
+    {
+        if (depth > MaxDepth) throw new InvalidDataException("Appinfo nesting limit exceeded.");
+        key = string.Empty;
+        type = (ValveBinaryType)reader.ReadByte();
+        if (type == ValveBinaryType.End || type == ValveBinaryType.AlternateEnd)
+        {
+            return false;
+        }
+
+        if (++budget.Nodes > 250_000) throw new InvalidDataException("Appinfo node limit exceeded.");
+        if (stringTable is null)
+        {
+            key = ReadLegacyNullTerminatedString(reader);
+        }
+        else
+        {
+            var index = reader.ReadUInt32();
+            if (index >= stringTable.Length) throw new InvalidDataException("Appinfo string index is invalid.");
+            key = stringTable[index];
+        }
+
+        return true;
+    }
+
+    private static void ReadLegacyValue(BinaryReader reader, ValveKeyValueNode parent, ValveBinaryType type, string key, string[]? stringTable, int depth, ParseBudget budget)
+    {
+        switch (type)
+        {
+            case ValveBinaryType.Child:
+            {
+                var child = ValveKeyValueNode.CreateObject(key);
+                parent.AddChild(child);
+                ReadLegacyChildren(reader, child, stringTable, depth + 1, budget);
+                break;
+            }
+            case ValveBinaryType.String:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, ReadLegacyNullTerminatedString(reader)));
+                break;
+            case ValveBinaryType.Int32:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadInt32().ToString(CultureInfo.InvariantCulture)));
+                break;
+            case ValveBinaryType.Float32:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadSingle().ToString(CultureInfo.InvariantCulture)));
+                break;
+            case ValveBinaryType.Int64:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadInt64().ToString(CultureInfo.InvariantCulture)));
+                break;
+            case ValveBinaryType.UInt64:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt64().ToString(CultureInfo.InvariantCulture)));
+                break;
+            case ValveBinaryType.Pointer:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt32().ToString(CultureInfo.InvariantCulture)));
+                break;
+            case ValveBinaryType.UInt32:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt32().ToString(CultureInfo.InvariantCulture)));
+                break;
+            case ValveBinaryType.WideString:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, ReadLegacyWideString(reader)));
+                break;
+            case ValveBinaryType.Color:
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, reader.ReadUInt32().ToString(CultureInfo.InvariantCulture)));
+                break;
+            case ValveBinaryType.BinaryBlob:
+            {
+                var length = reader.ReadInt32();
+                if (length < 0 || length > MaxEntryBytes || length > reader.BaseStream.Length - reader.BaseStream.Position)
+                {
+                    throw new InvalidDataException($"Binary data for key '{key}' has a negative length ({length}).");
+                }
+
+                var bytes = reader.ReadBytes(length);
+                if (bytes.Length != length)
+                {
+                    throw new EndOfStreamException($"Unexpected end of stream while reading binary data for key '{key}'.");
+                }
+
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, Convert.ToBase64String(bytes)));
+                break;
+            }
+            case ValveBinaryType.Boolean:
+            {
+                var value = reader.ReadByte();
+                parent.AddChild(ValveKeyValueNode.CreateValue(key, value != 0 ? "1" : "0"));
+                break;
+            }
+            default:
+                throw new InvalidDataException($"Unsupported Valve binary type: {type}.");
+        }
+    }
+
+    private static ValveKeyValueNode ReadPayloadNode(Stream stream, string[]? stringTable, string? section)
     {
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         var root = ValveKeyValueNode.CreateObject("appinfo");
-        ReadLegacyChildren(reader, root, stringTable);
+        if (section is null) ReadLegacyChildren(reader, root, stringTable);
+        else ReadSection(reader, root, stringTable, section, depth: 0, new ParseBudget());
         return root.TryGetChild("appinfo", out var nested) && nested.IsObject ? nested : root;
     }
 
     private static string ReadLegacyNullTerminatedString(BinaryReader reader)
     {
+        if (reader.BaseStream is MemoryStream memory && memory.TryGetBuffer(out var segment))
+        {
+            var remaining = segment.AsSpan((int)memory.Position);
+            var length = remaining.IndexOf((byte)0);
+            if (length < 0) throw new EndOfStreamException("Unterminated appinfo string.");
+            if (length > MaxStringBytes) throw new InvalidDataException("Appinfo string is too large.");
+            memory.Position += length + 1;
+            return Encoding.UTF8.GetString(remaining[..length]);
+        }
+
         var bytes = new List<byte>();
         byte value;
         while ((value = reader.ReadByte()) != 0)
