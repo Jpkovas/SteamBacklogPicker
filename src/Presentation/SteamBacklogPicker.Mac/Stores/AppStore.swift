@@ -173,7 +173,7 @@ final class AppStore: ObservableObject {
     /// How many games of the library carry each genre and tag.
     var storeTerms: [StoreTerm: Int]?
     var searchIndex = LibrarySearchIndex()
-    /// What the files of this computer said, before Steam completed it.
+    /// The library without what only the family adds. Every answer about the family starts from it.
     var localLibrary: LibrarySnapshot?
     /// The part of a synchronization that needs the network.
     var completion: Task<Void, Never>?

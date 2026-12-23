@@ -103,7 +103,7 @@ final class LibrarySynchronizerTests: XCTestCase {
 
         let updates = await self.updates(of: synchronizer, from: library, online: false)
 
-        XCTAssertEqual(updates.map(\.summary), ["Installed 10, Remembered", "finished"], "The language changed in between.")
+        XCTAssertEqual(updates.map(\.summary), ["Installed 10, Lembrado", "Installed 10, Remembered", "finished"], "The language changed in between.")
         XCTAssertTrue(names.asked.all.isEmpty)
         XCTAssertTrue(steam.questions(.familyGroup).isEmpty)
     }
@@ -115,7 +115,22 @@ final class LibrarySynchronizerTests: XCTestCase {
 
         let updates = await self.updates(of: synchronizer)
 
-        XCTAssertEqual(updates.map(\.summary), ["finished FamilyUnavailable"])
+        XCTAssertEqual(updates.map(\.summary), ["Bought, Installed 10", "finished FamilyUnavailable"])
+    }
+
+    func testEveryAnswerAboutTheFamilyReplacesTheLastOne() async throws {
+        let synchronizer = makeSynchronizer()
+        _ = try await synchronizer.session.connect { _ in }
+        _ = await self.updates(of: synchronizer)
+        let files = try await synchronizer.readLocal(language: "english")
+
+        let known = await synchronizer.addLastKnownFamily(to: files, language: "english")
+        XCTAssertEqual(known.games.map(\.title), ["App 40", "Borrowed", "Bought", "Installed 10"])
+        XCTAssertEqual(steam.questions(.familyGroup).count, 1, "What is already known needs no question.")
+
+        steam.on(.familyGroup, .noFamily)
+        let updates = await self.updates(of: synchronizer, from: files)
+        XCTAssertEqual(updates.last(where: \.isLibrary)?.summary, "Bought, Installed 10", "The account left its family.")
     }
 
     func testNamesThatNobodyAnsweredAreToldAtTheEnd() async throws {
@@ -210,14 +225,14 @@ final class LibrarySynchronizerTests: XCTestCase {
 
 private extension LibrarySynchronizer.Update {
     var games: [GameEntry] {
-        if case let .library(library) = self { return library.games } else { return [] }
+        if case let .library(library, _) = self { return library.games } else { return [] }
     }
 
     var isLibrary: Bool { !games.isEmpty }
 
     var summary: String {
         switch self {
-        case let .library(library):
+        case let .library(library, _):
             return library.games.map(\.title).joined(separator: ", ")
         case let .names(done, total):
             return "names \(done) of \(total)"

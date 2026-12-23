@@ -443,6 +443,32 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task GetLibraryAsync_ShouldKeepTheLastFamilyInPlaceUntilSteamAnswersAgain()
+    {
+        using var fixture = new Fixture();
+        fixture.Family.Identity = new(AccountA, "test-account");
+        fixture.Family.Snapshot = (id, language, _, _) => Task.FromResult(Family(id, language, [Shared(20), Shared(30)]));
+        (await fixture.RefreshAsync()).Select(game => game.SteamAppId).Should().Equal([10u], "an empty screen gets what the files say at once");
+        fixture.Latest.Games.Should().HaveCount(3);
+        fixture.Snapshots.Clear();
+
+        fixture.Family.Snapshot = (id, language, mode, _) => Task.FromResult(Family(id, language,
+            mode == CatalogNetworkMode.Offline ? [Shared(20), Shared(30)] : [Shared(20)]));
+        var games = await fixture.RefreshAsync();
+
+        games.Select(game => game.SteamAppId).Should().BeEquivalentTo([10u, 20u, 30u]);
+        fixture.Snapshots.Should().OnlyContain(snapshot => snapshot.Games.Any(game => game.SteamAppId == 20));
+        fixture.Latest.Games.Select(game => game.SteamAppId).Should().BeEquivalentTo([10u, 20u]);
+
+        fixture.Family.Snapshot = (id, language, mode, _) => Task.FromResult(mode == CatalogNetworkMode.Offline
+            ? Family(id, language, [Shared(20)])
+            : Family(id, language, []) with { HasFamily = false });
+        await fixture.RefreshAsync();
+
+        fixture.Latest.Games.Select(game => game.SteamAppId).Should().Equal([10u], "the account left its family");
+    }
+
+    [Fact]
     public async Task GetLibraryAsync_ShouldKeepOnlyInstalledLocalEvidenceWhenAuthenticatedAccountDiffers()
     {
         using var fixture = new Fixture();

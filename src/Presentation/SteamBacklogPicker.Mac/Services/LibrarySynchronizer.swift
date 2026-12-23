@@ -3,7 +3,8 @@ import Foundation
 /// Reads the library of this computer, then completes it with what only Steam can tell.
 struct LibrarySynchronizer: Sendable {
     enum Update: Sendable {
-        case library(LibrarySnapshot)
+        /// The library, and the part of it that needs no family. Both carry the names found so far.
+        case library(LibrarySnapshot, files: LibrarySnapshot)
         case names(done: Int, of: Int)
         /// Nothing else follows.
         case finished(SyncProblem?)
@@ -70,31 +71,42 @@ struct LibrarySynchronizer: Sendable {
         }
     }
 
+    /// Starts with the last answer about the family, so that its games stay in place while Steam is asked again.
+    func addLastKnownFamily(to files: LibrarySnapshot, language: String) async -> LibrarySnapshot {
+        let work = Task.detached(priority: .userInitiated) {
+            await addFamily(to: files, language: language, online: false, resolver: makeResolver(language) { false }).library
+        }
+        return await work.value
+    }
+
+    private func addFamily(
+        to files: LibrarySnapshot, language: String, online: Bool, resolver: SteamAppNameResolving
+    ) async -> (library: LibrarySnapshot, problem: SyncProblem?) {
+        guard files.account != SteamAccount.local else { return (files, nil) }
+        var library = files
+        let evidence = await session.evidence(for: library.account, language: language, online: online)
+        let borrowed = library.merge(evidence)
+        SteamLibraryService(steamDirectory: steamDirectory, appNameResolver: resolver).describeBorrowed(borrowed, in: &library)
+        return (library, evidence.problem)
+    }
+
     /// Asks about the family, then about the apps that nobody named. Ends early when the reader stops listening.
-    func complete(_ library: LibrarySnapshot, language: String, online: Bool) -> AsyncStream<Update> {
+    func complete(_ files: LibrarySnapshot, language: String, online: Bool) -> AsyncStream<Update> {
         AsyncStream { continuation in
             let cancellation = Cancellation()
             let work = Task.detached(priority: .utility) {
-                var library = library
+                var files = files
                 let resolver = makeResolver(language) { cancellation.isCancelled }
-                var problem: SyncProblem?
-
-                if library.account != SteamAccount.local {
-                    let evidence = await session.evidence(for: library.account, language: language, online: online)
-                    let known = library
-                    let borrowed = library.merge(evidence)
-                    SteamLibraryService(steamDirectory: steamDirectory, appNameResolver: resolver).describeBorrowed(borrowed, in: &library)
-                    problem = evidence.problem
-                    if library != known {
-                        continuation.yield(.library(library))
-                    }
-                }
+                var (library, problem) = await addFamily(to: files, language: language, online: online, resolver: resolver)
+                // The last answer may be on screen, so the new one counts even when it adds nothing.
+                continuation.yield(.library(library, files: files))
 
                 func describe(_ apps: [UInt32: SteamAppDescription]) {
                     let known = library
                     library.describe(apps)
+                    files.describe(apps)
                     if library != known {
-                        continuation.yield(.library(library))
+                        continuation.yield(.library(library, files: files))
                     }
                 }
                 let pending = library.undescribed

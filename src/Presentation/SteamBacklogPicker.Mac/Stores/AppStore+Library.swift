@@ -46,10 +46,12 @@ extension AppStore {
         sync.message = .reading
 
         do {
-            let snapshot = try await readLocal()
+            let files = try await readLocal()
+            // Without games on screen there is nothing to keep in place, and the files alone are faster.
+            let known = library.isEmpty ? files : await synchronizer.addLastKnownFamily(to: files, language: language.steamCode)
             try Task.checkCancellation()
-            localLibrary = snapshot
-            accept(snapshot)
+            localLibrary = files
+            accept(known)
             diagnosticLogger.info("Loaded \(library.count) Steam library entries.")
             sync.message = .localLoaded
             clearMissingCollectionFilterIfNeeded()
@@ -144,7 +146,8 @@ extension AppStore {
 
     private func apply(_ update: LibrarySynchronizer.Update) {
         switch update {
-        case let .library(snapshot):
+        case let .library(snapshot, files):
+            localLibrary = files
             accept(snapshot)
             keepSelectionEligible()
             if showsEligibleCount {

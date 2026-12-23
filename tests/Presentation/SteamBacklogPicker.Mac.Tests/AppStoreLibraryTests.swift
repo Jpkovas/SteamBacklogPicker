@@ -80,7 +80,7 @@ final class AppStoreLibraryTests: XCTestCase {
         await store.refreshLibrary()
         await settle(store)
         XCTAssertEqual(store.sync.message, .canceled)
-        XCTAssertEqual(store.library.count, 2)
+        XCTAssertEqual(store.library.count, 4, "What Steam said before still counts.")
         XCTAssertTrue(store.canExport)
     }
 
@@ -211,6 +211,26 @@ final class AppStoreLibraryTests: XCTestCase {
         XCTAssertFalse(store.library.contains { $0.ownershipType == .familyShared })
     }
 
+    func testRefreshKeepsTheFamilyInPlaceWhileSteamAnswers() async throws {
+        let store = makeStore()
+        store.connectSteam()
+        await settle(store)
+        store.openGame(try XCTUnwrap(store.library.first { $0.title == "Borrowed" }))
+        store.drawnCycle = Set(store.library.map(\.id))
+        var meanwhile: (titles: [String], open: String?) = ([], nil)
+        steam.during(.familyApps) {
+            await MainActor.run { meanwhile = (store.library.map(\.title), store.selectedGame?.title) }
+        }
+
+        await store.refreshLibrary()
+        await settle(store)
+
+        XCTAssertEqual(meanwhile.titles, ["Album", "Borrowed", "Bought", "Installed 10"])
+        XCTAssertEqual(meanwhile.open, "Borrowed")
+        XCTAssertEqual(store.selectedGame?.title, "Borrowed")
+        XCTAssertEqual(store.drawnCycle, Set(store.library.map(\.id)), "The next draws still know what already came up.")
+    }
+
     func testEveryAccountHasItsOwnGamesAndDecisions() async throws {
         let store = makeStore()
         await store.refreshLibrary()
@@ -295,8 +315,14 @@ final class AppStoreLibraryTests: XCTestCase {
 
     func testLanguageChangeNamesTheGamesAgain() async throws {
         try folder.writeActivity(#""60" { "Playtime" "5" }"#)
+        let looked = Collected<Bool>()
         let store = makeStore { language in
-            FakeStoreNames(knowing: { SteamAppDescription(name: "Name \($0) in \(language)", type: "game") })
+            FakeStoreNames(knowing: {
+                // The answer in the other language takes until the test has seen the screen.
+                let end = Date().addingTimeInterval(5)
+                while language != "english", looked.all.isEmpty, Date() < end { usleep(1_000) }
+                return SteamAppDescription(name: "Name \($0) in \(language)", type: "game")
+            })
         }
         await store.refreshLibrary()
         await settle(store)
@@ -305,6 +331,9 @@ final class AppStoreLibraryTests: XCTestCase {
         store.openGame(game)
 
         store.language = .portuguese
+        await waitUntil { if case .names = store.sync.message { return true } else { return false } }
+        XCTAssertEqual(store.selectedGame?.title, "Name 60 in english", "Any name is better than a number.")
+        looked.append(true)
         await settle(store)
 
         XCTAssertEqual(store.selectedGame?.title, "Name 60 in brazilian")

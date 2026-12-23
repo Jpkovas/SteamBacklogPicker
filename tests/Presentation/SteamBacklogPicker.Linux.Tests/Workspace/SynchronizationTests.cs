@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Avalonia.Headless.XUnit;
 using Domain;
 using FluentAssertions;
 using SteamBacklogPicker.UI.Services.Export;
@@ -14,6 +15,10 @@ namespace SteamBacklogPicker.Linux.Tests.Workspace;
 public sealed class SynchronizationTests : IDisposable
 {
     private const ulong Account = 76561198000000001;
+
+    private static readonly SteamSessionIdentity Me = new(Account, "me");
+
+    private static readonly FamilyApp Borrowed = new() { AppId = 20, Name = "Borrowed", ProductType = "game", Access = FamilyAppAccess.Shared };
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "sbp-synchronization-" + Guid.NewGuid().ToString("N"));
 
@@ -57,11 +62,34 @@ public sealed class SynchronizationTests : IDisposable
         app.ViewModel.SyncSummary.Should().Be("Atualização parcial. O que já se sabia foi preservado.");
     }
 
+    // On the interface thread, where everything that Steam said before the end of the command has already arrived.
+    [AvaloniaFact]
+    public async Task Refresh_ShouldKeepTheFamilyInPlaceWhileSteamAnswers()
+    {
+        var family = new FamilyStub(Borrowed) { CurrentIdentity = Me };
+        using var app = Open(family);
+        await app.LoadAsync();
+        app.ViewModel.SelectGameCommand.Execute(app.Workspace.Card(20));
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        family.Ready = answer.Task;
+
+        app.ViewModel.RefreshCommand.Execute(null);
+        await WorkspaceFixture.WaitUntilAsync(() => app.ViewModel.RefreshCommand.CanExecute(null));
+
+        app.ViewModel.IsSyncBusy.Should().BeTrue();
+        app.Workspace.Titles().Should().Equal("Borrowed", "Mine");
+        app.ViewModel.SelectedGame.Title.Should().Be("Borrowed");
+
+        answer.SetResult();
+        await app.IdleAsync();
+        app.ViewModel.SelectedGame.Title.Should().Be("Borrowed");
+    }
+
     [Fact]
     public async Task Export_ShouldWaitForTheFamily()
     {
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var family = new FamilyStub(new FamilyApp { AppId = 20, Name = "Borrowed", ProductType = "game", Access = FamilyAppAccess.Shared }) { Ready = answer.Task };
+        var family = new FamilyStub(Borrowed) { CurrentIdentity = Me, Ready = answer.Task };
         var destination = new MemoryDestination();
         using var app = Open(family, destination: destination);
         await app.ViewModel.InitializeAsync();
@@ -86,7 +114,7 @@ public sealed class SynchronizationTests : IDisposable
     [Fact]
     public async Task Export_ShouldBePossibleAfterGivingUpOnTheSynchronization()
     {
-        using var app = Open(new FamilyStub { Ready = new TaskCompletionSource().Task });
+        using var app = Open(new FamilyStub { CurrentIdentity = Me, Ready = new TaskCompletionSource().Task });
         await app.ViewModel.InitializeAsync();
         await WorkspaceFixture.WaitUntilAsync(() => app.ViewModel.HasLibrary);
         app.ViewModel.ExportCsvCommand.CanExecute(null).Should().BeFalse();

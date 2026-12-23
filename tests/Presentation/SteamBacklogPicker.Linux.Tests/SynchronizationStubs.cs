@@ -30,7 +30,7 @@ internal sealed class FamilyStub : ISteamFamilySessionService
     /// <summary>What happens after the player asks for a code.</summary>
     public Func<SteamSessionIdentity>? Login { get; init; }
 
-    /// <summary>Keeps every question about the family waiting until it completes.</summary>
+    /// <summary>Keeps every question to Steam waiting until it completes. What is already known needs no question.</summary>
     public Task Ready { get; set; } = Task.CompletedTask;
 
     public async Task<SteamSessionIdentity> LoginWithQrAsync(IProgress<SteamLoginProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -48,7 +48,7 @@ internal sealed class FamilyStub : ISteamFamilySessionService
 
     public async Task<FamilySnapshot> GetFamilySnapshotAsync(ulong steamId, string language = "english", CatalogNetworkMode mode = CatalogNetworkMode.Offline, CancellationToken cancellationToken = default)
     {
-        await Ready.WaitAsync(cancellationToken);
+        if (mode == CatalogNetworkMode.Online) await Ready.WaitAsync(cancellationToken);
         return _snapshot with { SteamId = steamId, Language = language };
     }
 }

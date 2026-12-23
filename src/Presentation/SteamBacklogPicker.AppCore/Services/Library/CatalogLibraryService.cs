@@ -127,16 +127,17 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             var cached = await _catalog.EnrichAsync(local.Select(game => game.SteamAppId ?? 0), run.SteamLanguage,
                 CatalogNetworkMode.Offline, cancellationToken: run.Token).ConfigureAwait(false);
             var games = Enrich(local, cached, run.SteamLanguage);
+            var known = await AddLastKnownFamilyAsync(games, localAccount, account, run).ConfigureAwait(false);
             EnsureContext(run, localAccount, account);
-            Publish(games, account, run);
+            Publish(known, account, run);
             UpdateStatus(run, _ => new LibrarySyncStatus(account, SyncStage.LocalLoaded,
                 IsBusy: true, IsConnected: _family.CurrentIdentity is not null,
-                LastUpdated: DateTimeOffset.Now, MissingNames: CountMissing(games), Problem: LastingProblem));
+                LastUpdated: DateTimeOffset.Now, MissingNames: CountMissing(known), Problem: LastingProblem));
             EnsureContext(run, localAccount, account);
             backgroundStarted = true;
             _ = Task.Run(() => SynchronizeAsync(sourceLocal, games, localAccount, account, run), CancellationToken.None);
             EnsureContext(run, localAccount, account);
-            return games;
+            return known;
         }
         finally
         {
@@ -156,33 +157,9 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             EnsureContext(run, localAccount, account);
             // Only local discovery is persisted here. Family evidence remains in its dedicated identity/TTL cache.
             await SaveSnapshotAsync(localAccount, sourceLocal, run).ConfigureAwait(false);
-            if (ulong.TryParse(account, NumberStyles.None, CultureInfo.InvariantCulture, out var steamId))
-            {
-                var mode = run.NetworkEnabled && _family.CurrentIdentity?.SteamId == steamId
-                    ? CatalogNetworkMode.Online : CatalogNetworkMode.Offline;
-                var family = await _family.GetFamilySnapshotAsync(steamId, run.SteamLanguage, mode, run.Token).ConfigureAwait(false);
-                EnsureContext(run, localAccount, account);
-                if (family.SteamId != steamId || family.Language != run.SteamLanguage)
-                    problem = SyncProblem.FamilyUnavailable;
-                else if (family.Status == FamilySnapshotStatus.Success
-                    || family.Status == FamilySnapshotStatus.Error && family.IsFromCache)
-                {
-                    games = family.HasFamily
-                        ? DescribeFamilyGames(MergeFamily(local, family), local, isLocalProfile: account == localAccount)
-                        : ClearUnconfirmedFamilyOwnership(local);
-                    Publish(games, account, run);
-                    if (family.Status == FamilySnapshotStatus.Error) problem = SyncProblem.FamilyUnavailable;
-                    else if (family.IsStale) problem = SyncProblem.FamilyOutdated;
-                }
-                else if (family.Status is FamilySnapshotStatus.Revoked or FamilySnapshotStatus.NotAuthenticated)
-                {
-                    // Never reapply cached family apps on a negative authorization response.
-                    games = ClearUnconfirmedFamilyOwnership(local);
-                    Publish(games, account, run);
-                    if (family.Status == FamilySnapshotStatus.Revoked) problem = SyncProblem.AccessEnded;
-                }
-                else problem = SyncProblem.FamilyUnavailable;
-            }
+            (games, problem) = await AddFamilyAsync(local, localAccount, account, run.NetworkEnabled, run).ConfigureAwait(false);
+            // The last answer may be on screen, so the new one counts even when it adds nothing.
+            Publish(games, account, run);
 
             if (run.NetworkEnabled)
             {
@@ -243,6 +220,50 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             UpdateStatus(run, status => status with { IsBusy = false, Stage = SyncStage.Partial, Problem = SyncProblem.Unexpected });
         }
         finally { CompleteRun(run); }
+    }
+
+    /// <summary>Starts with the last answer about the family, so that its games stay in place while Steam is asked again.</summary>
+    private async Task<IReadOnlyList<GameEntry>> AddLastKnownFamilyAsync(IReadOnlyList<GameEntry> local, string localAccount,
+        string account, SynchronizationRun run)
+    {
+        // Without games on screen there is nothing to keep in place, and the files alone are faster.
+        if (CurrentSnapshot(account).Count == 0) return local;
+        try
+        {
+            return (await AddFamilyAsync(local, localAccount, account, mayAskSteam: false, run).ConfigureAwait(false)).Games;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The synchronization asks again and tells what is wrong. The local library does not wait for that.
+            return local;
+        }
+    }
+
+    private async Task<(IReadOnlyList<GameEntry> Games, SyncProblem? Problem)> AddFamilyAsync(IReadOnlyList<GameEntry> local,
+        string localAccount, string account, bool mayAskSteam, SynchronizationRun run)
+    {
+        if (!ulong.TryParse(account, NumberStyles.None, CultureInfo.InvariantCulture, out var steamId)) return (local, null);
+        var mode = mayAskSteam && _family.CurrentIdentity?.SteamId == steamId ? CatalogNetworkMode.Online : CatalogNetworkMode.Offline;
+        var family = await _family.GetFamilySnapshotAsync(steamId, run.SteamLanguage, mode, run.Token).ConfigureAwait(false);
+        EnsureContext(run, localAccount, account);
+        if (family.SteamId != steamId || family.Language != run.SteamLanguage) return (local, SyncProblem.FamilyUnavailable);
+        switch (family.Status)
+        {
+            case FamilySnapshotStatus.Success:
+            case FamilySnapshotStatus.Error when family.IsFromCache:
+                var games = family.HasFamily
+                    ? DescribeFamilyGames(MergeFamily(local, family), local, isLocalProfile: account == localAccount)
+                    : ClearUnconfirmedFamilyOwnership(local);
+                return (games, family.Status == FamilySnapshotStatus.Error ? SyncProblem.FamilyUnavailable
+                    : family.IsStale ? SyncProblem.FamilyOutdated : null);
+            // Never reapply cached family apps on a negative authorization response.
+            case FamilySnapshotStatus.Revoked:
+                return (ClearUnconfirmedFamilyOwnership(local), SyncProblem.AccessEnded);
+            case FamilySnapshotStatus.NotAuthenticated:
+                return (ClearUnconfirmedFamilyOwnership(local), null);
+            default:
+                return (local, SyncProblem.FamilyUnavailable);
+        }
     }
 
     private static IReadOnlyList<GameEntry> VisibleLocal(IReadOnlyList<GameEntry> games, string localAccount, string account)
