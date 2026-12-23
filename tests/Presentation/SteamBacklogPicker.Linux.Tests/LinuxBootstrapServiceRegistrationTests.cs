@@ -13,6 +13,18 @@ namespace SteamBacklogPicker.Linux.Tests;
 public sealed class LinuxBootstrapServiceRegistrationTests
 {
     [Fact]
+    public void AddLinuxApplicationServices_ShouldRegisterWhatEveryServiceNeeds()
+    {
+        var services = new ServiceCollection();
+        services.AddLinuxApplicationServices();
+
+        // Checks the constructors without creating anything.
+        var build = () => services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true }).Dispose();
+
+        build.Should().NotThrow();
+    }
+
+    [Fact]
     public void AddLinuxApplicationServices_ShouldResolveAdapterWithoutLoadingSteamGameLibraries()
     {
         var services = new ServiceCollection();

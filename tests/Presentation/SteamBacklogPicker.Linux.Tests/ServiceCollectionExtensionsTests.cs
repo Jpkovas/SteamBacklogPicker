@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SteamBacklogPicker.Linux.Composition;
 using SteamBacklogPicker.Linux.Services.Notifications;
 using SteamBacklogPicker.Linux.Services.Updates;
+using SteamBacklogPicker.UI.Services.Localization;
 using SteamBacklogPicker.UI.Services.Notifications;
 using SteamBacklogPicker.UI.Services.Updates;
 
@@ -16,6 +17,8 @@ public sealed class ServiceCollectionExtensionsTests
     public void AddPlatformUserExperienceServices_ShouldBindLinuxImplementations_WhenPlatformIsLinux()
     {
         var services = new ServiceCollection();
+        // The core of the application brings the texts of the notification.
+        services.AddSingleton<ILocalizationService>(new LocalizationService());
 
         services.AddPlatformUserExperienceServices(OSPlatform.Linux);
         using var provider = services.BuildServiceProvider();
