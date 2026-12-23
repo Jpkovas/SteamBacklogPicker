@@ -246,7 +246,7 @@
                             <StackPanel Margin="10">
                                 <TextBlock Text="{Binding EmptyTitle}" FontSize="26" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding EmptyDescription}" Margin="0,12,0,20" Classes="body" />
-                                <Button Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" HorizontalAlignment="Left" Classes="secondary" />
+                                <Button Content="{Binding EmptyActionLabel}" Command="{Binding EmptyActionCommand}" HorizontalAlignment="Left" Classes="secondary" />
                             </StackPanel>
                         </Border>
                         <TextBlock Text="{DynamicResource Workspace_Suggestions}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,14" IsVisible="{Binding HasSuggestions}" x:Name="SuggestionsHeading" />
@@ -307,7 +307,7 @@
                     </ListBox>
                     <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoMatches}">
                         <TextBlock Text="{Binding EmptyTitle}" FontSize="26" />
-                        <Button Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" Margin="0,20,0,0" Classes="secondary" />
+                        <Button Content="{Binding EmptyActionLabel}" Command="{Binding EmptyActionCommand}" HorizontalAlignment="Center" Margin="0,20,0,0" Classes="secondary" />
                     </StackPanel>
                 </Grid>
                 <Grid IsVisible="{Binding IsHistoryPage}" x:Name="HistoryPage">
@@ -315,7 +315,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Button Content="{DynamicResource Workspace_ClearHistory}" Command="{Binding ClearHistoryCommand}" HorizontalAlignment="Right" Margin="0,0,0,18" Classes="secondary" />
+                    <Button Content="{DynamicResource Workspace_ClearHistory}" Command="{Binding ClearHistoryCommand}" IsVisible="{Binding HasHistory}" HorizontalAlignment="Right" Margin="0,0,0,18" Classes="secondary" />
                     <ListBox Grid.Row="1" ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="HistoryList" Margin="0,0,-16,0" KeyDown="OnRowKeyDown">
                         <ListBox.ItemTemplate>
                             <DataTemplate>

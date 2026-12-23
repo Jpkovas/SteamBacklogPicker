@@ -137,13 +137,6 @@ public sealed class GameDetailsViewModel : ObservableObject
         _ => _localizationService.GetString("GameDetails_InstallState_Unknown"),
     };
 
-    public string OwnershipStatus => _localizationService.GetString(OwnershipType switch
-    {
-        OwnershipType.Owned => "Workspace_Owned",
-        OwnershipType.FamilyShared => "Workspace_Family",
-        _ => "Workspace_AccessUnknown"
-    });
-
     public void RefreshLocalization()
     {
         if (_isPlaceholder)
@@ -153,7 +146,6 @@ public sealed class GameDetailsViewModel : ObservableObject
 
         Facts = _describe();
         OnPropertyChanged(nameof(InstallationStatus));
-        OnPropertyChanged(nameof(OwnershipStatus));
         OnPropertyChanged(nameof(StorefrontDisplayName));
         OnPropertyChanged(nameof(ArtworkPlaceholderTitle));
         OnPropertyChanged(nameof(ArtworkPlaceholderSubtitle));

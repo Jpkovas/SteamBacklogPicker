@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Threading;
+using System.Windows.Input;
 using Domain;
 using Domain.Selection;
 using SteamBacklogPicker.UI.Services.Library;
@@ -158,6 +159,10 @@ public sealed partial class MainViewModel
     public string SelectedBacklogLabel => _selectedGameEntry?.SteamAppId is uint id ? StatusLabel(_backlog.GetStatus(_accountId, id)) : "";
     public string EmptyTitle => L(HasLibrary ? "Workspace_NoMatches" : "Workspace_NoLibrary");
     public string EmptyDescription => L(HasLibrary ? "Workspace_NoMatchesHelp" : "Workspace_NoLibraryHelp");
+
+    /// <summary>The way out of an empty page: other filters, or a library in the first place.</summary>
+    public ICommand EmptyActionCommand => HasLibrary ? ResetFiltersCommand : RefreshCommand;
+    public string EmptyActionLabel => L(HasLibrary ? "Workspace_ClearFilters" : "Workspace_Sync");
     public string LibraryCountSummary => _localizationService.GetString("Workspace_CountSummary", _eligibleGameCount, _library.Count);
     private string L(string key) => _localizationService.GetString(key);
 
@@ -429,7 +434,7 @@ public sealed partial class MainViewModel
     {
         foreach (var property in new[] { nameof(TotalGameCount), nameof(EligibleGameCount), nameof(InstalledGameCount),
             nameof(FamilyGameCount), nameof(MissingNameCount), nameof(HasNoMatches), nameof(HasLibrary),
-            nameof(EmptyTitle), nameof(EmptyDescription), nameof(LibraryCountSummary),
+            nameof(EmptyTitle), nameof(EmptyDescription), nameof(EmptyActionCommand), nameof(EmptyActionLabel), nameof(LibraryCountSummary),
             nameof(AdvancedFilterCount), nameof(HasAdvancedFilterCount) }) OnPropertyChanged(property);
         RaiseExportCanExecuteChanged();
     }

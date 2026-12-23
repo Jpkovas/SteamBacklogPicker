@@ -35,6 +35,25 @@ public sealed class StoreFilterTests
     }
 
     [Fact]
+    public async Task EmptyPage_ShouldOfferTheActionThatHelps()
+    {
+        using var fixture = await OpenAsync();
+        fixture.ViewModel.HasNoMatches.Should().BeTrue();
+        fixture.ViewModel.EmptyActionLabel.Should().Be("Sync now", "there is nothing to filter yet");
+
+        fixture.Library.Games = Library();
+        fixture.ViewModel.EmptyActionCommand.Execute(null);
+        await WaitUntilAsync(() => !fixture.ViewModel.IsRefreshing);
+        fixture.Titles().Should().HaveCount(3);
+
+        fixture.ViewModel.SearchText = "nothing like it";
+        fixture.ViewModel.HasNoMatches.Should().BeTrue();
+        fixture.ViewModel.EmptyActionLabel.Should().Be("Clear filters");
+        fixture.ViewModel.EmptyActionCommand.Execute(null);
+        fixture.Titles().Should().HaveCount(3);
+    }
+
+    [Fact]
     public async Task Choices_ShouldNarrowTheLibraryAndCountAsAdvancedFilters()
     {
         using var fixture = await OpenAsync(Library());

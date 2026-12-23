@@ -324,7 +324,7 @@
                             <StackPanel Margin="10">
                                 <TextBlock Text="{Binding EmptyTitle}" FontSize="26" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding EmptyDescription}" Style="{StaticResource Text}" Margin="0,12,0,20" />
-                                <Button Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" Style="{StaticResource Button}" HorizontalAlignment="Left" />
+                                <Button Content="{Binding EmptyActionLabel}" Command="{Binding EmptyActionCommand}" Style="{StaticResource Button}" HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
                         <TextBlock x:Name="SuggestionsHeading" Text="{DynamicResource Workspace_Suggestions}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,14" Visibility="{Binding HasSuggestions, Converter={StaticResource Visible}}" />
@@ -401,7 +401,7 @@
                     </ListBox>
                     <StackPanel Grid.Row="1" Visibility="{Binding HasNoMatches, Converter={StaticResource Visible}}" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock Text="{Binding EmptyTitle}" FontSize="26" />
-                        <Button Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" Style="{StaticResource Button}" Margin="0,20,0,0" />
+                        <Button Content="{Binding EmptyActionLabel}" Command="{Binding EmptyActionCommand}" Style="{StaticResource Button}" HorizontalAlignment="Center" Margin="0,20,0,0" />
                     </StackPanel>
                 </Grid>
                 <Grid x:Name="HistoryPage" Visibility="{Binding IsHistoryPage, Converter={StaticResource Visible}}">
@@ -409,7 +409,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Button Content="{DynamicResource Workspace_ClearHistory}" Command="{Binding ClearHistoryCommand}" Style="{StaticResource Button}" HorizontalAlignment="Right" Margin="0,0,0,18" />
+                    <Button Content="{DynamicResource Workspace_ClearHistory}" Command="{Binding ClearHistoryCommand}" Visibility="{Binding HasHistory, Converter={StaticResource Visible}}" Style="{StaticResource Button}" HorizontalAlignment="Right" Margin="0,0,0,18" />
                     <ListBox x:Name="HistoryList" Grid.Row="1" ItemsSource="{Binding History}" ItemContainerStyle="{StaticResource ListRow}" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" KeyDown="OnRowKeyDown" AutomationProperties.Name="{DynamicResource Workspace_history}">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
