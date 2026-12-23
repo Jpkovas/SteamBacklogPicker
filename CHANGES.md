@@ -16,6 +16,7 @@ O aplicativo passa a saber o que você jogou e usa isso para escolher. Vale para
 
 Correções de defeitos anteriores a esta versão:
 
+- Ferramentas que o Steam instala sozinho, como o Proton, contavam como jogos e podiam ser sorteadas.
 - No Linux, uma conta sem `~/.config` perdia configurações e histórico a cada reinício, porque eles iam para `/tmp`. Sem `~/.local/share`, as capas iam para a pasta atual.
 - Trocar o idioma ou o modo de rede durante a primeira leitura deixava a biblioteca vazia até uma sincronização manual.
 - O idioma escolhido era esquecido ao fechar o aplicativo. O filtro de estado do backlog ficava no idioma antigo depois da troca, e as datas do histórico ignoravam o idioma da interface.

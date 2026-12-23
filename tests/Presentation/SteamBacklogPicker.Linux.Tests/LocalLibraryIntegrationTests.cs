@@ -42,6 +42,23 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task GetLibraryAsync_ShouldDescribeInstalledAppsThatAreNotInTheLocalProfile()
+    {
+        WriteProfile(
+            new SteamProfileApp(10, "Mine") { PlaytimeMinutes = 90, LastPlayed = LastSession },
+            new SteamProfileApp(20, "Proton") { Type = "Tool", Installed = true, InProfile = false },
+            new SteamProfileApp(30, "Installed by someone else") { Installed = true, InProfile = false, Genres = [23] });
+
+        var games = (await CreateProvider().GetLibraryAsync()).ToDictionary(game => game.SteamAppId!.Value);
+
+        games[20].ProductCategory.Should().Be(ProductCategory.Tool, "a compatibility layer must never win a draw");
+        games[20].InstallState.Should().Be(InstallState.Installed);
+        games[30].ProductCategory.Should().Be(ProductCategory.Game);
+        games[30].Metadata.GenreIds.Should().Equal(23);
+        games[30].PlayState.Should().Be(PlayState.Unknown, "the profile says nothing about it");
+    }
+
+    [Fact]
     public async Task GetLibraryAsync_ShouldDescribeFamilyGamesThatAreNotInTheLocalProfile()
     {
         WriteProfile(
