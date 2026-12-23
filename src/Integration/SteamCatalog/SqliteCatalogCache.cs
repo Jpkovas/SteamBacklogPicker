@@ -195,6 +195,12 @@ public sealed class SqliteCatalogCache : ICatalogCache, IBatchCatalogCache, IDis
             cancellationToken.ThrowIfCancellationRequested();
             return result;
         }
+        catch (TypeInitializationException ex)
+        {
+            // SQLite itself cannot start, for instance because its native library is blocked. Callers already go on
+            // without a cache they cannot read, and the local library must not depend on one that never opens.
+            throw new IOException("The catalog cache is not available on this system.", ex);
+        }
         finally { _gate.Release(); }
     }
 
