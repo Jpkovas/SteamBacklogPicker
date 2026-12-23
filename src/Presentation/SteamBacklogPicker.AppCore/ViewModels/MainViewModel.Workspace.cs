@@ -377,6 +377,8 @@ public sealed partial class MainViewModel
         _selectedGameEntry = game;
         SelectedGame = GameDetailsViewModel.FromGame(game, _artLocator.FindHeroImage(game), _localizationService,
             _gameLaunchService.GetLaunchOptions(game), () => GameFactSheet.Describe(game, _localizationService, _text, Now));
+        // The buttons of a finished duel act on the selected game, so the result ends when they differ.
+        if (_duel?.Champion is { } champion && champion.Id != game.Id) EndDuel();
     }
     private void SetBacklogStatus(object? value)
     {

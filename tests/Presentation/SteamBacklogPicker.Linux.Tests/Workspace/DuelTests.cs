@@ -163,6 +163,26 @@ public sealed class DuelTests
     }
 
     [Fact]
+    public async Task DuelResult_ShouldEndWhenADrawInProgressTakesTheSelection()
+    {
+        using var fixture = await OpenAsync(Library(2));
+        var vm = fixture.ViewModel;
+        vm.IsMotionAllowed = true;
+        vm.NavigateCommand.Execute("duel");
+        vm.StartDuelCommand.Execute(null);
+        vm.DrawCommand.Execute(null);
+        await WaitUntilAsync(() => vm.IsRevealing);
+        var drawn = fixture.Engine.GetHistory().Single().Title;
+
+        vm.ChooseDuelCommand.Execute(vm.DuelLeft!.Title == drawn ? "right" : "left");
+        vm.DuelChampion!.Title.Should().NotBe(drawn);
+        await WaitUntilAsync(() => !vm.IsDrawing);
+
+        vm.SelectedGame.Title.Should().Be(drawn);
+        vm.IsDuelIdle.Should().BeTrue("the play button of the result would launch the drawn game");
+    }
+
+    [Fact]
     public async Task Duel_ShouldKeepTheChampionEvenWhenTheHistoryCannotBeSaved()
     {
         using var fixture = await OpenAsync(Library(2));
