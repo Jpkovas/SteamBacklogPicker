@@ -1,0 +1,93 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="clr-namespace:SteamBacklogPicker.UI" xmlns:views="clr-namespace:SteamBacklogPicker.UI.Views" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SteamBacklogPicker.UI.Views.DuelPage">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ContenderTemplate">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid MinHeight="120" Background="#202B3D">
+                    <TextBlock Style="{StaticResource ArtworkPlaceholder}" />
+                    <local:CachedArtwork SourcePath="{Binding CoverImagePath}" AllowNetwork="{Binding DataContext.NetworkEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </Grid>
+                <StackPanel Grid.Row="1" Margin="20,16,20,18">
+                    <TextBlock Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Reason}" Style="{StaticResource GameLine}" FontSize="13" Foreground="#BBD6FF" />
+                    <TextBlock Text="{Binding Activity}" Style="{StaticResource GameLine}" FontSize="13" Visibility="{Binding HasActivity, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding Description}" Style="{StaticResource GameLine}" FontSize="13" Visibility="{Binding HasDescription, Converter={StaticResource Visible}}" />
+                    <Border Background="#2867D6" CornerRadius="8" Padding="16,9" Margin="0,14,0,0">
+                        <TextBlock Text="{DynamicResource Duel_Pick}" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid>
+        <ScrollViewer x:Name="IdleState" Visibility="{Binding IsDuelIdle, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto">
+            <Border Style="{StaticResource Panel}" Padding="28,26" VerticalAlignment="Top" MaxWidth="1000">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Duel_IntroTitle}" FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding DuelIntro}" Style="{StaticResource Text}" Margin="0,10,0,24" />
+                    <views:DrawModePicker />
+                    <TextBlock Text="{Binding DrawModeDescription}" Style="{StaticResource Text}" Margin="0,12,0,24" />
+                    <Button x:Name="StartButton" Content="{DynamicResource Duel_Start}" Command="{Binding StartDuelCommand}" Style="{StaticResource Primary}" MinWidth="170" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+        <Grid x:Name="RunningState" Visibility="{Binding IsDuelRunning, Converter={StaticResource Visible}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Margin="0,0,0,18">
+                <TextBlock x:Name="ProgressText" Text="{Binding DuelProgress}" FontSize="15" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                <ProgressBar Value="{Binding DuelCompletion, Mode=OneWay}" Maximum="1" Style="{StaticResource Progress}" Margin="0,10,0,0" AutomationProperties.Name="{Binding DuelProgress}" />
+            </StackPanel>
+            <Grid Grid.Row="1" MaxHeight="560">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="LeftCard" Content="{Binding DuelLeft}" ContentTemplate="{StaticResource ContenderTemplate}" Style="{StaticResource GameCard}" Command="{Binding ChooseDuelCommand}" CommandParameter="left" AutomationProperties.Name="{Binding DuelLeftAutomation}" />
+                <Border Grid.Column="1" Width="46" Height="46" CornerRadius="23" Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource SurfaceBorderStrongBrush}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource Duel_Versus}" FontSize="13" FontWeight="Bold" Foreground="#9FBAE4" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Button x:Name="RightCard" Grid.Column="2" Content="{Binding DuelRight}" ContentTemplate="{StaticResource ContenderTemplate}" Style="{StaticResource GameCard}" Command="{Binding ChooseDuelCommand}" CommandParameter="right" AutomationProperties.Name="{Binding DuelRightAutomation}" />
+            </Grid>
+            <Grid Grid.Row="2" Margin="0,18,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="UndoButton" Content="{DynamicResource Duel_Undo}" Command="{Binding UndoDuelCommand}" Style="{StaticResource Button}" Margin="0,0,10,0" />
+                <Button x:Name="QuitButton" Grid.Column="1" Content="{DynamicResource Duel_Quit}" Command="{Binding QuitDuelCommand}" Style="{StaticResource Button}" />
+                <TextBlock Grid.Column="2" Text="{DynamicResource Duel_Keys}" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0" />
+            </Grid>
+        </Grid>
+        <ScrollViewer x:Name="FinishedState" Visibility="{Binding IsDuelFinished, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto">
+            <Border Style="{StaticResource Panel}" Padding="0" VerticalAlignment="Top" MaxWidth="860" local:VisualMotion.ClipRadius="14">
+                <StackPanel>
+                    <Grid Background="#202B3D" Height="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Scale}, ConverterParameter=0.33}">
+                        <TextBlock Style="{StaticResource ArtworkPlaceholder}" />
+                        <local:CachedArtwork SourcePath="{Binding DuelChampion.CoverImagePath}" AllowNetwork="{Binding NetworkEnabled}" />
+                    </Grid>
+                    <StackPanel Margin="28,24,28,26">
+                        <TextBlock Text="{DynamicResource Duel_Champion}" Style="{StaticResource Kicker}" />
+                        <TextBlock x:Name="ChampionTitle" Text="{Binding DuelChampion.Title}" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,6" />
+                        <TextBlock Text="{Binding DuelChampionHelp}" Style="{StaticResource Text}" />
+                        <TextBlock Text="{Binding DuelChampion.Activity}" Visibility="{Binding DuelChampion.HasActivity, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Style="{StaticResource Text}" Margin="0,6,0,0" />
+                        <WrapPanel Margin="0,22,-10,-10">
+                            <Button x:Name="ChampionLaunchButton" Content="{DynamicResource GameDetails_PlayButton}" Command="{Binding LaunchCommand}" Visibility="{Binding SelectedGame.CanLaunch, Converter={StaticResource Visible}}" Style="{StaticResource Primary}" MinWidth="130" Margin="0,0,10,10" AutomationProperties.Name="{DynamicResource GameDetails_PlayButton_Automation}" />
+                            <Button x:Name="ChampionInstallButton" Content="{DynamicResource GameDetails_InstallButton}" Command="{Binding InstallCommand}" Visibility="{Binding SelectedGame.CanInstall, Converter={StaticResource Visible}}" Style="{StaticResource Primary}" MinWidth="130" Margin="0,0,10,10" AutomationProperties.Name="{DynamicResource GameDetails_InstallButton_Automation}" />
+                            <Button x:Name="ChampionDetailsButton" Content="{DynamicResource Duel_Details}" Command="{Binding SelectGameCommand}" CommandParameter="{Binding DuelChampion}" Style="{StaticResource Button}" Height="44" Margin="0,0,10,10" />
+                            <Button x:Name="AgainButton" Content="{DynamicResource Duel_Again}" Command="{Binding StartDuelCommand}" Style="{StaticResource Button}" Height="44" Margin="0,0,10,10" />
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -75,7 +75,7 @@ public partial class App : Application
         TelemetryBootstrapper.Shutdown();
     }
 
-    private static void OnLocalizationResourcesChanged(object? _, IReadOnlyDictionary<string, string> resources)
+    internal static void OnLocalizationResourcesChanged(object? _, IReadOnlyDictionary<string, string> resources)
     {
         if (Application.Current is not { } app)
         {
