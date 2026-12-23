@@ -153,7 +153,7 @@ O Steam guarda gêneros e tags como números. `Services/Store/store-vocabulary.t
 
 ## Regras em duas linguagens
 
-`tests/TestUtilities/SharedCases/backlog-rules.json` descreve uma biblioteca pequena e o que se espera dela: quem entra em cada modo, com que peso e por quais motivos, o que o Raio-X conclui e como cada frase é escrita nos dois idiomas. `SharedRuleTests` existe em C# e em Swift e lê esse mesmo arquivo. Para mudar uma regra, mude o caso e depois os dois lados.
+`tests/TestUtilities/SharedCases/backlog-rules.json` descreve uma biblioteca pequena e o que se espera dela: quem entra em cada modo, com que peso e por quais motivos, como um duelo avança, o que o Raio-X conclui e como cada frase é escrita nos dois idiomas. `SharedRuleTests` existe em C# e em Swift e lê esse mesmo arquivo. Para mudar uma regra, mude o caso e depois os dois lados.
 
 ## Testes das telas
 

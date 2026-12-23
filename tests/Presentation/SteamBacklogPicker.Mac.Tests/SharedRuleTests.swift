@@ -50,6 +50,30 @@ final class SharedRuleTests: XCTestCase {
         }
     }
 
+    func testDuelsMatchTheSharedCases() throws {
+        let shared = try SharedRules.load()
+        XCTAssertFalse(shared.duelSizes.isEmpty)
+        for pair in shared.duelSizes {
+            XCTAssertEqual(DuelBracket.size(for: pair[0]), pair[1], "\(pair[0]) games")
+        }
+        XCTAssertFalse(shared.duels.isEmpty)
+        for expected in shared.duels {
+            let games = expected.contenders.enumerated().map { testGame(UInt32($0.offset + 1), String($0.element)) }
+            var bracket = try XCTUnwrap(DuelBracket(contenders: games))
+            var matches: [String] = []
+            for choice in expected.choices {
+                let left = try XCTUnwrap(bracket.left).title
+                let right = try XCTUnwrap(bracket.right).title
+                let alive = bracket.contenders.map(\.title).joined()
+                matches.append("\(bracket.contendersInRound), \(bracket.match) of \(bracket.matchesInRound): \(left) x \(right) (\(alive))")
+                bracket = bracket.choosing(choice == "L" ? .left : .right)
+            }
+
+            XCTAssertEqual(matches, expected.matches)
+            XCTAssertEqual(bracket.champion?.title, expected.champion)
+        }
+    }
+
     func testTextsMatchTheSharedCases() throws {
         let shared = try SharedRules.load()
         XCTAssertFalse(shared.texts.isEmpty)
@@ -166,6 +190,13 @@ private struct SharedRules: Decodable {
         let untracked: String
     }
 
+    struct Duel: Decodable {
+        let contenders: String
+        let choices: String
+        let matches: [String]
+        let champion: String
+    }
+
     struct Text: Decodable {
         let kind: String
         let value: Double
@@ -184,6 +215,8 @@ private struct SharedRules: Decodable {
     let games: [Game]
     let report: [String: Report]
     let texts: [Text]
+    let duelSizes: [[Int]]
+    let duels: [Duel]
     let quickSessionTags: [Int]
     let longCommitmentTags: [Int]
 

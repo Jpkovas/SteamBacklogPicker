@@ -620,6 +620,23 @@
     {"kind": "number", "value": 1234, "en-US": "1,234", "pt-BR": "1.234"},
     {"kind": "number", "value": 1234567, "en-US": "1,234,567", "pt-BR": "1.234.567"}
   ],
+  "duelSizes": [[0, 0], [1, 0], [2, 2], [3, 2], [4, 4], [7, 4], [8, 8], [500, 8]],
+  "duels": [
+    {"contenders": "AB", "choices": "R", "matches": ["2, 1 of 1: A x B (AB)"], "champion": "B"},
+    {
+      "contenders": "ABCD", "choices": "LRR",
+      "matches": ["4, 1 of 2: A x B (ABCD)", "4, 2 of 2: C x D (ACD)", "2, 1 of 1: A x D (AD)"],
+      "champion": "D"
+    },
+    {
+      "contenders": "ABCDEFGH", "choices": "LRLRRLL",
+      "matches": [
+        "8, 1 of 4: A x B (ABCDEFGH)", "8, 2 of 4: C x D (ACDEFGH)", "8, 3 of 4: E x F (ADEFGH)", "8, 4 of 4: G x H (ADEGH)",
+        "4, 1 of 2: A x D (ADEH)", "4, 2 of 2: E x H (DEH)", "2, 1 of 1: D x E (DE)"
+      ],
+      "champion": "D"
+    }
+  ],
   "quickSessionTags": [1664, 1665, 1666, 1716, 1743, 1752, 1770, 1773, 3959, 4158, 4255, 4885, 5154, 6621, 7178, 8093, 10437, 13070, 22955, 24003, 42804, 723991, 791774, 1091588],
   "longCommitmentTags": [122, 1670, 1695, 1754, 3799, 4231, 4328, 4364, 4434, 4474, 10695, 17305, 21725, 220585, 1100689]
 }

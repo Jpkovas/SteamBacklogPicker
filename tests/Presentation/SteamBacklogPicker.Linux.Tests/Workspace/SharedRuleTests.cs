@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Domain;
+using Domain.Duel;
 using Domain.Selection;
 using FluentAssertions;
 using SteamBacklogPicker.UI.Services.Localization;
@@ -77,6 +78,29 @@ public sealed class SharedRuleTests
     }
 
     [Fact]
+    public void Duels_ShouldMatchTheSharedCases()
+    {
+        Shared.DuelSizes.Should().NotBeEmpty();
+        foreach (var pair in Shared.DuelSizes) DuelBracket.SizeFor(pair[0]).Should().Be(pair[1], $"there are {pair[0]} games");
+        Shared.Duels.Should().NotBeEmpty();
+        foreach (var expected in Shared.Duels)
+        {
+            var bracket = DuelBracket.Create(expected.Contenders.Select((title, index) =>
+                new GameEntry { Id = GameIdentifier.ForSteam((uint)index + 1), Title = title.ToString() }));
+            var matches = new List<string>();
+            foreach (var choice in expected.Choices)
+            {
+                var alive = string.Concat(bracket.Contenders.Select(game => game.Title));
+                matches.Add($"{bracket.ContendersInRound}, {bracket.Match} of {bracket.MatchesInRound}: {bracket.Left!.Title} x {bracket.Right!.Title} ({alive})");
+                bracket = bracket.Choose(choice == 'L' ? DuelSide.Left : DuelSide.Right);
+            }
+
+            matches.Should().Equal(expected.Matches);
+            bracket.Champion!.Title.Should().Be(expected.Champion);
+        }
+    }
+
+    [Fact]
     public void Texts_ShouldMatchTheSharedCases()
     {
         Shared.Texts.Should().NotBeEmpty();
@@ -122,6 +146,8 @@ public sealed class SharedRuleTests
         SharedGame[] Games,
         Dictionary<string, SharedReport> Report,
         SharedText[] Texts,
+        int[][] DuelSizes,
+        SharedDuel[] Duels,
         int[] QuickSessionTags,
         int[] LongCommitmentTags)
     {
@@ -188,6 +214,8 @@ public sealed class SharedRuleTests
         string IdleHelp,
         string Projection,
         string Untracked);
+
+    private sealed record SharedDuel(string Contenders, string Choices, string[] Matches, string Champion);
 
     private sealed record SharedText(
         string Kind,
