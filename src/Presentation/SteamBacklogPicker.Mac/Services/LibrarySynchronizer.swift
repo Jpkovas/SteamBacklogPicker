@@ -90,14 +90,22 @@ struct LibrarySynchronizer: Sendable {
                     }
                 }
 
-                let pending = online ? library.undescribed : []
-                for start in stride(from: 0, to: pending.count, by: Self.group) where !cancellation.isCancelled {
-                    continuation.yield(.names(done: start, of: pending.count))
+                func describe(_ apps: [UInt32: SteamAppDescription]) {
                     let known = library
-                    library.describe(resolver.describeApps(Set(pending[start..<min(start + Self.group, pending.count)])))
+                    library.describe(apps)
                     if library != known {
                         continuation.yield(.library(library))
                     }
+                }
+                let pending = library.undescribed
+                if online {
+                    for start in stride(from: 0, to: pending.count, by: Self.group) where !cancellation.isCancelled {
+                        continuation.yield(.names(done: start, of: pending.count))
+                        describe(resolver.describeApps(Set(pending[start..<min(start + Self.group, pending.count)])))
+                    }
+                } else {
+                    // The language may have changed since the files were read.
+                    describe(resolver.recallApps(Set(pending)))
                 }
                 continuation.yield(.finished(problem))
                 continuation.finish()

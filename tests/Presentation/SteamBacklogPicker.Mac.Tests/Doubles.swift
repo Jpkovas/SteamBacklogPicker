@@ -1,0 +1,54 @@
+import Foundation
+@testable import SteamBacklogPickerMac
+
+/// A clock that only moves when somebody moves it.
+final class FakeClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var date = testNow
+
+    var now: Date { lock.withLock { date } }
+
+    func set(_ date: Date) {
+        lock.withLock { self.date = date }
+    }
+}
+
+/// Values that arrive from other threads.
+final class Collected<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Value] = []
+
+    var all: [Value] { lock.withLock { values } }
+
+    func append(_ value: Value) {
+        lock.withLock { values.append(value) }
+    }
+}
+
+/// A store that knows a few names, and what an earlier answer said.
+final class FakeStoreNames: SteamAppNameResolving, @unchecked Sendable {
+    private let known: @Sendable (UInt32) -> SteamAppDescription?
+    private let remembered: @Sendable (UInt32) -> SteamAppDescription?
+    let asked = Collected<Set<UInt32>>()
+
+    init(
+        remembering remembered: @escaping @Sendable (UInt32) -> SteamAppDescription? = { _ in nil },
+        knowing known: @escaping @Sendable (UInt32) -> SteamAppDescription? = { _ in nil }
+    ) {
+        self.known = known
+        self.remembered = remembered
+    }
+
+    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+        asked.append(appIds)
+        return describe(appIds, with: known)
+    }
+
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+        describe(appIds, with: remembered)
+    }
+
+    private func describe(_ appIds: Set<UInt32>, with source: (UInt32) -> SteamAppDescription?) -> [UInt32: SteamAppDescription] {
+        Dictionary(uniqueKeysWithValues: appIds.compactMap { id in source(id).map { (id, $0) } })
+    }
+}
