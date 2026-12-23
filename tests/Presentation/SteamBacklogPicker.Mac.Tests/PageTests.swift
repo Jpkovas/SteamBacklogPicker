@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 import XCTest
 @testable import SteamBacklogPickerMac
@@ -133,6 +134,22 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(store.query.search, "")
     }
 
+    /// The phone reads the code from the screen, so the test does the same.
+    func testLoginCodeOnTheScreenSaysTheAddress() async throws {
+        let store = await makeStore(.login, library: [testGame(1, "Game 1")], language: .english)
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        let screen = try XCTUnwrap(CIImage(bitmapImageRep: try photograph(window)))
+        let reader = try XCTUnwrap(CIDetector(
+            ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]
+        ))
+        let addresses = reader.features(in: screen).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+
+        XCTAssertEqual(addresses, [try XCTUnwrap(store.sync.challenge).absoluteString])
+    }
+
     func testArtworkGivesUpAfterEveryPictureFails() async throws {
         let folder = try makeCoverFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -223,11 +240,13 @@ final class PageTests: XCTestCase {
                 store.chooseContender(.left)
             }
         case .library:
-            for (game, status) in zip(library, [BacklogStatus.wantToPlay, .none, .playing, .completed]) {
+            sortByTitle(store)
+            for (game, status) in zip(store.library, [BacklogStatus.wantToPlay, .none, .playing, .completed]) {
                 store.classify(game, as: status)
             }
             store.page = .library
         case .search:
+            sortByTitle(store)
             store.query.search = "verdigris"
             store.page = .library
         case .insights:
@@ -257,6 +276,11 @@ final class PageTests: XCTestCase {
         return store
     }
 
+    /// Like the games that come from Steam. The other scenes want the most telling game first.
+    private func sortByTitle(_ store: AppStore) {
+        store.library.sort { $0.title < $1.title }
+    }
+
     private func open(_ store: AppStore, size: NSSize, appearance: NSAppearance.Name) -> NSWindow {
         let page = ContentView()
             .environmentObject(store)
@@ -276,7 +300,8 @@ final class PageTests: XCTestCase {
         return window
     }
 
-    private func photograph(_ window: NSWindow, as name: String) throws -> NSBitmapImageRep {
+    /// A picture with a name stays in SCREENSHOT_DIR.
+    private func photograph(_ window: NSWindow, as name: String? = nil) throws -> NSBitmapImageRep {
         let view = try XCTUnwrap(window.contentView)
         view.layoutSubtreeIfNeeded()
         // Twice the points, to be sharp on any screen.
@@ -287,7 +312,7 @@ final class PageTests: XCTestCase {
         picture.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: picture)
 
-        if let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
+        if let name, let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
             let folder = URL(fileURLWithPath: path)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try picture.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))

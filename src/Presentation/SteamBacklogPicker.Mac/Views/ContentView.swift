@@ -525,14 +525,14 @@ private struct ChoiceMenu<Value: Hashable>: View {
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+            .contentShape(Capsule(style: .circular))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .background(Color(nsColor: .controlBackgroundColor), in: Capsule(style: .circular))
         .overlay {
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .stroke(.separator.opacity(0.35))
+            Capsule(style: .circular)
+                .strokeBorder(.separator.opacity(0.35))
         }
         .accessibilityLabel(store.text(label))
         .accessibilityValue(currentSelection)

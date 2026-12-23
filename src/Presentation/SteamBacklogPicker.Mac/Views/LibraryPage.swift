@@ -93,7 +93,7 @@ private struct LibraryRow: View {
             .accessibilityIdentifier("Library_Row_\(game.id)")
 
             StatusMenu(game: game)
-                .frame(width: 140)
+                .frame(width: 140, alignment: .trailing)
         }
         .padding(.vertical, 4)
     }

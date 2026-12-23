@@ -12,12 +12,14 @@ struct SettingsPage: View {
                     ExportCard()
                     LanguageCard()
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 18) {
                     NetworkCard()
                     DrawCard()
                     LibraryCard()
                     ShortcutsCard()
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
             // Room for the borders of the cards.
             .padding(1)
