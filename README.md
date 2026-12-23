@@ -10,7 +10,7 @@ Funciona offline, não pede senha e não altera nenhum arquivo do Steam. Windows
 | **Biblioteca** | **Raio-X** |
 | ![Página Biblioteca com tempo de jogo, última sessão, avaliação e gênero em cada linha](docs/images/biblioteca.png) | ![Página Raio-X informando que 59% dos jogos nunca foram abertos, com barras por tempo de jogo e por gênero](docs/images/raio-x.png) |
 
-As capturas mostram o cliente Linux com uma biblioteca fictícia, de nomes e capas inventados. No Windows a tela é a mesma, em WPF: [veja a captura](docs/images/descobrir-windows.png), feita sob Wine e por isso com a fonte substituta dele.
+As capturas mostram o cliente Linux com uma biblioteca fictícia, de nomes e capas inventados. No Windows a tela é a mesma, em WPF: [veja a captura](docs/images/descobrir-windows.png), feita sob Wine e por isso com a fonte substituta dele. No macOS o visual é o do sistema: [veja o Duelo](docs/images/duelo-macos.png).
 
 ## O que ele faz por você
 

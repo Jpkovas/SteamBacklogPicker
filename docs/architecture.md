@@ -159,7 +159,7 @@ O Steam guarda gêneros e tags como números. `Services/Store/store-vocabulary.t
 
 `tests/TestUtilities/WorkspaceTestUtilities` monta um `MainViewModel` completo sobre uma biblioteca fictícia, sem Steam e sem rede. As suítes WPF e Avalonia abrem a janela principal com ele e a usam pelo mouse e pelo teclado. As duas verificam, em todas as páginas, se nada fica cortado na menor janela permitida e se todo controle tem nome para o leitor de tela. A suíte WPF também falha quando um binding não encontra a propriedade.
 
-No macOS, `PageTests` abre cada página em uma janela, nos tamanhos mínimo, inicial e máximo, confere se tudo cabe no menor deles e joga um duelo pelo teclado. O CI guarda as imagens no artifact `macos-screenshots`.
+No macOS, `PageTests` abre cada página em uma janela, nos tamanhos mínimo, inicial e máximo, confere se tudo cabe no menor deles e joga um duelo pelo teclado. Depois, `scripts/smoke-macos-app.swift` abre o aplicativo empacotado com uma biblioteca inventada e o usa como um leitor de tela faria: sorteia, leva um duelo até o fim, abre o Raio-X e confere o que chega ao VoiceOver. O CI guarda as imagens dos dois no artifact `macos-screenshots`.
 
 ## Próximos passos arquiteturais
 

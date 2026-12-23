@@ -29,6 +29,8 @@ Correções de defeitos anteriores a esta versão:
 - No Linux, a página escolhida no menu ficava cinza até o mouse sair de cima dela, e as listas ficavam pretas sob o mouse.
 - Sem biblioteca, a tela oferecia limpar filtros em vez de sincronizar.
 - No macOS, "Sorteando..." aparecia por cima do texto que ocupa o lugar da capa e quase sumia no modo claro.
+- No macOS, o VoiceOver lia "Título do jogo selecionado" no lugar do nome do jogo e não avisava qual tinha sido sorteado.
+- No macOS, um jogo com mais de uma capa ilegível podia ficar com o indicador de carregamento girando para sempre.
 
 Diferença de plataforma explícita: o cliente macOS continua sem busca, filtros novos, sugestões do dia, classificação do backlog, página de histórico, exportação e login familiar. Não há data de paridade prometida.
 

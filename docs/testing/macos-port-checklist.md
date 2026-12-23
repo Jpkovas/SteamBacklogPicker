@@ -3,6 +3,7 @@
 ## Automated checks
 
 - `swift test`. `PageTests` opens every page in a window at the smallest, initial and largest sizes, and in one tall enough for the whole page. It saves the pictures when `SCREENSHOT_DIR` is set.
+- `swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>`, after `scripts/package-macos-app.sh`. It opens the packaged app with an invented library, draws a game, plays a duel with the keys and the buttons, opens Insights and checks what VoiceOver is told. The terminal needs the accessibility permission. CI runs it on every pull request.
 - `swift build --product SteamBacklogPickerMac`
 - `dotnet test tests/Domain/Domain.Tests/Domain.Tests.csproj`
 - `dotnet test tests/Infrastructure/SteamDiscovery.Tests/SteamDiscovery.Tests.csproj`
@@ -47,7 +48,7 @@
 - After a draw, the text under the title gives the number of candidates and the odds, and the chips below the artwork give the reasons.
 - In a duel, the arrow keys choose a side, Delete and ⌘Z take a choice back, a key held down counts once, and the result offers Play or Install.
 - Insights covers the whole library, whatever the filters. Clicking a bar lists its games, and clicking a game opens it in Discover.
-- VoiceOver announces every new match and the winner of a duel.
+- VoiceOver reads the title of the selected game, and hears every change of the status message and every new match of a duel.
 - Changing filters clears the current selected game when that game no longer matches the eligible set, matching the shared ViewModel behavior.
 - Draw is disabled and ignored while a library refresh is running, so stale pre-refresh entries cannot be selected.
 - Reducing the stored history limit trims recent-draw history immediately, so recent-exclusion filtering reflects the new limit without waiting for another draw.
@@ -58,7 +59,7 @@
 - Install opens `steam://install/<appid>` for available, shared, or unknown Steam install states.
 - Install is disabled for installed games; Play is disabled unless the selected game is installed.
 - Play/Install failure messages match the shared launch service for unsupported storefronts, missing Steam app ids, non-installed launch attempts, and already-installed install attempts.
-- If macOS cannot open a `steam://run` or `steam://install` URL, the status area shows a localized failure message and the diagnostic logger records the failed URL.
+- If macOS cannot open a `steam://run` or `steam://install` URL, the status area shows a localized failure message and the diagnostic logger records the failed URL. The result of a duel has no status area, so the app goes back to Discover.
 - Refresh, launch, install, and blocked launch/install paths emit local macOS unified-log diagnostics under the `com.steambacklogpicker.mac` subsystem.
 - Installation status text matches the shared view model, including `Available` games owned through family sharing.
 - Game detail tag chips use the same presentation cleanup as the shared `GameDetailsViewModel`: empty tags are hidden and case-insensitive duplicates are collapsed.
@@ -67,6 +68,7 @@
 
 ## Current local verification
 
+- 2026-12-23, on the macOS 15 machine of GitHub Actions: `swift test` passed 129/129. `scripts/smoke-macos-app.swift` drew a game, won a duel and opened Insights in the packaged app. The arrows, Delete and ⌘Z worked, and a key held down counted once. The library was invented: the app was not tried with a real Steam account.
 - Parity recheck on 2026-06-10: `swift test` passed 50/50, `swift build --product SteamBacklogPickerMac` passed, and portable .NET suites passed outside the managed sandbox: Domain 14/14, SteamDiscovery net8.0 39/39, SteamDiscovery Windows-targeted TFM 41/41, SteamClientAdapter 21/21, SteamHooks 4/4, and Linux presentation 25/25. The initial sandboxed .NET attempts failed with local IPC permission errors and were replaced by the unrestricted `-m:1 /nodeReuse:false` runs.
 - `swift test`: 17 tests passed.
 - `swift test` after adding SwiftUI render smoke coverage: 18 tests passed.
