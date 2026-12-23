@@ -104,7 +104,7 @@ public sealed class InsightsTests
 
         fixture.ViewModel.NavigateCommand.Execute("insights");
 
-        fixture.ViewModel.Insights!.FollowThrough.Should().Be("You played 1 of the last 2 games drawn.", "repeated and untracked games do not count twice or at all");
+        fixture.ViewModel.Insights!.FollowThrough.Should().Be("Of the latest games drawn, you played 1 of 2.", "repeated and untracked games do not count twice or at all");
     }
 
     [Fact]

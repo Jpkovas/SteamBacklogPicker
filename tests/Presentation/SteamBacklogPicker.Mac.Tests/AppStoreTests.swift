@@ -299,7 +299,7 @@ final class AppStoreTests: XCTestCase {
 
         XCTAssertEqual(report.headline, "50%")
         XCTAssertEqual(report.tiles.map(\.value), ["2", "1", "1 h", "0 min"])
-        XCTAssertEqual(report.followThrough, "You played 1 of the last 2 games drawn.")
+        XCTAssertEqual(report.followThrough, "Of the latest games drawn, you played 1 of 2.")
         XCTAssertEqual(store.games(of: .playtime(.neverPlayed)).map(\.title), ["Ignored"])
     }
 
