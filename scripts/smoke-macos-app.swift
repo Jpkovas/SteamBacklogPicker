@@ -1,5 +1,6 @@
 // Opens the packaged app with a small invented library, plays with every page and photographs what it finds.
 // It also exports the library, to the folder that the save panel suggests, and removes the files at once.
+// The last clicks are of the real pointer, so leave the mouse alone.
 // Use: swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>
 import AppKit
 import ApplicationServices
@@ -15,6 +16,7 @@ let process = Process()
 
 var problems: [String] = []
 var announcements: [String] = []
+var openMenu: AXUIElement?
 var listener: AXObserver?
 
 func finish(_ problem: String? = nil) -> Never {
@@ -68,12 +70,18 @@ func createSteamFolder() throws {
 
 // MARK: The app, as assistive technologies see it
 
-/// Follows what the app asks VoiceOver to say.
+/// Follows what the app asks VoiceOver to say, and the menus that it opens.
 func listen(to app: AXUIElement) {
-    AXObserverCreateWithInfoCallback(process.processIdentifier, { _, _, _, details, _ in
-        announcements.append((details as NSDictionary)[kAXAnnouncementKey] as? String ?? "")
+    AXObserverCreateWithInfoCallback(process.processIdentifier, { _, element, name, details, _ in
+        if name as String == kAXMenuOpenedNotification {
+            openMenu = element
+        } else {
+            announcements.append((details as NSDictionary)[kAXAnnouncementKey] as? String ?? "")
+        }
     }, &listener)
-    guard let listener, AXObserverAddNotification(listener, app, kAXAnnouncementRequestedNotification as CFString, nil) == .success else {
+    guard let listener, [kAXAnnouncementRequestedNotification, kAXMenuOpenedNotification].allSatisfy({
+        AXObserverAddNotification(listener, app, $0 as CFString, nil) == .success
+    }) else {
         finish("Nobody can follow the announcements of the app.")
     }
     CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(listener), .defaultMode)
@@ -211,6 +219,55 @@ func type(_ text: String) {
         }
     }
     idle(for: 0.4)
+}
+
+/// The middle of an element, on the screen.
+func center(of element: AXUIElement) -> CGPoint {
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    if let position = attribute(kAXPositionAttribute, of: element), let extent = attribute(kAXSizeAttribute, of: element) {
+        AXValueGetValue(position as! AXValue, .cgPoint, &origin)
+        AXValueGetValue(extent as! AXValue, .cgSize, &size)
+    }
+    return CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+}
+
+/// Clicks with the pointer itself, which has to get through the list to what is inside its rows. Never clicks on another app.
+func point(at element: AXUIElement, _ button: CGMouseButton = .left) {
+    let place = center(of: element)
+    var target: AXUIElement?
+    var owner: pid_t = 0
+    AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(place.x), Float(place.y), &target)
+    if let target {
+        AXUIElementGetPid(target, &owner)
+    }
+    guard owner == process.processIdentifier else {
+        problems.append("The pointer found \(NSRunningApplication(processIdentifier: owner)?.localizedName ?? "nobody") at \(place).")
+        return
+    }
+    let click: [CGEventType] = button == .left ? [.leftMouseDown, .leftMouseUp] : [.rightMouseDown, .rightMouseUp]
+    for type in [.mouseMoved] + click {
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: button)?.post(tap: .cghidEventTap)
+    }
+    idle(for: 0.4)
+}
+
+/// Picks from the menu that a click of the pointer opens.
+func choose(_ title: String, fromMenuOf identifier: String, _ button: CGMouseButton = .left) {
+    openMenu = nil
+    bringToFront()
+    point(at: waitFor(identifier, enabled: true), button)
+    for _ in 0..<20 where openMenu == nil {
+        idle(for: 0.25)
+    }
+    let choices = openMenu.map { children(of: $0) } ?? []
+    let titles = choices.map { attribute(kAXTitleAttribute, of: $0) as? String ?? "" }
+    guard let index = titles.firstIndex(of: title) else {
+        problems.append("Expected \"\(title)\" in the menu of \(identifier), and found \(titles).")
+        press(escape)
+        return
+    }
+    point(at: choices[index])
 }
 
 /// Prints what a screen reader finds in the window.
@@ -384,4 +441,18 @@ describe()
 checkExport("Settings_ExportJson") { ((try JSONSerialization.jsonObject(with: $0) as? [String: Any])?["games"] as? [Any])?.count }
 // The first line names the columns, and the last one also ends.
 checkExport("Settings_ExportCsv") { String(decoding: $0, as: UTF8.self).components(separatedBy: "\r\n").count - 2 }
+
+let copperSaints = "steam:90000120"
+press(digit3, .maskCommand)
+point(at: waitFor("Library_Row_\(copperSaints)", enabled: true))
+check("GameDetails_SelectedTitle", is: "Copper Saints", after: "a click on a row")
+press(digit3, .maskCommand)
+choose("Jogando", fromMenuOf: "Library_Status_\(copperSaints)")
+check("Library_Status_\(copperSaints)", is: "Jogando", after: "a choice on the button of a row")
+photograph("library-status")
+press(letterZ, .maskCommand)
+choose("Concluído", fromMenuOf: "Library_Row_\(copperSaints)", .right)
+check("Library_Count", is: "11 de 12 jogos", after: "a choice on a right click")
+press(letterZ, .maskCommand)
+check("Library_Count", is: "12 de 12 jogos", after: "taking it back")
 finish()
