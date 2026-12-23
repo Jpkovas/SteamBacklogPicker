@@ -17,6 +17,16 @@ final class PageTests: XCTestCase {
         case noActivity
     }
 
+    /// Acts like the window of the active application, on a screen that is always large enough.
+    private final class StageWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+            frameRect
+        }
+    }
+
     /// What the smallest window leaves for the page, below the title bar.
     private static let smallestContent = NSSize(width: 900, height: 622)
 
@@ -38,6 +48,7 @@ final class PageTests: XCTestCase {
 
                 let picture = try photograph(window, as: "\(scene.rawValue)-\(look.name)")
 
+                XCTAssertEqual(picture.size, look.size, "\(scene) changed the size of the \(look.name) window.")
                 XCTAssertGreaterThan(colorCount(in: picture), 12, "\(scene) in the \(look.name) window looks empty.")
                 window.close()
             }
@@ -146,12 +157,15 @@ final class PageTests: XCTestCase {
     }
 
     private func open(_ store: AppStore, size: NSSize, appearance: NSAppearance.Name) -> NSWindow {
-        let window = NSWindow(
+        let window = StageWindow(
             contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
         )
+        let page = ContentView()
+            .environmentObject(store)
+            .frame(minWidth: Self.smallestContent.width, minHeight: Self.smallestContent.height)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
-        window.contentView = NSHostingView(rootView: ContentView().environmentObject(store))
+        window.contentView = NSHostingView(rootView: page)
         window.setContentSize(size)
         window.makeKeyAndOrderFront(nil)
         return window
@@ -160,7 +174,12 @@ final class PageTests: XCTestCase {
     private func photograph(_ window: NSWindow, as name: String) throws -> NSBitmapImageRep {
         let view = try XCTUnwrap(window.contentView)
         view.layoutSubtreeIfNeeded()
-        let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        // Twice the points, to be sharp on any screen.
+        let picture = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * 2, pixelsHigh: Int(view.bounds.height) * 2, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        picture.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: picture)
 
         if let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
@@ -186,8 +205,8 @@ final class PageTests: XCTestCase {
 
     private func colorCount(in picture: NSBitmapImageRep) -> Int {
         var colors = Set<[Int]>()
-        for x in stride(from: 0, to: picture.pixelsWide, by: 24) {
-            for y in stride(from: 0, to: picture.pixelsHigh, by: 24) {
+        for x in stride(from: 0, to: picture.pixelsWide, by: 48) {
+            for y in stride(from: 0, to: picture.pixelsHigh, by: 48) {
                 guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
                 colors.insert([color.redComponent, color.greenComponent, color.blueComponent].map { Int($0 * 31) })
             }
