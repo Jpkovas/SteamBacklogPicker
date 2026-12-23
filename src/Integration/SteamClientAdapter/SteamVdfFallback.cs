@@ -323,7 +323,11 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
     }
 
     private JsonDocument ReadJsonDocument(string path)
-        => JsonDocument.Parse(ReadBoundedFile(path, 16 * 1024 * 1024), new JsonDocumentOptions { MaxDepth = 64 });
+    {
+        // Steam rewrites these files in place without shortening them, so the end of an older, longer text can follow the current one.
+        var reader = new Utf8JsonReader(ReadBoundedFile(path, 16 * 1024 * 1024).Span, new JsonReaderOptions { MaxDepth = 64 });
+        return JsonDocument.ParseValue(ref reader);
+    }
 
     private ReadOnlyMemory<byte> ReadBoundedFile(string path, int maxBytes)
     {
