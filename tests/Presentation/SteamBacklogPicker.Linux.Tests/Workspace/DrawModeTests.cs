@@ -26,6 +26,20 @@ public sealed class DrawModeTests
     };
 
     [Fact]
+    public async Task ClearHistoryCommand_ShouldForgetEveryCopyOfTheDraws()
+    {
+        using var fixture = await OpenAsync(Game(1, "Alder"));
+        await fixture.DrawAsync();
+        fixture.ViewModel.History.Should().ContainSingle();
+        fixture.Engine.GetHistory().Should().ContainSingle();
+
+        fixture.ViewModel.ClearHistoryCommand.Execute(null);
+
+        fixture.ViewModel.History.Should().BeEmpty();
+        fixture.Engine.GetHistory().Should().BeEmpty("the engine keeps its own copy in the settings file");
+    }
+
+    [Fact]
     public async Task DrawModes_ShouldCountTheirOwnCandidates()
     {
         using var fixture = await OpenAsync(Library());

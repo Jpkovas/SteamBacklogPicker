@@ -212,7 +212,7 @@ public sealed partial class MainViewModel
         UndoBacklogCommand = new RelayCommand(UndoBacklog, () => CanUndoBacklog);
         ClearHistoryCommand = new RelayCommand(() =>
         {
-            try { _backlog.ClearHistory(_accountId); _drawnCycle.Clear(); RefreshHistory(); }
+            try { _backlog.ClearHistory(_accountId); _drawnCycle.Clear(); RefreshHistory(); _selectionEngine.ClearHistory(); }
             catch (Exception ex) { SetStatusRaw(ex.Message); }
         });
         ConnectSteamCommand = new AsyncRelayCommand(ConnectSteamAsync, () => HasSynchronization && !IsConnected);
