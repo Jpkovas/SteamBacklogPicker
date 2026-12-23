@@ -21,7 +21,8 @@ public sealed class FallbackCatalogMetadataSource : ICatalogMetadataSource
         {
             var primary = await _primary.FetchAsync(appId, language, cancellationToken).ConfigureAwait(false);
             if (primary.Status == CatalogLookupStatus.Found) return primary;
-            if (primary.Status == CatalogLookupStatus.Unavailable)
+            // Some apps are never described without a token of their own, and that says nothing about the others.
+            if (primary.Status == CatalogLookupStatus.Unavailable && primary.Retryable)
                 Interlocked.Exchange(ref _retryPrimaryAfterTicks, _time.GetUtcNow().AddMinutes(1).UtcTicks);
         }
         return await _fallback.FetchAsync(appId, language, cancellationToken).ConfigureAwait(false);
