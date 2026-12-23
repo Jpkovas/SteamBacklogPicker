@@ -115,7 +115,20 @@ func waitFor(_ identifier: String, enabled: Bool = false) -> AXUIElement {
     finish("\(identifier) did not show up.")
 }
 
+/// Keys and announcements need the app in front, and somebody may be using this computer.
+func bringToFront() {
+    for _ in 0..<20 where !isInFront() {
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        idle(for: 0.1)
+    }
+}
+
+func isInFront() -> Bool {
+    attribute(kAXFrontmostAttribute, of: app) as? Bool == true
+}
+
 func click(_ identifier: String) {
+    bringToFront()
     AXUIElementPerformAction(waitFor(identifier, enabled: true), kAXPressAction as CFString)
     idle(for: 0.4)
 }
@@ -146,11 +159,12 @@ func checkAnnouncement(_ expected: String) {
         idle(for: 0.25)
     }
     if !announcements.contains(expected) {
-        problems.append("VoiceOver was never told \"\(expected)\".")
+        problems.append("VoiceOver was never told \"\(expected)\".\(isInFront() ? "" : " The app is no longer in front.")")
     }
 }
 
 func press(_ key: CGKeyCode, _ flags: CGEventFlags = [], isHeld: Bool = false) {
+    bringToFront()
     for isDown in [true, false] {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: isDown)
         event?.flags = flags
@@ -203,7 +217,7 @@ let arrowFlags: CGEventFlags = [.maskNumericPad, .maskSecondaryFn]
 
 sleep(4)
 let app = AXUIElementCreateApplication(process.processIdentifier)
-print("Brought to the front: \(AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue) == .success)")
+bringToFront()
 print("In front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "nobody")")
 listen(to: app)
 photograph("start")
