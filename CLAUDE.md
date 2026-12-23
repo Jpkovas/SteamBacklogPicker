@@ -99,6 +99,7 @@ On macOS, Windows-targeted projects can compile with Windows targeting enabled, 
 
 - Main CI lives in `.github/workflows/dotnet.yml`.
 - Linux release packaging lives in `.github/workflows/linux-release.yml` and `scripts/package-linux-appimage.sh`.
+- `.github/workflows/release.yml` tests, packages, and publishes a `vMAJOR.MINOR.PATCH` tag. When GitHub has no macOS machine for it, finish on a Mac with `scripts/prepare-release-on-mac.sh` and then `scripts/publish-release.sh`.
 - The current Linux package is a portable self-contained x64 executable plus `linux-appimage-update.json`; it is not a native AppImage yet.
 - The current Windows artifact workflow publishes raw `dotnet publish` output. Squirrel/MSIX installer automation is not currently tracked in this repository.
 
