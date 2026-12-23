@@ -129,7 +129,8 @@ final class PageTests: XCTestCase {
     }
 
     func testClassifiedRowGivesItsPlaceToTheNext() async throws {
-        let store = await makeStore(.library, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        let store = await makeStore(.empty, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        store.page = .library
         let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
         defer { window.close() }
         try await Task.sleep(nanoseconds: 300_000_000)
