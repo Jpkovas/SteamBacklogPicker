@@ -25,6 +25,7 @@ final class PageTests: XCTestCase {
         case noHistory
         case settings
         case login
+        case familyOutdated
     }
 
     /// Acts like the window of the active application, on a screen that is always large enough.
@@ -323,6 +324,10 @@ final class PageTests: XCTestCase {
             store.sync.isConnecting = true
             store.sync.message = .waitingForApproval
             store.sync.challenge = URL(string: "https://s.team/q/1/1234567890123456789")
+            store.page = .settings
+        case .familyOutdated:
+            store.sync.message = .partial
+            store.sync.problem = .familyOutdated
             store.page = .settings
         }
         return store

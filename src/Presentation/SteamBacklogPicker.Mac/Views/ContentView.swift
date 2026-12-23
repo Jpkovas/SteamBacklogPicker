@@ -189,7 +189,7 @@ private struct StatusBar: View {
             Spacer(minLength: 14)
 
             Text(progress)
-                .foregroundStyle(store.sync.problem == nil ? Color.secondary : Color.orange)
+                .foregroundStyle(store.sync.problem == nil ? .secondary : .primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(progress)

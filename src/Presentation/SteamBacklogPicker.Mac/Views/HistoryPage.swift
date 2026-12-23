@@ -63,9 +63,15 @@ private struct HistoryRowView: View {
                     Text(row.title)
                         .font(.system(size: 14, weight: .semibold))
                     if let outcome {
-                        Text(outcome)
-                            .font(.system(size: 12))
-                            .foregroundStyle(row.wasPlayed == true ? Color.green : Color.secondary)
+                        HStack(spacing: 4) {
+                            if row.wasPlayed == true {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            }
+                            Text(outcome)
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.system(size: 12))
                     }
                 }
                 .lineLimit(1)

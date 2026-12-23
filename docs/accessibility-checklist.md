@@ -30,6 +30,7 @@ Vale para os três clientes. Os itens marcados com **teste** quebram a suíte do
 - [x] `PageTests` confere que tudo cabe na menor janela, que o Duelo, a busca e a lista da Biblioteca respondem ao teclado e que a linha seguinte assume o lugar do jogo que saiu da lista.
 - [x] `scripts/smoke-macos-app.swift` usa o aplicativo empacotado pela API de acessibilidade, a mesma do VoiceOver: só aperta o que está exposto ali e confere o nome do jogo sorteado, cada rodada do Duelo e o vencedor anunciados.
 - [x] A mensagem de status e o progresso do Duelo são anunciados sem tirar o foco do lugar.
+- [x] Verde, laranja e vermelho ficam em ícones, nunca nas letras: no tema claro do macOS eles não chegam a 3:1 como texto. Nenhuma informação usa a cor mais apagada do sistema.
 - [ ] Nenhum teste automático procura controles sem nome no macOS, como os outros dois fazem. O roteiro imprime a árvore de acessibilidade de cada página para revisão.
 
 ## Testes e validação

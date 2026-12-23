@@ -71,9 +71,13 @@ private struct ConnectionCard: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("Settings_SyncSummary")
                     if let problem = store.syncProblemSummary {
-                        Text(problem)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("Settings_SyncProblem")
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .accessibilityHidden(true)
+                            Text(problem)
+                                .accessibilityIdentifier("Settings_SyncProblem")
+                        }
                     }
                 }
             }

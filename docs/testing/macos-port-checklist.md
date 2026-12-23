@@ -3,7 +3,7 @@
 ## Automated checks
 
 - `swift test`. `PageTests` opens every page in a window at the smallest, initial and largest sizes, and in one tall enough for the whole page. It saves the pictures when `SCREENSHOT_DIR` is set.
-- `swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>`, after `scripts/package-macos-app.sh`. It opens the packaged app with an invented library, draws a game, plays a duel with the keys and the buttons, walks through the library, classifies a game and takes that back, searches, opens the other pages, exports to both formats, reads and removes the files, and checks what VoiceOver is told. The terminal needs the accessibility permission. It keeps the app in front, so leave the keyboard alone until it ends. CI runs it on every pull request.
+- `swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>`, after `scripts/package-macos-app.sh`. It opens the packaged app with an invented library, draws a game, plays a duel with the keys and the buttons, walks through the library, classifies a game and takes that back, searches, opens the other pages, exports to both formats, reads and removes the files, clicks with the pointer on a row and on both of its menus, and checks what VoiceOver is told. The terminal needs the accessibility permission. It keeps the app in front and moves the pointer, so leave the keyboard and the mouse alone until it ends. CI runs it on every pull request.
 - `swift build --product SteamBacklogPickerMac`
 - `dotnet test tests/Domain/Domain.Tests/Domain.Tests.csproj`
 - `dotnet test tests/Infrastructure/SteamDiscovery.Tests/SteamDiscovery.Tests.csproj`
@@ -76,7 +76,7 @@
 
 ## Current local verification
 
-- 2026-12-23, on the macOS 15 machine of GitHub Actions: `scripts/smoke-macos-app.swift` went through every page of the packaged app. Besides the draw and the duel, it reached a game of the library with two arrows, opened it with Return, classified it with ⌥⌘1, took that back with ⌘Z, searched, and exported the 12 games to CSV and to JSON through the save panel. The library was invented.
+- 2026-12-23, on the macOS 15 machine of GitHub Actions: `scripts/smoke-macos-app.swift` went through every page of the packaged app. Besides the draw and the duel, it reached a game of the library with two arrows, opened it with Return, classified it with ⌥⌘1, took that back with ⌘Z, searched, and exported the 12 games to CSV and to JSON through the save panel. With the pointer, it opened a game from its row, and classified it from the button of the row and from the right click. The library was invented.
 - 2026-12-23, on the macOS 15 machine of GitHub Actions: `swift test` passed 130/130. `scripts/smoke-macos-app.swift` drew a game, won a duel and opened Insights in the packaged app. The arrows, Delete and ⌘Z worked, a key held down counted once, and VoiceOver was told the drawn game, every match and the winner. The library was invented: the app was not tried with a real Steam account.
 - Parity recheck on 2026-06-10: `swift test` passed 50/50, `swift build --product SteamBacklogPickerMac` passed, and portable .NET suites passed outside the managed sandbox: Domain 14/14, SteamDiscovery net8.0 39/39, SteamDiscovery Windows-targeted TFM 41/41, SteamClientAdapter 21/21, SteamHooks 4/4, and Linux presentation 25/25. The initial sandboxed .NET attempts failed with local IPC permission errors and were replaced by the unrestricted `-m:1 /nodeReuse:false` runs.
 - `swift test`: 17 tests passed.
