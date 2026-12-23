@@ -1,5 +1,32 @@
 # CHANGES
 
+## 0.7.0: Sorteio com intenção, Duelo e Raio-X
+
+O aplicativo passa a saber o que você jogou e usa isso para escolher. Vale para Windows e Linux.
+
+- **Dados novos, sem rede.** Tempo de jogo, última sessão e conquistas do perfil local, mais gêneros, tags, avaliações, Metacritic, lançamento, estúdio, idiomas e suporte a controle do `appinfo.vdf`. Os jogos da família também recebem os dados da loja.
+- **Sete modos de sorteio**: Surpresa, Curadoria, Nunca abri, Segunda chance, Continuar, Aclamados e Sessão curta, cada um com a quantidade de jogos. O resultado mostra a chance real e os motivos em "Por que este?", com um suspense opcional antes da revelação.
+- **Duelo**: chave eliminatória de até oito jogos, jogável só pelo teclado e com desfazer.
+- **Raio-X**: porcentagem nunca aberta, faixas de tempo e gêneros clicáveis, mais jogados, joias esquecidas, instalações paradas, previsão de término e quantos sorteados você jogou de fato.
+- **Busca** por nome, estúdio, gênero, tag ou App ID, sem depender de acento ou pontuação. **Filtros** por tempo de jogo, gênero ou tag, com quem jogar, avaliação mínima, idioma e controle. **Oito ordenações** e sugestões que mudam a cada dia.
+- **Listas operáveis pelo teclado**: Enter abre, Shift+F10 classifica e o foco permanece na linha. Classificação direto na linha, com clique direito ou botão. Ctrl+D sorteia e Ctrl+1 a Ctrl+6 abrem as páginas.
+- **Exportação com `schemaVersion` 2**: doze colunas novas, todas no fim, para não quebrar quem já lê o formato anterior.
+- Idioma, ordenação e suspense ficam guardados em `preferences.json`. Sem escolha salva, a interface segue o idioma do sistema.
+- **Leitura do `appinfo.vdf` refeita**: em um arquivo sintético de 44,6 MB com 12.000 aplicativos, 1.500 deles na biblioteca, caiu de 2,0 a 3,9 s e 1.068 MB alocados para cerca de 40 ms e 27 MB.
+
+Correções de defeitos anteriores a esta versão:
+
+- No Linux, uma conta sem `~/.config` perdia configurações e histórico a cada reinício, porque eles iam para `/tmp`. Sem `~/.local/share`, as capas iam para a pasta atual.
+- Trocar o idioma ou o modo de rede durante a primeira leitura deixava a biblioteca vazia até uma sincronização manual.
+- O idioma escolhido era esquecido ao fechar o aplicativo. O filtro de estado do backlog ficava no idioma antigo depois da troca, e as datas do histórico ignoravam o idioma da interface.
+- **Limpar histórico** limpava a tela, mas deixava os últimos 50 sorteios em `settings.json`.
+- As listas não podiam ser usadas pelo teclado. No WPF, a barra de rolagem e o botão principal desabilitado quase não apareciam.
+- Sem biblioteca, a tela oferecia limpar filtros em vez de sincronizar.
+
+Diferença de plataforma explícita: o cliente macOS continua com a interface anterior e não recebe estes recursos. Não há data de paridade prometida.
+
+Notas de distribuição em `docs/releases/v0.7.0.md`.
+
 ## 0.6.0 — Exportação da biblioteca
 
 - Configurações (WPF e Avalonia) ganham **Exportar CSV** e **Exportar JSON** com todos os jogos conhecidos, incluindo Steam Family, sem filtros, com status de backlog e metadados da loja. Diálogo nativo de salvar em cada plataforma; AppCore usa a pasta Documentos como alternativa.
