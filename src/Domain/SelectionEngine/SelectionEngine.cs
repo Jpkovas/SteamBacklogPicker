@@ -215,7 +215,8 @@ public sealed class SelectionEngine : ISelectionEngine
 
     private static string BuildDefaultSettingsPath()
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        // By default .NET reports a folder that does not exist yet as no folder, and a new Linux account may have none.
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify);
         if (string.IsNullOrWhiteSpace(appData))
         {
             appData = Path.GetTempPath();

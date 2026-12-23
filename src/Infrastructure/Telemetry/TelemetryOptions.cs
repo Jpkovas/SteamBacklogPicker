@@ -53,7 +53,7 @@ public sealed class TelemetryOptions
     {
         get
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
             if (string.IsNullOrWhiteSpace(appData))
             {
                 appData = Path.GetTempPath();

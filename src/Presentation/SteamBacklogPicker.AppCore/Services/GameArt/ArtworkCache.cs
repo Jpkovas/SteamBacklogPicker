@@ -18,7 +18,9 @@ public sealed class ArtworkCache
     public ArtworkCache(string? directory = null, HttpClient? client = null)
     {
         _client = client ?? Client;
-        _directory = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        // An unverified folder may not exist yet. A verified one would be empty then, and the cache would land in the current directory.
+        _directory = directory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
             "SteamBacklogPicker", "artwork");
     }
     public async Task<byte[]?> GetAsync(string? source, bool allowNetwork, CancellationToken token = default)
