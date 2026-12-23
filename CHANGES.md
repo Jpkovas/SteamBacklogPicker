@@ -28,6 +28,7 @@ Correções de defeitos anteriores a esta versão:
 - No WPF, a dica da busca ficava por cima do texto durante a digitação, e Esc fechava o painel de filtros junto com a lista aberta dentro dele.
 - No Linux, a página escolhida no menu ficava cinza até o mouse sair de cima dela, e as listas ficavam pretas sob o mouse.
 - Sem biblioteca, a tela oferecia limpar filtros em vez de sincronizar.
+- No macOS, "Sorteando..." aparecia por cima do texto que ocupa o lugar da capa e quase sumia no modo claro.
 
 Diferença de plataforma explícita: o cliente macOS continua sem busca, filtros novos, sugestões do dia, classificação do backlog, página de histórico, exportação e login familiar. Não há data de paridade prometida.
 

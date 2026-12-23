@@ -70,6 +70,45 @@ private struct HeaderView: View {
     @EnvironmentObject private var store: AppStore
 
     var body: some View {
+        // Two sides of the same width keep the page selector in the middle of the window.
+        HStack(spacing: 14) {
+            title
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Picker(store.text("Menu_View"), selection: $store.page) {
+                ForEach(AppPage.allCases) { page in
+                    Text(store.text("Workspace_" + page.rawValue)).tag(page)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 240)
+            .accessibilityIdentifier("PageSelector")
+
+            Picker("", selection: $store.language) {
+                Text("BR").tag(AppLanguage.portuguese)
+                Text("US").tag(AppLanguage.english)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 112)
+            .help("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
+            .accessibilityIdentifier("LanguageSelector")
+            .accessibilityLabel("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .frame(maxWidth: LayoutMetrics.contentMaxWidth)
+        .padding(.horizontal, LayoutMetrics.bodyHorizontalPadding)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(.separator)
+                .frame(height: 1)
+        }
+    }
+
+    private var title: some View {
         HStack(spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -98,41 +137,6 @@ private struct HeaderView: View {
                     .font(.system(size: 13))
                     .lineLimit(1)
             }
-
-            Spacer()
-
-            Picker(store.text("Menu_View"), selection: $store.page) {
-                ForEach(AppPage.allCases) { page in
-                    Text(store.text("Workspace_" + page.rawValue)).tag(page)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 290)
-            .accessibilityIdentifier("PageSelector")
-
-            Spacer()
-
-            Picker("", selection: $store.language) {
-                Text("BR").tag(AppLanguage.portuguese)
-                Text("US").tag(AppLanguage.english)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 112)
-            .help("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
-            .accessibilityIdentifier("LanguageSelector")
-            .accessibilityLabel("\(store.text("Language_Portuguese")) / \(store.text("Language_English"))")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(maxWidth: LayoutMetrics.contentMaxWidth)
-        .padding(.horizontal, LayoutMetrics.bodyHorizontalPadding)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity)
-        .background(.regularMaterial)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(.separator)
-                .frame(height: 1)
         }
     }
 }
@@ -381,11 +385,13 @@ private struct GameDetailView: View {
                     Spacer()
 
                     HStack(spacing: 10) {
-                        Button(store.text("GameDetails_InstallButton")) {
+                        Button {
                             store.installSelectedGame()
+                        } label: {
+                            Text(store.text("GameDetails_InstallButton"))
+                                .frame(width: 84)
                         }
                         .controlSize(.large)
-                        .frame(width: 104)
                         .disabled(!store.canInstallSelectedGame)
                         .accessibilityIdentifier("GameDetails_InstallButton")
                         .accessibilityLabel(store.text("GameDetails_InstallButton_Automation"))
@@ -460,6 +466,8 @@ private struct GameArtworkView: View {
 
             GameArtwork(urls: game?.artworkURLs ?? []) {
                 placeholder
+                    // The veil is not dark enough to hide a text behind another one.
+                    .opacity(isDrawing ? 0 : 1)
             }
             .id(game?.id ?? "empty")
 
