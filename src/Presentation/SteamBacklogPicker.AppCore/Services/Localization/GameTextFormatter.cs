@@ -63,6 +63,9 @@ public sealed class GameTextFormatter
             : (bytes / (1024d * 1024)).ToString("N0", Culture) + " MB";
     }
 
+    /// <summary>In the local time zone, with day and month in the order of the interface language.</summary>
+    public string DateAndTime(DateTimeOffset moment) => moment.ToLocalTime().ToString("g", Culture);
+
     public string Month(DateTimeOffset date) => date.UtcDateTime.ToString("MMM yyyy", Culture);
 
     public string Number(int value) => value.ToString("N0", Culture);

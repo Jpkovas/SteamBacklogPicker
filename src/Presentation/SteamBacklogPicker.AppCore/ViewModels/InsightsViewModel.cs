@@ -16,6 +16,12 @@ public sealed record InsightTile(string Label, string Value)
 /// <param name="Detail">The whole story in a sentence, used by tooltips and screen readers.</param>
 public sealed record InsightBar(string Label, string Value, double Fraction, string Detail, PlaytimeBand? Band = null, StoreTerm Term = default)
 {
+    private const double SmallestVisibleWidth = 2;
+
+    /// <summary>Width of a bar in the space its shell reserves for it. A count above zero is never invisible.</summary>
+    public static double WidthWithin(double available, double fraction)
+        => fraction <= 0 || available <= 0 ? 0 : Math.Max(SmallestVisibleWidth, available * Math.Min(1, fraction));
+
     public override string ToString() => Detail;
 }
 

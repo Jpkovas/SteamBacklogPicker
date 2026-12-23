@@ -207,7 +207,7 @@ public sealed class MainWindowPresentationTests : IDisposable
             viewModel.SetBacklogStatusCommand.Execute("Completed");
             viewModel.VisibleGames.Should().BeEmpty();
             var filter = window.FindControl<ComboBox>("BacklogFilterBox")!;
-            filter.SelectedItem = filter.Items.Cast<ComboBoxItem>().Single(item => Equals(item.Tag, "completed"));
+            filter.SelectedItem = filter.Items.Cast<Choice<string>>().Single(choice => choice.Value == "completed");
             viewModel.BacklogFilter.Should().Be("completed");
             viewModel.VisibleGames.Should().ContainSingle();
             Execute(window, "HistoryNavigation");
@@ -288,7 +288,7 @@ public sealed class MainWindowPresentationTests : IDisposable
         try
         {
             window.UpdateLayout();
-            window.FindControl<Control>("NavigationSidebar")!.GetVisualDescendants().OfType<Button>().Should().HaveCount(4);
+            window.FindControl<Control>("NavigationSidebar")!.GetVisualDescendants().OfType<Button>().Should().HaveCount(6);
             foreach (var name in new[] { "SearchBox", "InstalledFilter", "FiltersToggle", "AllOwnershipButton", "OwnedOwnershipButton", "FamilyOwnershipButton" })
                 window.FindControl<Control>(name)!.Bounds.Height.Should().Be(40);
             var segmentWidth = window.FindControl<Button>("AllOwnershipButton")!.Bounds.Width;

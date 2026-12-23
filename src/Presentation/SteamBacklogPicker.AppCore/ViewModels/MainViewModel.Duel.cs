@@ -117,7 +117,10 @@ public sealed partial class MainViewModel
     private void RefreshDuel(bool accountChanged)
     {
         if (_duel is not { } duel) return;
-        if (accountChanged || duel.Contenders.Any(game => !_gamesById.ContainsKey(game.Id))) EndDuel();
+        var contenderIsGone = duel.Contenders.Any(game => !_gamesById.ContainsKey(game.Id));
+        // The buttons of the result act on the selected game, so the result is only valid while they are the same.
+        var championIsNotSelected = duel.Champion is { } champion && champion.Id != _selectedGameEntry?.Id;
+        if (accountChanged || contenderIsGone || championIsNotSelected) EndDuel();
         else ShowDuel(duel);
     }
 

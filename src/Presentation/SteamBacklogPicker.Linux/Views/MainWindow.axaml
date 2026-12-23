@@ -1,4 +1,4 @@
-<Window xmlns:conv="using:SteamBacklogPicker.Linux.Converters" xmlns="https://github.com/avaloniaui" xmlns:controls="using:SteamBacklogPicker.Linux.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SteamBacklogPicker.Linux.Views.MainWindow" Title="Steam Backlog Picker" Width="1360" Height="900" MinWidth="980" MinHeight="680" WindowStartupLocation="CenterScreen" Background="#10141D" Foreground="#F2F6FB" FontFamily="Inter, Segoe UI, DejaVu Sans">
+<Window xmlns:conv="using:SteamBacklogPicker.Linux.Converters" xmlns="https://github.com/avaloniaui" xmlns:controls="using:SteamBacklogPicker.Linux.Controls" xmlns:views="using:SteamBacklogPicker.Linux.Views" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SteamBacklogPicker.Linux.Views.MainWindow" Title="Steam Backlog Picker" Width="1360" Height="900" MinWidth="980" MinHeight="680" WindowStartupLocation="CenterScreen" Background="#10141D" Foreground="#F2F6FB" FontFamily="Inter, Segoe UI, DejaVu Sans">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="190" />
@@ -11,11 +11,43 @@
                     <TextBlock Text="Backlog Picker" FontSize="20" FontWeight="SemiBold" Margin="0,4,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Spacing="4">
-                    <Button x:Name="DiscoverNavigation" Content="{DynamicResource Workspace_discover}" Command="{Binding NavigateCommand}" CommandParameter="discover" Classes="nav" Classes.active="{Binding IsDiscoverPage}" />
-                    <Button x:Name="LibraryNavigation" Content="{DynamicResource Workspace_library}" Command="{Binding NavigateCommand}" CommandParameter="library" Classes="nav" Classes.active="{Binding IsLibraryPage}" />
-                    <Button x:Name="HistoryNavigation" Content="{DynamicResource Workspace_history}" Command="{Binding NavigateCommand}" CommandParameter="history" Classes="nav" Classes.active="{Binding IsHistoryPage}" />
+                    <Button x:Name="DiscoverNavigation" Command="{Binding NavigateCommand}" CommandParameter="discover" Classes="nav" Classes.active="{Binding IsDiscoverPage}" AutomationProperties.Name="{DynamicResource Workspace_discover}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Path Data="{StaticResource IconShuffleGeometry}" Classes="navIcon" />
+                            <TextBlock Text="{DynamicResource Workspace_discover}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="DuelNavigation" Command="{Binding NavigateCommand}" CommandParameter="duel" Classes="nav" Classes.active="{Binding IsDuelPage}" AutomationProperties.Name="{DynamicResource Workspace_duel}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Path Data="{StaticResource IconDuelGeometry}" Classes="navIcon" />
+                            <TextBlock Text="{DynamicResource Workspace_duel}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="LibraryNavigation" Command="{Binding NavigateCommand}" CommandParameter="library" Classes="nav" Classes.active="{Binding IsLibraryPage}" AutomationProperties.Name="{DynamicResource Workspace_library}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Path Data="{StaticResource IconLibraryGeometry}" Classes="navIcon" />
+                            <TextBlock Text="{DynamicResource Workspace_library}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="InsightsNavigation" Command="{Binding NavigateCommand}" CommandParameter="insights" Classes="nav" Classes.active="{Binding IsInsightsPage}" AutomationProperties.Name="{DynamicResource Workspace_insights}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Path Data="{StaticResource IconInsightsGeometry}" Classes="navIcon" />
+                            <TextBlock Text="{DynamicResource Workspace_insights}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="HistoryNavigation" Command="{Binding NavigateCommand}" CommandParameter="history" Classes="nav" Classes.active="{Binding IsHistoryPage}" AutomationProperties.Name="{DynamicResource Workspace_history}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Path Data="{StaticResource IconHistoryGeometry}" Classes="navIcon" />
+                            <TextBlock Text="{DynamicResource Workspace_history}" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
-                <Button Grid.Row="3" x:Name="SettingsNavigation" Content="{DynamicResource Workspace_settings}" Command="{Binding NavigateCommand}" CommandParameter="settings" Classes="nav" Classes.active="{Binding IsSettingsPage}" />
+                <Button Grid.Row="3" x:Name="SettingsNavigation" Command="{Binding NavigateCommand}" CommandParameter="settings" Classes="nav" Classes.active="{Binding IsSettingsPage}" AutomationProperties.Name="{DynamicResource Workspace_settings}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Path Data="{StaticResource IconSettingsGeometry}" Classes="navIcon" />
+                        <TextBlock Text="{DynamicResource Workspace_settings}" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
         <Grid Grid.Column="1" Margin="30,26,30,18">
@@ -39,121 +71,177 @@
                     <TextBlock Text="{Binding LastSyncSummary}" FontSize="11" Margin="0,7,0,0" Classes="body" />
                 </StackPanel>
             </Grid>
-            <StackPanel Grid.Row="1" Margin="0,0,0,20" x:Name="FilterBar" IsVisible="{Binding !IsSettingsPage}">
-                <StackPanel IsVisible="{Binding !IsHistoryPage}">
-                    <Grid ColumnDefinitions="*,12,Auto,12,Auto">
-                        <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" Classes="field" Watermark="{DynamicResource Workspace_Search}" AutomationProperties.Name="{DynamicResource Workspace_Search}" />
-                        <ToggleButton Grid.Column="2" x:Name="InstalledFilter" Content="{DynamicResource Workspace_Installed}" IsChecked="{Binding Preferences.RequireInstalled, Mode=TwoWay}" Classes="filterToggle" />
-                        <ToggleButton Grid.Column="4" x:Name="FiltersToggle" IsChecked="{Binding AdvancedFilters, Mode=TwoWay}" Classes="filterToggle" AutomationProperties.Name="{DynamicResource Workspace_Advanced}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{DynamicResource Workspace_Advanced}" VerticalAlignment="Center" />
-                                <Border x:Name="AdvancedFilterBadge" IsVisible="{Binding HasAdvancedFilterCount}" CornerRadius="8" Background="#354C70" Padding="6,1">
-                                    <TextBlock Text="{Binding AdvancedFilterCount}" FontSize="11" Foreground="#F2F6FB" />
-                                </Border>
-                            </StackPanel>
-                        </ToggleButton>
-                    </Grid>
-                    <Grid ColumnDefinitions="Auto,12,174,12,*" Margin="0,12,0,0">
-                        <Border Background="#151E2A" BorderBrush="#29374A" BorderThickness="1" CornerRadius="10" Padding="3">
-                            <UniformGrid Rows="1" Columns="3" Width="336">
-                                <Button x:Name="AllOwnershipButton" Content="{DynamicResource Workspace_All}" Command="{Binding SetOwnershipFilterCommand}" CommandParameter="all" Classes="segment" Classes.active="{Binding OwnershipFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=all}" />
-                                <Button x:Name="OwnedOwnershipButton" Content="{DynamicResource Workspace_Owned}" Command="{Binding SetOwnershipFilterCommand}" CommandParameter="owned" Classes="segment" Classes.active="{Binding OwnershipFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=owned}" />
-                                <Button x:Name="FamilyOwnershipButton" Content="{DynamicResource Workspace_Family}" Command="{Binding SetOwnershipFilterCommand}" CommandParameter="family" Classes="segment" Classes.active="{Binding OwnershipFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=family}" />
-                            </UniformGrid>
-                        </Border>
-                        <ComboBox Grid.Column="2" x:Name="BacklogFilterBox" SelectedValue="{Binding BacklogFilter, Mode=TwoWay}" SelectedValueBinding="{Binding Tag}" AutomationProperties.Name="{DynamicResource Workspace_Backlog}" VerticalAlignment="Center">
-                            <ComboBoxItem Content="{DynamicResource Workspace_Active}" Tag="active" />
-                            <ComboBoxItem Content="{DynamicResource Workspace_AllStates}" Tag="all" />
-                            <ComboBoxItem Content="{DynamicResource Backlog_WantToPlay}" Tag="want" />
-                            <ComboBoxItem Content="{DynamicResource Backlog_Playing}" Tag="playing" />
-                            <ComboBoxItem Content="{DynamicResource Backlog_Completed}" Tag="completed" />
-                            <ComboBoxItem Content="{DynamicResource Backlog_Later}" Tag="later" />
-                            <ComboBoxItem Content="{DynamicResource Backlog_Hidden}" Tag="hidden" />
-                        </ComboBox>
-                        <TextBlock Grid.Column="4" Text="{Binding LibraryCountSummary}" Classes="body" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    </Grid>
-                    <Border x:Name="AdvancedFiltersPanel" Classes="card filters" IsVisible="{Binding AdvancedFilters}" Margin="0,12,0,0">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="204">
-                            <Grid ColumnDefinitions="*,24,*">
+            <StackPanel Grid.Row="1" Margin="0,0,0,20" x:Name="FilterBar" IsVisible="{Binding ShowsFilters}">
+                <Grid ColumnDefinitions="*,12,Auto,12,Auto">
+                    <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" Classes="field" Watermark="{DynamicResource Workspace_Search}" AutomationProperties.Name="{DynamicResource Workspace_Search}" />
+                    <ToggleButton Grid.Column="2" x:Name="InstalledFilter" Content="{DynamicResource Workspace_Installed}" IsChecked="{Binding Preferences.RequireInstalled, Mode=TwoWay}" Classes="filterToggle" />
+                    <ToggleButton Grid.Column="4" x:Name="FiltersToggle" IsChecked="{Binding AdvancedFilters, Mode=TwoWay}" Classes="filterToggle" AutomationProperties.Name="{DynamicResource Workspace_Advanced}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{DynamicResource Workspace_Advanced}" VerticalAlignment="Center" />
+                            <Border x:Name="AdvancedFilterBadge" IsVisible="{Binding HasAdvancedFilterCount}" CornerRadius="8" Background="#354C70" Padding="6,1">
+                                <TextBlock Text="{Binding AdvancedFilterCount}" FontSize="11" Foreground="#F2F6FB" />
+                            </Border>
+                        </StackPanel>
+                    </ToggleButton>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,12,174,12,*" Margin="0,12,0,0">
+                    <Border Background="#151E2A" BorderBrush="#29374A" BorderThickness="1" CornerRadius="10" Padding="3">
+                        <UniformGrid Rows="1" Columns="3" Width="336">
+                            <Button x:Name="AllOwnershipButton" Content="{DynamicResource Workspace_All}" Command="{Binding SetOwnershipFilterCommand}" CommandParameter="all" Classes="segment" Classes.active="{Binding OwnershipFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=all}" />
+                            <Button x:Name="OwnedOwnershipButton" Content="{DynamicResource Workspace_Owned}" Command="{Binding SetOwnershipFilterCommand}" CommandParameter="owned" Classes="segment" Classes.active="{Binding OwnershipFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=owned}" />
+                            <Button x:Name="FamilyOwnershipButton" Content="{DynamicResource Workspace_Family}" Command="{Binding SetOwnershipFilterCommand}" CommandParameter="family" Classes="segment" Classes.active="{Binding OwnershipFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=family}" />
+                        </UniformGrid>
+                    </Border>
+                    <ComboBox Grid.Column="2" x:Name="BacklogFilterBox" ItemsSource="{Binding BacklogFilterChoices.Options}" SelectedItem="{Binding BacklogFilterChoices.Selected, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource Workspace_Backlog}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding LibraryCountSummary}" Classes="body" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </Grid>
+                <Border x:Name="AdvancedFiltersPanel" Classes="card filters" IsVisible="{Binding AdvancedFilters}" Margin="0,12,0,0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-14,0" MaxHeight="{Binding $parent[Window].Bounds.Height, Converter={x:Static conv:ScaleConverter.Instance}, ConverterParameter=0.3}">
+                        <StackPanel Spacing="12" Margin="0,0,14,0">
+                            <UniformGrid Columns="3" ColumnSpacing="16" RowSpacing="12">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource Filters_PlaytimeLabel}" Classes="kicker" />
+                                    <ComboBox x:Name="PlaytimeFilterBox" ItemsSource="{Binding Preferences.PlaytimeChoices.Options}" SelectedItem="{Binding Preferences.PlaytimeChoices.Selected, Mode=TwoWay}" IsTextSearchEnabled="True" AutomationProperties.Name="{DynamicResource Filters_PlaytimeLabel}" />
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource Filters_TermLabel}" Classes="kicker" />
+                                    <ComboBox x:Name="TermFilterBox" ItemsSource="{Binding Preferences.TermChoices.Options}" SelectedItem="{Binding Preferences.TermChoices.Selected, Mode=TwoWay}" IsTextSearchEnabled="True" AutomationProperties.Name="{DynamicResource Filters_TermLabel}" />
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource Filters_PlayersLabel}" Classes="kicker" />
+                                    <ComboBox x:Name="PlayersFilterBox" ItemsSource="{Binding Preferences.PlayerChoices.Options}" SelectedItem="{Binding Preferences.PlayerChoices.Selected, Mode=TwoWay}" IsTextSearchEnabled="True" AutomationProperties.Name="{DynamicResource Filters_PlayersLabel}" />
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource Filters_ReviewLabel}" Classes="kicker" />
+                                    <ComboBox x:Name="ReviewFilterBox" ItemsSource="{Binding Preferences.ReviewChoices.Options}" SelectedItem="{Binding Preferences.ReviewChoices.Selected, Mode=TwoWay}" IsTextSearchEnabled="True" AutomationProperties.Name="{DynamicResource Filters_ReviewLabel}" />
+                                </StackPanel>
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="{DynamicResource Filters_CollectionLabel}" Classes="kicker" />
                                     <ComboBox x:Name="CollectionFilterBox" ItemsSource="{Binding Preferences.CollectionOptions}" SelectedItem="{Binding Preferences.SelectedCollection, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource Filters_SelectCollection}" />
-                                    <CheckBox IsChecked="{Binding Preferences.ExcludeDeckUnsupported, Mode=TwoWay}" Classes="compactCheck">
-                                        <TextBlock Text="{DynamicResource Filters_ExcludeDeckUnsupported}" TextWrapping="Wrap" />
-                                    </CheckBox>
-                                    <CheckBox IsChecked="{Binding Preferences.RequireMacCompatible, Mode=TwoWay}" Classes="compactCheck">
-                                        <TextBlock Text="{DynamicResource Filters_RequireMacCompatible}" TextWrapping="Wrap" />
-                                    </CheckBox>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="8">
-                                    <TextBlock Text="{DynamicResource Filters_ContentTypesLabel}" Classes="kicker" />
-                                    <UniformGrid Columns="3" Rows="2">
-                                        <CheckBox Content="{DynamicResource Filters_IncludeGames}" IsChecked="{Binding Preferences.IncludeGames, Mode=TwoWay}" Classes="compactCheck" />
-                                        <CheckBox IsChecked="{Binding Preferences.IncludeSoundtracks, Mode=TwoWay}" Classes="compactCheck">
-                                            <TextBlock Text="{DynamicResource Filters_IncludeSoundtracks}" TextWrapping="Wrap" />
-                                        </CheckBox>
-                                        <CheckBox Content="{DynamicResource Filters_IncludeSoftware}" IsChecked="{Binding Preferences.IncludeSoftware, Mode=TwoWay}" Classes="compactCheck" />
-                                        <CheckBox Content="{DynamicResource Filters_IncludeTools}" IsChecked="{Binding Preferences.IncludeTools, Mode=TwoWay}" Classes="compactCheck" />
-                                        <CheckBox Content="{DynamicResource Filters_IncludeVideos}" IsChecked="{Binding Preferences.IncludeVideos, Mode=TwoWay}" Classes="compactCheck" />
-                                        <CheckBox Content="{DynamicResource Filters_IncludeOther}" IsChecked="{Binding Preferences.IncludeOther, Mode=TwoWay}" Classes="compactCheck" />
-                                    </UniformGrid>
-                                    <Button x:Name="ResetFiltersButton" Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" Classes="secondary" HorizontalAlignment="Right" />
-                                </StackPanel>
-                            </Grid>
-                        </ScrollViewer>
-                    </Border>
-                </StackPanel>
+                                <Button x:Name="ResetFiltersButton" Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" Classes="secondary" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                            </UniformGrid>
+                            <WrapPanel ItemSpacing="12">
+                                <CheckBox Content="{DynamicResource Filters_InterfaceLanguage}" IsChecked="{Binding Preferences.RequireInterfaceLanguage, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_Controller}" IsChecked="{Binding Preferences.RequireControllerSupport, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_ExcludeDeckUnsupported}" IsChecked="{Binding Preferences.ExcludeDeckUnsupported, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_RequireMacCompatible}" IsChecked="{Binding Preferences.RequireMacCompatible, Mode=TwoWay}" Classes="compactCheck" />
+                            </WrapPanel>
+                            <TextBlock Text="{DynamicResource Filters_ContentTypesLabel}" Classes="kicker" />
+                            <WrapPanel ItemSpacing="12">
+                                <CheckBox Content="{DynamicResource Filters_IncludeGames}" IsChecked="{Binding Preferences.IncludeGames, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_IncludeSoundtracks}" IsChecked="{Binding Preferences.IncludeSoundtracks, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_IncludeSoftware}" IsChecked="{Binding Preferences.IncludeSoftware, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_IncludeTools}" IsChecked="{Binding Preferences.IncludeTools, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_IncludeVideos}" IsChecked="{Binding Preferences.IncludeVideos, Mode=TwoWay}" Classes="compactCheck" />
+                                <CheckBox Content="{DynamicResource Filters_IncludeOther}" IsChecked="{Binding Preferences.IncludeOther, Mode=TwoWay}" Classes="compactCheck" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
             </StackPanel>
             <Grid Grid.Row="2">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsDiscoverPage}" x:Name="DiscoverPage" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel>
-                        <StackPanel IsVisible="{Binding !HasNoMatches}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsDiscoverPage}" x:Name="DiscoverPage" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-16,0">
+                    <StackPanel Margin="0,0,16,0">
+                        <Border x:Name="DrawPanel" Classes="card" Padding="18,16" Margin="0,0,0,16" IsVisible="{Binding !HasNoMatches}">
+                            <StackPanel>
+                                <views:DrawModePicker x:Name="DrawModePicker" />
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+                                    <TextBlock Text="{Binding DrawModeDescription}" VerticalAlignment="Center" Margin="0,0,20,0" Classes="body" />
+                                    <Button Content="{DynamicResource Workspace_Pick}" Command="{Binding DrawCommand}" Grid.Column="1" Background="#2867D6" Padding="22,0" AutomationProperties.Name="{DynamicResource Filters_DrawButton_Automation}" Classes="primary" x:Name="DrawButton" Height="44" MinWidth="116" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Grid IsVisible="{Binding !HasNoMatches}">
                             <Border Padding="0" ClipToBounds="True" Margin="0,0,0,22" Classes="card" IsVisible="{Binding HasSelection}" x:Name="HeroPanel">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="1.35*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid MinHeight="285" Background="#202B3D">
-                                        <TextBlock Text="STEAM" FontSize="28" FontWeight="Bold" Foreground="#637B9E" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        <controls:CachedArtwork SourcePath="{Binding SelectedGame.CoverImagePath}" AllowNetwork="{Binding NetworkEnabled}" Stretch="UniformToFill" AutomationProperties.Name="{Binding SelectedGame.Title}" />
-                                        <Border Background="#E5122239" CornerRadius="6" Padding="11,6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="18">
+                                <Grid RowDefinitions="Auto,Auto">
+                                    <Grid MinHeight="290">
+                                        <Grid ColumnDefinitions="2*,3*">
+                                            <Panel Grid.Column="1" OpacityMask="{DynamicResource ArtworkFadeMask}">
+                                                <Border Background="#202B3D" />
+                                                <TextBlock Text="STEAM" FontSize="28" FontWeight="Bold" Foreground="#637B9E" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <controls:CachedArtwork SourcePath="{Binding SelectedGame.CoverImagePath}" AllowNetwork="{Binding NetworkEnabled}" Stretch="UniformToFill" AutomationProperties.Name="{Binding SelectedGame.Title}" />
+                                            </Panel>
+                                        </Grid>
+                                        <Border Background="#E5122239" CornerRadius="6" Padding="11,6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="18">
                                             <TextBlock Text="{Binding SelectedGame.InstallationStatus}" FontSize="12" Foreground="#D5E5FC" />
                                         </Border>
+                                        <Grid ColumnDefinitions="11*,9*">
+                                            <StackPanel Margin="26,24,0,22">
+                                                <TextBlock Text="{DynamicResource Workspace_Ready}" Classes="kicker" />
+                                                <TextBlock Text="{Binding SelectedGame.Title}" AutomationProperties.Name="{Binding SelectedGame.Title}" FontSize="29" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,8" />
+                                                <TextBlock Text="{Binding SelectionReason}" Classes="body" />
+                                                <TextBlock x:Name="DrawSummaryText" Text="{Binding DrawSummary}" IsVisible="{Binding HasDrawSummary}" Margin="0,4,0,0" Classes="body" />
+                                                <StackPanel x:Name="ReasonsPanel" IsVisible="{Binding HasSelectionReasons}" Margin="0,16,0,0">
+                                                    <TextBlock Text="{DynamicResource Draw_WhyTitle}" Classes="kicker" />
+                                                    <ItemsControl x:Name="ReasonList" ItemsSource="{Binding SelectionReasons}" Margin="0,8,0,0">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel ItemSpacing="7" LineSpacing="7" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Background="{DynamicResource TagBrush}" BorderBrush="{DynamicResource TagBorderBrush}" BorderThickness="1" CornerRadius="7" Padding="10,5">
+                                                                    <TextBlock Text="{Binding}" FontSize="12" Foreground="#D5E5FC" />
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                                <WrapPanel x:Name="HeroActions" ItemSpacing="8" LineSpacing="8" Margin="0,18,0,0">
+                                                    <Button Content="{DynamicResource GameDetails_PlayButton}" Command="{Binding LaunchCommand}" Background="#2867D6" AutomationProperties.Name="{DynamicResource GameDetails_PlayButton_Automation}" Classes="primary" ToolTip.Tip="{Binding SelectedGame.LaunchErrorMessage}" x:Name="LaunchButton" IsVisible="{Binding SelectedGame.CanLaunch}" Height="44" MinWidth="116" Padding="18,0" />
+                                                    <Button Content="{DynamicResource GameDetails_InstallButton}" Command="{Binding InstallCommand}" AutomationProperties.Name="{DynamicResource GameDetails_InstallButton_Automation}" Classes="secondary" ToolTip.Tip="{Binding SelectedGame.InstallErrorMessage}" x:Name="InstallButton" IsVisible="{Binding !SelectedGame.CanLaunch}" Height="44" MinWidth="116" Padding="18,0" />
+                                                    <Button x:Name="BacklogMenuButton" Classes="secondary" Height="44" MinWidth="190" AutomationProperties.Name="{DynamicResource Workspace_Backlog}">
+                                                        <Grid ColumnDefinitions="*,24">
+                                                            <TextBlock Text="{Binding SelectedBacklogLabel}" />
+                                                            <TextBlock Text="⌄" Grid.Column="1" HorizontalAlignment="Right" />
+                                                        </Grid>
+                                                        <Button.Flyout>
+                                                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                                <MenuItem Header="{DynamicResource Backlog_WantToPlay}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="WantToPlay" />
+                                                                <MenuItem Header="{DynamicResource Backlog_Playing}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Playing" />
+                                                                <MenuItem Header="{DynamicResource Backlog_Completed}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Completed" />
+                                                                <MenuItem Header="{DynamicResource Backlog_Later}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Later" />
+                                                                <MenuItem Header="{DynamicResource Backlog_Hidden}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Hidden" />
+                                                                <Separator />
+                                                                <MenuItem Header="{DynamicResource Backlog_None}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="None" />
+                                                            </MenuFlyout>
+                                                        </Button.Flyout>
+                                                    </Button>
+                                                    <Button x:Name="StoreButton" Content="{DynamicResource GameDetails_StoreButton}" Command="{Binding OpenStoreCommand}" IsVisible="{Binding SelectedGame.CanOpenStore}" Classes="secondary" Height="44" AutomationProperties.Name="{DynamicResource GameDetails_StoreButton_Automation}" />
+                                                    <Button x:Name="SteamLibraryButton" Content="{DynamicResource GameDetails_LibraryButton}" Command="{Binding OpenInSteamCommand}" IsVisible="{Binding SelectedGame.CanOpenLibrary}" Classes="secondary" Height="44" AutomationProperties.Name="{DynamicResource GameDetails_LibraryButton_Automation}" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Grid>
                                     </Grid>
-                                    <StackPanel Grid.Column="1" Margin="25,24">
-                                        <TextBlock Text="{DynamicResource Workspace_Ready}" Classes="kicker" />
-                                        <TextBlock Text="{Binding SelectedGame.Title}" AutomationProperties.Name="{Binding SelectedGame.Title}" FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,10" />
-                                        <TextBlock Text="{Binding SelectionReason}" Classes="body" />
-                                        <TextBlock Text="{Binding SelectedGame.OwnershipStatus}" FontSize="12" Margin="0,9,0,15" Classes="body" />
-                                        <WrapPanel>
-                                            <Button Content="{DynamicResource GameDetails_PlayButton}" Command="{Binding LaunchCommand}" Background="#2867D6" Margin="0,0,8,8" AutomationProperties.Name="{DynamicResource GameDetails_PlayButton_Automation}" Classes="primary" ToolTip.Tip="{Binding SelectedGame.LaunchErrorMessage}" x:Name="LaunchButton" IsVisible="{Binding SelectedGame.CanLaunch}" Height="44" MinWidth="116" Padding="18,0" />
-                                            <Button Content="{DynamicResource GameDetails_InstallButton}" Command="{Binding InstallCommand}" Margin="0,0,0,8" AutomationProperties.Name="{DynamicResource GameDetails_InstallButton_Automation}" Classes="secondary" ToolTip.Tip="{Binding SelectedGame.InstallErrorMessage}" x:Name="InstallButton" IsVisible="{Binding !SelectedGame.CanLaunch}" Height="44" MinWidth="116" Padding="18,0" />
-                                        </WrapPanel>
-                                        <StackPanel Margin="0,12,0,0" Spacing="8">
-                                            <TextBlock Text="{DynamicResource Workspace_Backlog}" Classes="kicker" />
-                                            <Button x:Name="BacklogMenuButton" Classes="secondary" HorizontalAlignment="Left" MinWidth="210" AutomationProperties.Name="{DynamicResource Workspace_Backlog}">
-                                                <Grid ColumnDefinitions="*,24">
-                                                    <TextBlock Text="{Binding SelectedBacklogLabel}" />
-                                                    <TextBlock Text="⌄" Grid.Column="1" HorizontalAlignment="Right" />
-                                                </Grid>
-                                                <Button.Flyout>
-                                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                                        <MenuItem Header="{DynamicResource Backlog_WantToPlay}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="WantToPlay" />
-                                                        <MenuItem Header="{DynamicResource Backlog_Playing}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Playing" />
-                                                        <MenuItem Header="{DynamicResource Backlog_Completed}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Completed" />
-                                                        <MenuItem Header="{DynamicResource Backlog_Later}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Later" />
-                                                        <MenuItem Header="{DynamicResource Backlog_Hidden}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="Hidden" />
-                                                        <Separator />
-                                                        <MenuItem Header="{DynamicResource Backlog_None}" Command="{Binding SetBacklogStatusCommand}" CommandParameter="None" />
-                                                    </MenuFlyout>
-                                                </Button.Flyout>
-                                            </Button>
-                                        </StackPanel>
-                                    </StackPanel>
+                                    <Border Grid.Row="1" Background="#0C1119" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="0,1,0,0" Padding="26,16" IsVisible="{Binding SelectedGame.HasFacts}">
+                                        <ItemsControl x:Name="FactList" ItemsSource="{Binding SelectedGame.Facts}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel ItemSpacing="30" LineSpacing="14" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel AutomationProperties.Name="{Binding}">
+                                                        <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                                        <TextBlock Text="{Binding Value}" FontSize="14" FontWeight="SemiBold" Margin="0,3,0,0" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
                                 </Grid>
                             </Border>
-                        </StackPanel>
+                            <Border x:Name="RevealStage" Classes="card" Background="#0C1017" Margin="0,0,0,22" MinHeight="290" IsVisible="{Binding IsRevealing}">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" Margin="20">
+                                    <TextBlock Text="{DynamicResource Status_Drawing}" Classes="kicker" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="RevealText" Text="{Binding RevealTitle}" FontSize="34" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    <Border Background="{DynamicResource DataBarBrush}" Height="3" Width="72" CornerRadius="2" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                         <Border Margin="0,0,0,20" Classes="card" IsVisible="{Binding HasNoMatches}" x:Name="DiscoverEmptyState">
                             <StackPanel Margin="10">
                                 <TextBlock Text="{Binding EmptyTitle}" FontSize="26" FontWeight="SemiBold" />
@@ -161,17 +249,7 @@
                                 <Button Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" HorizontalAlignment="Left" Classes="secondary" />
                             </StackPanel>
                         </Border>
-                        <Grid Margin="0,0,0,20" IsVisible="{Binding !HasNoMatches}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel IsVisible="{Binding HasSuggestions}" x:Name="SuggestionsHeading">
-                                <TextBlock Text="{DynamicResource Workspace_Suggestions}" FontSize="23" FontWeight="SemiBold" />
-                                <TextBlock Text="{DynamicResource Workspace_AvoidRepeats}" FontSize="12" Margin="0,7,16,0" Classes="body" IsVisible="{Binding AvoidRepeats}" />
-                            </StackPanel>
-                            <Button Content="{DynamicResource Workspace_Pick}" Command="{Binding DrawCommand}" Grid.Column="1" Background="#2867D6" Padding="18,0" AutomationProperties.Name="{DynamicResource Filters_DrawButton_Automation}" Classes="primary" x:Name="DrawButton" Height="44" MinWidth="116" />
-                        </Grid>
+                        <TextBlock Text="{DynamicResource Workspace_Suggestions}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,14" IsVisible="{Binding HasSuggestions}" x:Name="SuggestionsHeading" />
                         <ItemsControl ItemsSource="{Binding Suggestions}" IsVisible="{Binding HasSuggestions}" x:Name="SuggestionCards" Margin="0,0,-10,0">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -180,12 +258,13 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Command="{Binding $parent[Window].DataContext.SelectGameCommand}" CommandParameter="{Binding}" Padding="0" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" Margin="0,0,10,8" Classes="secondary gameCard" HorizontalAlignment="Stretch">
+                                    <Button Command="{Binding $parent[Window].DataContext.SelectGameCommand}" CommandParameter="{Binding}" Padding="0" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Highlight}" Margin="0,0,10,8" Classes="secondary gameCard" HorizontalAlignment="Stretch">
                                         <StackPanel>
                                             <controls:CachedArtwork SourcePath="{Binding CoverImagePath}" AllowNetwork="{Binding $parent[Window].DataContext.NetworkEnabled}" Stretch="UniformToFill" Height="122" />
-                                            <StackPanel Margin="14">
+                                            <StackPanel Margin="14" Spacing="5">
                                                 <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Reason}" FontSize="11" Margin="0,6,0,0" Classes="body" />
+                                                <TextBlock Text="{Binding Highlight}" FontSize="12" Foreground="#BBD6FF" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </StackPanel>
                                     </Button>
@@ -194,29 +273,39 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
-                <Grid IsVisible="{Binding IsLibraryPage}" x:Name="LibraryPage">
-                    <ListBox ItemsSource="{Binding VisibleGames}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{DynamicResource Workspace_library}" x:Name="LibraryList">
+                <views:DuelPage x:Name="DuelPage" IsVisible="{Binding IsDuelPage}" Margin="0,0,-16,0" />
+                <views:InsightsPage x:Name="InsightsPage" IsVisible="{Binding IsInsightsPage}" Margin="0,0,-16,0" />
+                <Grid IsVisible="{Binding IsLibraryPage}" x:Name="LibraryPage" RowDefinitions="Auto,*">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12" Margin="0,0,0,12">
+                        <TextBlock Text="{DynamicResource Library_SortLabel}" VerticalAlignment="Center" Classes="body" />
+                        <ComboBox x:Name="SortBox" ItemsSource="{Binding SortChoices.Options}" SelectedItem="{Binding SortChoices.Selected, Mode=TwoWay}" Width="220" AutomationProperties.Name="{DynamicResource Library_SortLabel}" />
+                    </StackPanel>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding VisibleGames}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{DynamicResource Workspace_library}" x:Name="LibraryList" Margin="0,0,-16,0">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Button Command="{Binding $parent[Window].DataContext.SelectGameCommand}" CommandParameter="{Binding}" Padding="0" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" Margin="0,0,10,8" Classes="secondary gameCard" HorizontalAlignment="Stretch">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="144" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <controls:CachedArtwork SourcePath="{Binding CoverImagePath}" AllowNetwork="{Binding $parent[Window].DataContext.NetworkEnabled}" Stretch="UniformToFill" Height="72" />
-                                        <StackPanel Grid.Column="1" Margin="20,10">
-                                            <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Reason}" FontSize="12" Margin="0,7,0,0" Classes="body" />
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding BacklogLabel}" Grid.Column="2" Margin="16" VerticalAlignment="Center" Classes="body" />
-                                    </Grid>
-                                </Button>
+                                <Grid ColumnDefinitions="*,8,Auto" Margin="0,0,16,8">
+                                    <Button Command="{Binding $parent[Window].DataContext.SelectGameCommand}" CommandParameter="{Binding}" Padding="0" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Activity}" Classes="secondary gameCard" HorizontalAlignment="Stretch">
+                                        <Grid ColumnDefinitions="172,*">
+                                            <controls:CachedArtwork SourcePath="{Binding CoverImagePath}" AllowNetwork="{Binding $parent[Window].DataContext.NetworkEnabled}" Stretch="UniformToFill" Height="80" />
+                                            <StackPanel Grid.Column="1" Margin="20,0" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Activity}" IsVisible="{Binding HasActivity}" FontSize="12" Foreground="#CDD8E9" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Reason}" IsVisible="{Binding !HasActivity}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                    <Button Grid.Column="2" Click="OnCardStatusClick" Classes="secondary gameCard status" Classes.classified="{Binding HasStatus}" Width="150" Padding="14,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding StatusActionName}" AutomationProperties.HelpText="{Binding BacklogLabel}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding BacklogLabel}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="⌄" Grid.Column="1" Margin="8,0,0,0" />
+                                        </Grid>
+                                    </Button>
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoMatches}">
+                    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoMatches}">
                         <TextBlock Text="{Binding EmptyTitle}" FontSize="26" />
                         <Button Content="{DynamicResource Workspace_ClearFilters}" Command="{Binding ResetFiltersCommand}" Margin="0,20,0,0" Classes="secondary" />
                     </StackPanel>
@@ -227,17 +316,16 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Button Content="{DynamicResource Workspace_ClearHistory}" Command="{Binding ClearHistoryCommand}" HorizontalAlignment="Right" Margin="0,0,0,18" Classes="secondary" />
-                    <ListBox Grid.Row="1" ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="HistoryList">
+                    <ListBox Grid.Row="1" ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="HistoryList" Margin="0,0,-16,0">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Button Command="{Binding $parent[Window].DataContext.SelectGameCommand}" CommandParameter="{Binding}" Padding="0" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" Margin="0,0,10,8" Classes="secondary gameCard" HorizontalAlignment="Stretch">
-                                    <Grid Margin="16">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Title}" FontSize="16" />
-                                        <TextBlock Text="{Binding Time}" Grid.Column="1" Margin="20,0,0,0" Classes="body" />
+                                <Button Command="{Binding $parent[Window].DataContext.SelectGameCommand}" CommandParameter="{Binding}" Padding="0" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" Margin="0,0,16,8" Classes="secondary gameCard" HorizontalAlignment="Stretch">
+                                    <Grid Margin="16" ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="5">
+                                            <TextBlock Text="{Binding Title}" FontSize="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Outcome}" IsVisible="{Binding HasOutcome}" FontSize="12" Classes="outcome" Classes.played="{Binding WasPlayed}" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Time}" Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center" Classes="body" />
                                     </Grid>
                                 </Button>
                             </DataTemplate>
@@ -246,8 +334,8 @@
                     <TextBlock Grid.Row="1" Text="{DynamicResource Workspace_NoHistory}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasHistory}">
 </TextBlock>
                 </Grid>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsSettingsPage}" x:Name="SettingsPage">
-                    <StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsSettingsPage}" x:Name="SettingsPage" Margin="0,0,-16,0">
+                    <StackPanel Margin="0,0,16,0">
                         <Border Margin="0,0,0,18" Classes="card">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Workspace_Connection}" Classes="kicker" />
@@ -271,7 +359,13 @@
                                 <TextBlock Text="{DynamicResource Workspace_Privacy}" FontSize="23" FontWeight="SemiBold" />
                                 <CheckBox Content="{DynamicResource Workspace_Network}" IsChecked="{Binding NetworkEnabled, Mode=TwoWay}" Classes="check" />
                                 <TextBlock Text="{DynamicResource Workspace_NetworkHelp}" Classes="body" />
-                                <CheckBox Content="{DynamicResource Workspace_AvoidRepeats}" IsChecked="{Binding AvoidRepeats, Mode=TwoWay}" Classes="check" />
+                            </StackPanel>
+                        </Border>
+                        <Border Margin="0,0,0,18" Classes="card">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Settings_DrawTitle}" FontSize="23" FontWeight="SemiBold" />
+                                <CheckBox x:Name="AvoidRepeatsBox" Content="{DynamicResource Workspace_AvoidRepeats}" IsChecked="{Binding AvoidRepeats, Mode=TwoWay}" Classes="check" />
+                                <CheckBox x:Name="RevealBox" Content="{DynamicResource Settings_Reveal}" IsChecked="{Binding RevealAnimation, Mode=TwoWay}" Classes="check" />
                             </StackPanel>
                         </Border>
                         <Border Margin="0,0,0,18" Classes="card">
@@ -302,6 +396,23 @@
                                     <Button x:Name="ExportCsvButton" Content="{DynamicResource Workspace_ExportCsv}" Command="{Binding ExportCsvCommand}" Margin="0,0,10,8" Classes="secondary" />
                                     <Button x:Name="ExportJsonButton" Content="{DynamicResource Workspace_ExportJson}" Command="{Binding ExportJsonCommand}" Margin="0,0,10,8" Classes="secondary" />
                                 </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Margin="0,0,0,18" Classes="card">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Settings_ShortcutsTitle}" FontSize="23" FontWeight="SemiBold" />
+                                <ItemsControl x:Name="ShortcutList" ItemsSource="{Binding Shortcuts}" Margin="0,14,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="140,*" Margin="0,4" AutomationProperties.Name="{Binding}">
+                                                <Border Classes="keycap">
+                                                    <TextBlock Text="{Binding Keys}" FontSize="12" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Description}" VerticalAlignment="Center" Classes="body" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
                         <WrapPanel>

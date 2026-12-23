@@ -75,6 +75,32 @@ public sealed class StoreFilterTests
     }
 
     [Fact]
+    public async Task BacklogFilterChoices_ShouldFollowEveryWayToChangeTheFilter()
+    {
+        using var fixture = await OpenAsync(Library());
+        var viewModel = fixture.ViewModel;
+        viewModel.BacklogFilterChoices.Selected!.Value.Should().Be("active");
+        viewModel.BacklogFilterChoices.Options.Should().OnlyHaveUniqueItems().And.HaveCount(7);
+
+        Choose(viewModel.BacklogFilterChoices, "completed");
+        viewModel.BacklogFilter.Should().Be("completed");
+        fixture.Titles().Should().BeEmpty();
+
+        await fixture.ChangeLanguageAsync("pt-BR");
+        viewModel.BacklogFilter.Should().Be("completed", "new labels do not mean a new choice");
+        viewModel.BacklogFilterChoices.Selected!.Label.Should().Be("Concluído");
+
+        viewModel.SetBacklogFilterCommand.Execute("want");
+        viewModel.BacklogFilterChoices.Selected!.Value.Should().Be("want");
+        viewModel.ResetFiltersCommand.Execute(null);
+        viewModel.BacklogFilterChoices.Selected!.Value.Should().Be("active");
+        fixture.Titles().Should().HaveCount(3);
+        viewModel.NavigateCommand.Execute("insights");
+        viewModel.OpenInsightCommand.Execute(viewModel.Insights!.PlaytimeBars[0]);
+        viewModel.BacklogFilterChoices.Selected!.Value.Should().Be("all", "the report counts games of every status");
+    }
+
+    [Fact]
     public async Task TermChoices_ShouldKeepAnActiveFilterThatLeftTheLibrary()
     {
         using var fixture = await OpenAsync(Library());

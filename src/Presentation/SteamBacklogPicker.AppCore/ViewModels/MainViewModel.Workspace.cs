@@ -3,6 +3,7 @@ using System.Threading;
 using Domain;
 using Domain.Selection;
 using SteamBacklogPicker.UI.Services.Library;
+using SteamBacklogPicker.UI.Services.Localization;
 using SteamBacklogPicker.UI.Services.Preferences;
 using SteamBacklogPicker.UI.Services.Store;
 
@@ -47,6 +48,9 @@ public sealed partial class MainViewModel
     /// <summary>Order of the library page. Remembered between sessions.</summary>
     public ChoiceList<LibrarySort> SortChoices { get; private set; } = null!;
 
+    /// <summary>Statuses that <see cref="BacklogFilter"/> accepts.</summary>
+    public ChoiceList<string> BacklogFilterChoices { get; private set; } = null!;
+
     public ObservableCollection<HistoryRow> History { get; } = new SnapshotCollection<HistoryRow>();
     public IReadOnlyList<LibraryCardViewModel> VisibleGames => _visibleGames;
     public IReadOnlyList<LibraryCardViewModel> Suggestions => _suggestions;
@@ -77,6 +81,8 @@ public sealed partial class MainViewModel
             foreach (var property in new[] { nameof(IsDiscoverPage), nameof(IsLibraryPage), nameof(IsHistoryPage), nameof(IsSettingsPage),
                 nameof(IsInsightsPage), nameof(IsDuelPage), nameof(ShowsFilters), nameof(PageTitle), nameof(PageSubtitle) })
                 OnPropertyChanged(property);
+            // Another game can be selected on other pages, and the result of a duel acts on the selected game.
+            if (IsDuelFinished) EndDuel();
             UpdateInsights();
         }
     }
@@ -84,7 +90,16 @@ public sealed partial class MainViewModel
     public string PageSubtitle => L("Workspace_" + ActivePage + "_Subtitle");
     public string SearchText { get => _searchText; set { if (SetProperty(ref _searchText, value ?? "")) UpdateEligibilitySummary(); } }
     public string OwnershipFilter { get => _ownershipFilter; set { if (SetProperty(ref _ownershipFilter, value)) UpdateEligibilitySummary(); } }
-    public string BacklogFilter { get => _backlogFilter; set { if (SetProperty(ref _backlogFilter, value)) UpdateEligibilitySummary(); } }
+    public string BacklogFilter
+    {
+        get => _backlogFilter;
+        set
+        {
+            if (!SetProperty(ref _backlogFilter, value)) return;
+            BacklogFilterChoices.Select(value);
+            UpdateEligibilitySummary();
+        }
+    }
     public bool AvoidRepeats
     {
         get => _avoidRepeats;
@@ -133,7 +148,12 @@ public sealed partial class MainViewModel
         get => _synchronization?.NetworkEnabled ?? false;
         set { if (_synchronization is null) return; _synchronization.NetworkEnabled = value; OnPropertyChanged(); }
     }
-    public string SelectionReason => _selectedGameEntry is null ? "" : ReasonFor(_selectedGameEntry);
+    public string SelectionReason => _selectedGameEntry switch
+    {
+        null => "",
+        { InstallState: InstallState.Installed } game => L("Workspace_ReasonInstalled") + GameTextFormatter.Separator + OriginOf(game),
+        var game => OriginOf(game),
+    };
     public string SelectedBacklogLabel => _selectedGameEntry?.SteamAppId is uint id ? StatusLabel(_backlog.GetStatus(_accountId, id)) : "";
     public string EmptyTitle => L(HasLibrary ? "Workspace_NoMatches" : "Workspace_NoLibrary");
     public string EmptyDescription => L(HasLibrary ? "Workspace_NoMatchesHelp" : "Workspace_NoLibraryHelp");
@@ -150,7 +170,8 @@ public sealed partial class MainViewModel
             SavePreference(preferences => preferences with { LibrarySort = sort });
             UpdateEligibilitySummary();
         });
-        RebuildSortChoices();
+        BacklogFilterChoices = new ChoiceList<string>(filter => BacklogFilter = filter);
+        RebuildWorkspaceChoices();
         _synchronization = _libraryService as ILibrarySynchronization;
         if (_synchronization is not null)
         {
@@ -158,7 +179,7 @@ public sealed partial class MainViewModel
             _synchronization.SnapshotChanged += OnSnapshotChanged;
             _synchronization.StatusChanged += OnSyncStatusChanged;
         }
-        NavigateCommand = new RelayCommand(value => { if (value is string page && page is "discover" or "library" or "insights" or "duel" or "history" or "settings") ActivePage = page; });
+        NavigateCommand = new RelayCommand(value => { if (value is string page && Pages.Contains(page)) ActivePage = page; });
         SelectGameCommand = new RelayCommand(value =>
         {
             var id = value switch
@@ -264,14 +285,28 @@ public sealed partial class MainViewModel
     private void ReplaceFilters(SelectionFilters filters, string backlogFilter)
     {
         _searchText = ""; _ownershipFilter = "all"; _backlogFilter = backlogFilter;
+        BacklogFilterChoices.Select(backlogFilter);
         Preferences.ReplaceFilters(filters);
         OnPropertyChanged(nameof(SearchText)); OnPropertyChanged(nameof(OwnershipFilter)); OnPropertyChanged(nameof(BacklogFilter));
         UpdateEligibilitySummary();
     }
 
-    private void RebuildSortChoices() => SortChoices.Replace(
-        Enum.GetValues<LibrarySort>().Select(sort => new Choice<LibrarySort>(sort, L("Sort_" + sort))),
-        _userPreferences.Current.LibrarySort);
+    private void RebuildWorkspaceChoices()
+    {
+        SortChoices.Replace(
+            Enum.GetValues<LibrarySort>().Select(sort => new Choice<LibrarySort>(sort, L("Sort_" + sort))),
+            _userPreferences.Current.LibrarySort);
+        BacklogFilterChoices.Replace(new Choice<string>[]
+        {
+            new("active", L("Workspace_Active")),
+            new("all", L("Workspace_AllStates")),
+            new("want", StatusLabel(BacklogStatus.WantToPlay)),
+            new("playing", StatusLabel(BacklogStatus.Playing)),
+            new("completed", StatusLabel(BacklogStatus.Completed)),
+            new("later", StatusLabel(BacklogStatus.Later)),
+            new("hidden", StatusLabel(BacklogStatus.Hidden)),
+        }, BacklogFilter);
+    }
 
     private void PopulateCards(IReadOnlyList<GameEntry> games)
     {
@@ -303,10 +338,21 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(Suggestions)); OnPropertyChanged(nameof(HasSuggestions));
     }
 
-    private string ReasonFor(GameEntry game) => game.InstallState == InstallState.Installed ? L("Workspace_ReasonInstalled")
-        : game.OwnershipType == OwnershipType.FamilyShared ? L("Workspace_ReasonFamily")
-        : game.OwnershipType == OwnershipType.Owned ? L("Workspace_ReasonOwned") : L("Workspace_ReasonLocal");
+    private string ReasonFor(GameEntry game) => game.InstallState == InstallState.Installed ? L("Workspace_ReasonInstalled") : OriginOf(game);
+    private string OriginOf(GameEntry game) => L(game.OwnershipType switch
+    {
+        OwnershipType.FamilyShared => "Workspace_ReasonFamily",
+        OwnershipType.Owned => "Workspace_ReasonOwned",
+        _ => "Workspace_ReasonLocal",
+    });
     private string StatusLabel(BacklogStatus status) => L("Backlog_" + status);
+
+    /// <summary>Statuses in the order menus show them. "None" comes last because it undoes the others.</summary>
+    public IReadOnlyList<Choice<BacklogStatus>> StatusChoices => new[]
+    {
+        BacklogStatus.WantToPlay, BacklogStatus.Playing, BacklogStatus.Completed, BacklogStatus.Later, BacklogStatus.Hidden, BacklogStatus.None,
+    }.Select(status => new Choice<BacklogStatus>(status, StatusLabel(status))).ToArray();
+
     private void PreviewSelection(GameEntry game)
     {
         _selectedGameEntry = game;
@@ -364,7 +410,7 @@ public sealed partial class MainViewModel
     }
     private HistoryRow DescribeDraw(BacklogHistory draw)
     {
-        var time = draw.SelectedAt.ToLocalTime().ToString("g");
+        var time = _text.DateAndTime(draw.SelectedAt);
         if (!_gamesById.TryGetValue(GameIdentifier.ForSteam(draw.AppId), out var game) || game.PlayState == PlayState.Unknown)
             return new HistoryRow(draw.AppId, draw.Title, time);
         var played = WasPlayedAfter(game, draw);
@@ -388,8 +434,8 @@ public sealed partial class MainViewModel
     }
     private void NotifyWorkspaceLocalization()
     {
-        foreach (var property in new[] { nameof(PageTitle), nameof(PageSubtitle), nameof(AccountSummary), nameof(SyncSummary), nameof(LastSyncSummary) }) OnPropertyChanged(property);
-        RebuildSortChoices(); RefreshDuel(accountChanged: false); InvalidateInsights();
+        foreach (var property in new[] { nameof(PageTitle), nameof(PageSubtitle), nameof(AccountSummary), nameof(SyncSummary), nameof(LastSyncSummary), nameof(Shortcuts) }) OnPropertyChanged(property);
+        RebuildWorkspaceChoices(); RefreshDuel(accountChanged: false); InvalidateInsights();
         NotifySelectionChanged(); NotifyLibraryChanged();
     }
     private sealed class CardContent(MainViewModel owner) : ICardContent
@@ -405,7 +451,8 @@ public sealed partial class MainViewModel
         }
         public string Activity(GameEntry game) => owner._text.Activity(game, owner.Now);
         public string Description(GameEntry game) => owner._text.Description(game);
-        public string StatusLabel(BacklogStatus status) => owner.StatusLabel(status);
+        // A row without a status invites to pick one instead of repeating "unsorted" down the whole list.
+        public string StatusLabel(BacklogStatus status) => status == BacklogStatus.None ? owner.L("Library_Classify") : owner.StatusLabel(status);
         public string StatusActionName(GameEntry game) => owner._localizationService.GetString("Library_StatusAutomation", game.Title);
     }
     private void Dispatch(Action action)

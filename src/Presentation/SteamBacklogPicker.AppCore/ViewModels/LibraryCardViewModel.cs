@@ -44,6 +44,9 @@ public sealed class LibraryCardViewModel
 
     public bool HasDescription => Description.Length > 0;
 
+    public bool HasStatus => Status != BacklogStatus.None;
+
+    /// <summary>Label of the button that changes the backlog status.</summary>
     public string BacklogLabel => _content.StatusLabel(Status);
 
     /// <summary>Accessible name of the button that changes the backlog status.</summary>

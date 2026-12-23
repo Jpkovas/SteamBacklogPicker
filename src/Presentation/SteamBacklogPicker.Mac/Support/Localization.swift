@@ -318,7 +318,19 @@ struct Localization {
         "GameDetails_LibraryButton_Automation": "Abrir o jogo na biblioteca do Steam",
         "GameLaunch_LaunchUnavailable": "Não há informações para abrir este jogo.",
         "GameLaunch_InstallUnavailable": "Não há informações para instalar este jogo.",
-        "GameLaunch_ActionUnavailable": "Esta ação não está disponível para o jogo selecionado."
+        "GameLaunch_ActionUnavailable": "Esta ação não está disponível para o jogo selecionado.",
+        "Settings_DrawTitle": "Sorteio",
+        "Settings_ShortcutsTitle": "Atalhos de teclado",
+        "Shortcut_Pages": "Abrir as páginas, na ordem do menu",
+        "Shortcut_Draw": "Sortear um jogo",
+        "Shortcut_Search": "Buscar na biblioteca",
+        "Shortcut_Sync": "Sincronizar a biblioteca",
+        "Shortcut_DuelPick": "Escolher um lado no duelo",
+        "Shortcut_DuelUndo": "Voltar uma escolha no duelo",
+        "Shortcut_Dismiss": "Fechar os filtros e cancelar a conexão em andamento",
+        "Shortcut_KeysPages": "Ctrl + 1 a 6",
+        "Duel_Details": "Ver detalhes",
+        "Library_Classify": "Classificar"
     ]
 
     private static let english: [String: String] = [
@@ -626,7 +638,19 @@ struct Localization {
         "GameDetails_LibraryButton_Automation": "Open the game in the Steam library",
         "GameLaunch_LaunchUnavailable": "There is no launch information for this game.",
         "GameLaunch_InstallUnavailable": "There is no installation information for this game.",
-        "GameLaunch_ActionUnavailable": "This action is not available for the selected game."
+        "GameLaunch_ActionUnavailable": "This action is not available for the selected game.",
+        "Settings_DrawTitle": "Draws",
+        "Settings_ShortcutsTitle": "Keyboard shortcuts",
+        "Shortcut_Pages": "Open the pages, in menu order",
+        "Shortcut_Draw": "Draw a game",
+        "Shortcut_Search": "Search the library",
+        "Shortcut_Sync": "Sync the library",
+        "Shortcut_DuelPick": "Pick a side in a duel",
+        "Shortcut_DuelUndo": "Take back a choice in a duel",
+        "Shortcut_Dismiss": "Close the filters and cancel a connection in progress",
+        "Shortcut_KeysPages": "Ctrl + 1 to 6",
+        "Duel_Details": "See details",
+        "Library_Classify": "Set status"
     ]
 
     static func text(_ key: String, language: AppLanguage) -> String {

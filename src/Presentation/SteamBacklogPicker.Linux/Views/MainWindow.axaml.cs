@@ -1,9 +1,13 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using QRCoder;
 using SteamBacklogPicker.Linux.Controls;
+using SteamBacklogPicker.UI.Services.Library;
 using SteamBacklogPicker.UI.ViewModels;
 
 namespace SteamBacklogPicker.Linux.Views;
@@ -14,6 +18,7 @@ public partial class MainWindow : Window
     private Bitmap? _qrBitmap;
     private string? _renderedQrChallenge;
     private readonly CancellationTokenSource _viewLifetime = new();
+    private Key _pressedKey = Key.None;
 
     public MainWindow()
     {
@@ -21,6 +26,10 @@ public partial class MainWindow : Window
         DataContextChanged += OnDataContextChanged;
         Opened += OnOpened;
         KeyDown += OnKeyDown;
+        // Tunnelling, because focus navigation would otherwise take the arrows first.
+        AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, _) => _pressedKey = Key.None, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => _pressedKey = Key.None;
     }
 
     public MainWindow(MainViewModel viewModel) : this() => DataContext = viewModel;
@@ -45,15 +54,24 @@ public partial class MainWindow : Window
     {
         var token = _viewLifetime.Token;
         var reduced = await MotionPreferences.PrefersReducedMotionAsync(token);
-        if (!token.IsCancellationRequested) Classes.Set("motion-enabled", !reduced);
+        if (token.IsCancellationRequested) return;
+        Classes.Set("motion-enabled", !reduced);
+        if (_viewModel is { } viewModel) viewModel.IsMotionAllowed = !reduced;
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.QrChallengeUrl)) UpdateQrCode();
-        if (e.PropertyName == nameof(MainViewModel.ActivePage) && _viewModel is { } viewModel)
-            viewModel.AdvancedFilters = false;
+        if (_viewModel is not { } viewModel) return;
+        if (e.PropertyName == nameof(MainViewModel.ActivePage)) viewModel.AdvancedFilters = false;
+        // In a small window the draw would otherwise happen below the fold.
+        if (e.PropertyName == nameof(MainViewModel.IsRevealing) && viewModel.IsRevealing) ScrollTo(RevealText, margin: 90);
+        if (e.PropertyName == nameof(MainViewModel.IsDrawing) && !viewModel.IsDrawing) ScrollTo(HeroActions);
     }
+
+    // Posted, so the control already has its place in the new layout.
+    private static void ScrollTo(Control control, double margin = 0) => Dispatcher.UIThread.Post(
+        () => control.BringIntoView(new Rect(control.Bounds.Size).Inflate(new Thickness(0, margin))), DispatcherPriority.Background);
 
     private void UpdateQrCode()
     {
@@ -81,27 +99,44 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
+    {
+        var isRepeat = _pressedKey == e.Key;
+        _pressedKey = e.Key;
+        if (_viewModel is not { IsDuelPage: true } viewModel || e.KeyModifiers != KeyModifiers.None) return;
+        // Holding a key would otherwise decide a whole duel at once.
+        if (isRepeat && e.Key is Key.Left or Key.Right or Key.Back or Key.Enter or Key.Space) e.Handled = true;
+        else if (e.Key is Key.Left or Key.Right or Key.Back) e.Handled = viewModel.RunShortcut(e.Key.ToString(), control: false);
+    }
+
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (_viewModel is not { } viewModel) return;
-        if (e.Key == Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        var control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (e.Key == Key.F && control)
         {
             viewModel.NavigateCommand.Execute("library");
             SearchBox.Focus();
             SearchBox.SelectAll();
             e.Handled = true;
         }
-        else if (e.Key == Key.F5)
+        else e.Handled = viewModel.RunShortcut(e.Key.ToString(), control);
+    }
+
+    private void OnCardStatusClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: LibraryCardViewModel card } button || _viewModel is not { } viewModel) return;
+        // Built on demand: a menu per row would multiply the cost of scrolling a large library.
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        foreach (var choice in viewModel.StatusChoices)
         {
-            if (viewModel.RefreshCommand.CanExecute(null)) viewModel.RefreshCommand.Execute(null);
-            e.Handled = true;
+            if (choice.Value == BacklogStatus.None) menu.Items.Add(new Separator());
+            var item = new MenuItem { Header = choice.Label, ToggleType = MenuItemToggleType.Radio, IsChecked = choice.Value == card.Status };
+            item.Click += (_, _) => viewModel.SetBacklogStatus(card, choice.Value);
+            menu.Items.Add(item);
         }
-        else if (e.Key == Key.Escape)
-        {
-            viewModel.AdvancedFilters = false;
-            if (viewModel.IsSyncBusy) viewModel.CancelSyncCommand.Execute(null);
-            e.Handled = true;
-        }
+
+        menu.ShowAt(button);
     }
 
     protected override void OnClosed(EventArgs e)

@@ -105,6 +105,46 @@ public sealed class DuelTests
     }
 
     [Fact]
+    public async Task DuelResult_ShouldEndWithThePageWhileARunningDuelWaits()
+    {
+        using var fixture = await OpenAsync(Library(4));
+        var vm = fixture.ViewModel;
+        vm.NavigateCommand.Execute("duel");
+        vm.StartDuelCommand.Execute(null);
+        vm.ChooseDuelCommand.Execute("left");
+        vm.NavigateCommand.Execute("library");
+        vm.NavigateCommand.Execute("duel");
+        vm.DuelProgress.Should().Be("Semifinals, match 2 of 2", "looking something up should not cost the bracket");
+
+        vm.ChooseDuelCommand.Execute("left");
+        vm.ChooseDuelCommand.Execute("left");
+        var champion = vm.DuelChampion!;
+        vm.SelectGameCommand.Execute(champion);
+
+        vm.IsDiscoverPage.Should().BeTrue();
+        vm.SelectedGame.Title.Should().Be(champion.Title);
+        vm.IsDuelIdle.Should().BeTrue("the play button of a stale result would launch whatever is selected now");
+    }
+
+    [Fact]
+    public async Task DuelResult_ShouldEndWhenAnotherGameTakesTheSelection()
+    {
+        var games = Library(3).Select(game => game with { InstallState = InstallState.Installed }).ToArray();
+        using var fixture = await OpenAsync(games);
+        var vm = fixture.ViewModel;
+        vm.Preferences.RequireInstalled = true;
+        vm.NavigateCommand.Execute("duel");
+        vm.StartDuelCommand.Execute(null);
+        vm.ChooseDuelCommand.Execute("left");
+        var champion = vm.DuelChampion!.AppId;
+
+        await fixture.RefreshAsync(games.Select(game => game.SteamAppId == champion ? game with { InstallState = InstallState.Available } : game).ToArray());
+
+        vm.SelectedGame.Title.Should().NotBe($"Game {champion:D2}", "the champion no longer fits the filters");
+        vm.IsDuelIdle.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Duel_ShouldKeepTheChampionEvenWhenTheHistoryCannotBeSaved()
     {
         using var fixture = await OpenAsync(Library(2));
