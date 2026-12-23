@@ -94,6 +94,19 @@ final class SteamFamilySessionTests: XCTestCase {
         XCTAssertEqual(steam.questions(.familyApps).count, 1)
     }
 
+    func testFileOfTheFamilyNeverHoldsTheLogin() async throws {
+        let session = makeSession()
+        _ = try await session.connect { _ in }
+        _ = await session.evidence(for: FakeSteam.me, language: "english", online: true)
+
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let written = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
+
+        XCTAssertTrue(written.contains("Shared"))
+        let login = [FakeSteam.Answer.token(of: FakeSteam.me), "never used", "s.team", "cmVxdWVzdA", "18446744073709551615"]
+        XCTAssertEqual(login.filter(written.contains), [], "The token, the refresh token, the code and the two numbers behind it.")
+    }
+
     func testOnlyTheConnectedAccountAsksAndOnlyWithTheNetwork() async throws {
         let session = makeSession()
         steam.on(.pollLogin, .approval(of: FakeSteam.relative))
