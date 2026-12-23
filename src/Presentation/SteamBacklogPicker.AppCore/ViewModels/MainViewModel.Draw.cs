@@ -122,14 +122,14 @@ public sealed partial class MainViewModel
             }
         }
         var account = _accountId;
-        var version = _libraryVersion;
 
         try
         {
             IsDrawing = true;
             SetStatus(loc => loc.GetString("Status_Drawing"));
             await Task.Yield();
-            if (_vmDisposed || account != _accountId || version != _libraryVersion) return;
+            if (_vmDisposed || account != _accountId) return;
+            var version = _libraryVersion;
             var now = Now;
             var candidates = FindDrawCandidates(_selectionEngine.FilterGames(FilterWorkspaceGames()), now);
             if (AvoidRepeats)
@@ -147,7 +147,7 @@ public sealed partial class MainViewModel
             var games = Array.ConvertAll(candidates, candidate => candidate.Game);
             var weights = Preferences.DrawMode == DrawMode.Curated ? WeighCandidates(candidates, now) : null;
             // Both services persist decisions. Keep their file flushes off the dispatcher,
-            // then publish only while the initiating account/snapshot is still current.
+            // then publish only while the initiating account is still current.
             var token = _lifetime.Token;
             var game = await Task.Run(() =>
             {
@@ -156,12 +156,12 @@ public sealed partial class MainViewModel
                 _backlog.RecordDraw(account, selected);
                 return selected;
             }, token).ConfigureAwait(true);
-            if (_vmDisposed || account != _accountId || version != _libraryVersion) return;
+            if (_vmDisposed || account != _accountId) return;
             _drawnCycle.Add(game.Id);
             await RevealAsync(games, game, token).ConfigureAwait(true);
             if (_vmDisposed || account != _accountId) return;
             RefreshHistory();
-            // A sync can finish during the suspense. The result stands unless it no longer fits the filters.
+            // A sync can finish at any moment of a draw. The result stands unless it no longer fits the filters.
             if (version != _libraryVersion)
             {
                 if (_eligibleGames.FirstOrDefault(candidate => candidate.Id == game.Id) is not { } current) return;

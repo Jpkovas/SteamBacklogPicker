@@ -281,7 +281,7 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
 
         await action.Should().ThrowAsync<OperationCanceledException>();
         fixture.Latest.Games.Should().BeEmpty();
-        fixture.Service.Status.Error.Should().Be("steam_profile_changed_during_refresh");
+        fixture.Service.Status.Problem.Should().Be(SyncProblem.ProfileChanged);
         fixture.Service.Status.IsBusy.Should().BeFalse();
     }
 
@@ -419,7 +419,7 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
         await fixture.RefreshAsync();
 
         fixture.Latest.Games.Select(game => game.SteamAppId).Should().Equal(10u);
-        fixture.Service.Status.Error.Should().Be("family_response_identity_mismatch");
+        fixture.Service.Status.Problem.Should().Be(SyncProblem.FamilyUnavailable);
     }
 
     [Fact]
@@ -433,13 +433,39 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
         });
         await fixture.RefreshAsync();
         fixture.Latest.Games.Single(game => game.SteamAppId == 20).OwnershipType.Should().Be(OwnershipType.Unknown);
-        fixture.Service.Status.Error.Should().Be("offline");
+        fixture.Service.Status.Problem.Should().Be(SyncProblem.FamilyUnavailable);
 
         fixture.Family.Snapshot = (id, language, _, _) => Task.FromResult(Family(id, language, []));
         await fixture.RefreshAsync();
 
         fixture.Latest.Games.Select(game => game.SteamAppId).Should().Equal(10u);
-        fixture.Service.Status.Error.Should().BeNull();
+        fixture.Service.Status.Problem.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetLibraryAsync_ShouldKeepTheLastFamilyInPlaceUntilSteamAnswersAgain()
+    {
+        using var fixture = new Fixture();
+        fixture.Family.Identity = new(AccountA, "test-account");
+        fixture.Family.Snapshot = (id, language, _, _) => Task.FromResult(Family(id, language, [Shared(20), Shared(30)]));
+        (await fixture.RefreshAsync()).Select(game => game.SteamAppId).Should().Equal([10u], "an empty screen gets what the files say at once");
+        fixture.Latest.Games.Should().HaveCount(3);
+        fixture.Snapshots.Clear();
+
+        fixture.Family.Snapshot = (id, language, mode, _) => Task.FromResult(Family(id, language,
+            mode == CatalogNetworkMode.Offline ? [Shared(20), Shared(30)] : [Shared(20)]));
+        var games = await fixture.RefreshAsync();
+
+        games.Select(game => game.SteamAppId).Should().BeEquivalentTo([10u, 20u, 30u]);
+        fixture.Snapshots.Should().OnlyContain(snapshot => snapshot.Games.Any(game => game.SteamAppId == 20));
+        fixture.Latest.Games.Select(game => game.SteamAppId).Should().BeEquivalentTo([10u, 20u]);
+
+        fixture.Family.Snapshot = (id, language, mode, _) => Task.FromResult(mode == CatalogNetworkMode.Offline
+            ? Family(id, language, [Shared(20)])
+            : Family(id, language, []) with { HasFamily = false });
+        await fixture.RefreshAsync();
+
+        fixture.Latest.Games.Select(game => game.SteamAppId).Should().Equal([10u], "the account left its family");
     }
 
     [Fact]
@@ -489,8 +515,150 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
         fixture.Service.Status.Generation.Should().Be(generation);
         fixture.Service.Status.QrChallengeUrl.Should().BeNull();
         fixture.Service.Status.IsBusy.Should().BeFalse();
-        fixture.Service.Status.Message.Should().Contain("cancelada").And.NotContain("Aguardando");
+        fixture.Service.Status.Stage.Should().Be(SyncStage.Canceled);
         Directory.GetFiles(fixture.Directory).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(SteamLoginException.ExpiredCode, SyncProblem.LoginExpired)]
+    [InlineData("steam_login_failed", SyncProblem.LoginFailed)]
+    public async Task ConnectAsync_ShouldTellWhyTheLoginFailedAndStopWaiting(string code, SyncProblem problem)
+    {
+        using var fixture = new Fixture();
+        fixture.Family.Login = (progress, _) =>
+        {
+            progress!.Report(new(SteamLoginStage.AwaitingQrApproval, "https://s.team/q/test-ephemeral"));
+            throw new SteamLoginException(code);
+        };
+
+        Func<Task> action = () => fixture.Service.ConnectAsync();
+
+        await action.Should().ThrowAsync<SteamLoginException>();
+        var status = fixture.Service.Status;
+        (status.Problem, status.Stage, status.IsBusy, status.IsConnected, status.QrChallengeUrl)
+            .Should().Be((problem, SyncStage.LocalOnly, false, false, null));
+    }
+
+    [Fact]
+    public async Task DisconnectAsync_ShouldKeepTellingThatTheFamilyListStayedOnTheDisk()
+    {
+        using var fixture = new Fixture();
+        await fixture.Service.ConnectAsync();
+        fixture.Family.Logout = () =>
+        {
+            fixture.Family.Identity = null;
+            throw new IOException("in use");
+        };
+
+        await fixture.Service.DisconnectAsync();
+        (fixture.Service.Status.Problem, fixture.Service.Status.Stage).Should().Be((SyncProblem.FamilyNotForgotten, SyncStage.SignedOut));
+        fixture.Service.Status.IsConnected.Should().BeFalse();
+
+        await fixture.RefreshAsync();
+        (fixture.Service.Status.Problem, fixture.Service.Status.Stage).Should().Be((SyncProblem.FamilyNotForgotten, SyncStage.Ready));
+
+        // The next answer replaces that list.
+        await fixture.Service.ConnectAsync();
+        fixture.Service.Status.Problem.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DisconnectAsync_ShouldNotClaimAnEndedSessionWhenItIsStillThere()
+    {
+        using var fixture = new Fixture();
+        await fixture.Service.ConnectAsync();
+        fixture.Family.Logout = () => throw new InvalidOperationException("still connected");
+
+        Func<Task> action = () => fixture.Service.DisconnectAsync();
+
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        fixture.Service.Status.IsConnected.Should().BeTrue();
+        fixture.Service.Status.Problem.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetLibraryAsync_ShouldTellWhenSteamDidNotAnswerAboutTheNames()
+    {
+        using var fixture = new Fixture();
+        fixture.Catalog.Fetch = (ids, _, mode, _) => Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(
+            mode == CatalogNetworkMode.Offline ? EmptyMetadata() : ids.ToDictionary(id => id, id => new CatalogLookupResult(id, CatalogLookupStatus.Unavailable)));
+
+        await fixture.RefreshAsync();
+
+        (fixture.Service.Status.Problem, fixture.Service.Status.Stage).Should().Be((SyncProblem.NamesUnavailable, SyncStage.Partial));
+        fixture.Latest.Games.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task GetLibraryAsync_ShouldCompleteTheListBeforeConfirmingWhatIsKnown()
+    {
+        using var fixture = new Fixture(new TimestampTimeProvider());
+        fixture.Local.Games = [Game(10), Game(20, "App 20"), Game(30), Game(40) with { ProductCategory = ProductCategory.Unknown }];
+        var steps = new ConcurrentQueue<(SyncStage Stage, int Done, int Total, string Asked, bool IsNamed)>();
+        fixture.Catalog.Fetch = (ids, language, mode, _) =>
+        {
+            if (mode == CatalogNetworkMode.Offline) return Task.FromResult(EmptyMetadata());
+            var status = fixture.Service.Status;
+            steps.Enqueue((status.Stage, status.NamesDone, status.NamesTotal, string.Join(' ', ids),
+                fixture.Latest.Games.Single(game => game.SteamAppId == 20).Title == "Name 20"));
+            return Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(ids.ToDictionary(id => id,
+                id => new CatalogLookupResult(id, CatalogLookupStatus.Found, new CatalogItem { AppId = id, Name = "Name " + id, Language = language, ProductType = "game" })));
+        };
+
+        await fixture.RefreshAsync();
+
+        steps.Should().Equal(
+            (SyncStage.Names, 0, 2, "20 40", false),
+            (SyncStage.Confirming, 0, 2, "10 30", true));
+        fixture.Service.Status.Stage.Should().Be(SyncStage.Ready);
+    }
+
+    [Fact]
+    public async Task GetLibraryAsync_ShouldAskNoMoreWhenSteamDoesNotAnswer()
+    {
+        using var fixture = new Fixture();
+        fixture.Local.Games = Enumerable.Range(1, 100).Select(id => Game((uint)id)).ToArray();
+        fixture.Catalog.Fetch = (ids, language, mode, _) => Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(ids.ToDictionary(id => id,
+            id => mode == CatalogNetworkMode.Online ? new CatalogLookupResult(id, CatalogLookupStatus.Unavailable, ErrorCode: CatalogLookupResult.NotAsked)
+                : new CatalogLookupResult(id, CatalogLookupStatus.Found, new CatalogItem { AppId = id, Name = "Old name " + id, Language = language, ProductType = "game" }, true, true)));
+
+        await fixture.RefreshAsync();
+
+        fixture.Catalog.Calls.Select(call => (call.Mode, call.Ids.Length)).Should().Equal(
+            (CatalogNetworkMode.Offline, 100), (CatalogNetworkMode.Online, 20),
+            (CatalogNetworkMode.Offline, 20), (CatalogNetworkMode.Offline, 20), (CatalogNetworkMode.Offline, 20), (CatalogNetworkMode.Offline, 20));
+        fixture.Latest.Games.Should().HaveCount(100).And.OnlyContain(game => game.Title.StartsWith("Old name "));
+        (fixture.Service.Status.Problem, fixture.Service.Status.Stage).Should().Be((SyncProblem.NamesUnavailable, SyncStage.Partial));
+    }
+
+    [Fact]
+    public async Task GetLibraryAsync_ShouldEndWhenSomethingUnexpectedHappens()
+    {
+        using var fixture = new Fixture();
+        fixture.Family.Snapshot = (_, _, _, _) => throw new InvalidOperationException("a detail for nobody");
+
+        await fixture.RefreshAsync();
+
+        (fixture.Service.Status.Problem, fixture.Service.Status.Stage, fixture.Service.Status.IsBusy).Should().Be((SyncProblem.Unexpected, SyncStage.Partial, false));
+        fixture.Latest.Games.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task NetworkEnabled_ShouldTellWhenTheChoiceCouldNotBeSaved()
+    {
+        using var fixture = new Fixture();
+        var occupied = Path.Combine(fixture.Directory, "occupied");
+        await File.WriteAllTextAsync(occupied, "");
+        using var service = new CatalogLibraryService(fixture.Local, fixture.Profile, fixture.Catalog, fixture.Family, occupied);
+
+        service.NetworkEnabled = false;
+        service.NetworkEnabled.Should().BeFalse("the choice counts until the app closes");
+        service.Status.Problem.Should().Be(SyncProblem.NetworkChoiceNotSaved);
+
+        using var idle = new IdleWaiter(service);
+        await service.GetLibraryAsync();
+        await idle.Task.WaitAsync(Timeout);
+        (service.Status.Problem, service.Status.Stage).Should().Be((SyncProblem.NetworkChoiceNotSaved, SyncStage.LocalOnly));
     }
 
     [Fact]
@@ -632,7 +800,13 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
         public Func<IProgress<SteamLoginProgress>?, CancellationToken, Task<SteamSessionIdentity>>? Login { get; set; }
         public async Task<SteamSessionIdentity> LoginWithQrAsync(IProgress<SteamLoginProgress>? progress = null, CancellationToken cancellationToken = default)
             => Identity = await (Login?.Invoke(progress, cancellationToken) ?? Task.FromResult(new SteamSessionIdentity(AccountA, "test-account")));
-        public Task LogoutAsync(CancellationToken cancellationToken = default) { Identity = null; return Task.CompletedTask; }
+        public Action? Logout { get; set; }
+        public Task LogoutAsync(CancellationToken cancellationToken = default)
+        {
+            if (Logout is null) Identity = null;
+            else Logout();
+            return Task.CompletedTask;
+        }
         public Task<FamilySnapshot> GetFamilySnapshotAsync(ulong steamId, string language = "english", CatalogNetworkMode mode = CatalogNetworkMode.Offline, CancellationToken cancellationToken = default)
         {
             Calls.Enqueue(new(steamId, language, mode));

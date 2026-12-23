@@ -151,25 +151,9 @@ public sealed class SteamLibraryProvider : IGameLibraryProvider
         return ordered;
     }
 
-    private static ProductCategory MapProductCategory(string? type)
-    {
-        if (string.IsNullOrWhiteSpace(type))
-        {
-            return ProductCategory.Game;
-        }
+    // Most apps without a type here are games that Steam has not described on this computer yet.
+    private static ProductCategory MapProductCategory(string? type) => SteamProductTypes.ToCategory(type) ?? ProductCategory.Game;
 
-        return type.Trim().ToLowerInvariant() switch
-        {
-            "game" => ProductCategory.Game,
-            "music" or "audio" or "soundtrack" => ProductCategory.Soundtrack,
-            "application" or "software" => ProductCategory.Software,
-            "tool" => ProductCategory.Tool,
-            "video" or "movie" or "series" or "tv" or "episode" => ProductCategory.Video,
-            "dlc" => ProductCategory.DLC,
-            "demo" or "mod" or "advertising" or "hardware" or "plugin" or "config" or "beta" => ProductCategory.Other,
-            _ => ProductCategory.Other,
-        };
-    }
     private static Dictionary<GameIdentifier, List<string>> BuildCollectionMembership(
         IReadOnlyList<SteamCollectionDefinition> definitions,
         Dictionary<GameIdentifier, GameEntry> entries,

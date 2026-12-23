@@ -114,6 +114,20 @@ public sealed class MetadataSourceTests
         fallback.Calls.Should().Be(3);
     }
 
+    [Fact]
+    public async Task FallbackSource_ShouldKeepPreferringPicsAfterAnAppThatItCannotDescribe()
+    {
+        var primary = new DelegateSource((id, language, _) => Task.FromResult(id == 10
+            ? new MetadataResponse(CatalogLookupStatus.Unavailable, ErrorCode: "pics_access_token_required") : DelegateSource.Found(id, language)));
+        var fallback = new DelegateSource((_, _, _) => Task.FromResult(new MetadataResponse(CatalogLookupStatus.NotFound)));
+        var source = new FallbackCatalogMetadataSource(primary, fallback);
+
+        (await source.FetchAsync(10, "english", CancellationToken.None)).Status.Should().Be(CatalogLookupStatus.NotFound);
+        (await source.FetchAsync(20, "english", CancellationToken.None)).Status.Should().Be(CatalogLookupStatus.Found);
+
+        (primary.Calls, fallback.Calls).Should().Be((2, 1));
+    }
+
     private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);

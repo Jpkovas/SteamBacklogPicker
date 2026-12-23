@@ -27,6 +27,8 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     private LibrarySyncStatus _status = new();
     private IReadOnlyList<GameEntry> _snapshot = Array.Empty<GameEntry>();
     private string _snapshotAccount = "local";
+    private bool _familyNotForgotten;
+    private bool _networkChoiceNotSaved;
     private bool _disposed;
 
     public CatalogLibraryService(IGameLibraryService local, ISteamVdfFallback profile, ISteamCatalogService catalog,
@@ -57,9 +59,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
                 WriteNetworkPreferenceNoLock();
             }
             CancelSynchronization();
-            UpdateCurrentStatus(status => status with { Message = Text(Language,
-                value ? "Sincronização online ativada." : "Modo local: usando o cache disponível.",
-                value ? "Online synchronization enabled." : "Local mode: using available cached data.") });
+            UpdateCurrentStatus(status => status with { Stage = SyncStage.LocalOnly, Problem = LastingProblem });
         }
     }
     public string Language
@@ -89,8 +89,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             acquired = true;
             UpdateStatus(run, status => status with
             {
-                IsBusy = true, QrChallengeUrl = null,
-                Message = Text(run.Language, "Lendo biblioteca local…", "Reading local library…"), Error = null
+                IsBusy = true, QrChallengeUrl = null, Stage = SyncStage.Reading, Problem = LastingProblem
             });
 
             IReadOnlyList<GameEntry> sourceLocal = Array.Empty<GameEntry>();
@@ -110,7 +109,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             }
             if (!stableIdentity)
             {
-                ClearSnapshot(run, EffectiveAccount(), "steam_profile_changed_during_refresh");
+                ClearSnapshot(run, EffectiveAccount(), SyncProblem.ProfileChanged);
                 run.Cancel();
                 throw new OperationCanceledException("Steam profile changed during local discovery.", run.Token);
             }
@@ -128,18 +127,17 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             var cached = await _catalog.EnrichAsync(local.Select(game => game.SteamAppId ?? 0), run.SteamLanguage,
                 CatalogNetworkMode.Offline, cancellationToken: run.Token).ConfigureAwait(false);
             var games = Enrich(local, cached, run.SteamLanguage);
+            var known = await AddLastKnownFamilyAsync(games, localAccount, account, run).ConfigureAwait(false);
             EnsureContext(run, localAccount, account);
-            Publish(games, account, run);
-            UpdateStatus(run, _ => new LibrarySyncStatus(account,
-                Text(run.Language, "Biblioteca local carregada. Cobertura familiar pode ser parcial.",
-                    "Local library loaded. Family coverage may be incomplete."),
+            Publish(known, account, run);
+            UpdateStatus(run, _ => new LibrarySyncStatus(account, SyncStage.LocalLoaded,
                 IsBusy: true, IsConnected: _family.CurrentIdentity is not null,
-                LastUpdated: DateTimeOffset.Now, MissingNames: CountMissing(games), Generation: run.Generation));
+                LastUpdated: DateTimeOffset.Now, MissingNames: CountMissing(known), Problem: LastingProblem));
             EnsureContext(run, localAccount, account);
             backgroundStarted = true;
             _ = Task.Run(() => SynchronizeAsync(sourceLocal, games, localAccount, account, run), CancellationToken.None);
             EnsureContext(run, localAccount, account);
-            return games;
+            return known;
         }
         finally
         {
@@ -153,77 +151,63 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     {
         var games = local;
         var savedLocal = sourceLocal;
-        string? synchronizationError = null;
+        SyncProblem? problem = null;
         try
         {
             EnsureContext(run, localAccount, account);
             // Only local discovery is persisted here. Family evidence remains in its dedicated identity/TTL cache.
             await SaveSnapshotAsync(localAccount, sourceLocal, run).ConfigureAwait(false);
-            if (ulong.TryParse(account, NumberStyles.None, CultureInfo.InvariantCulture, out var steamId))
-            {
-                var mode = run.NetworkEnabled && _family.CurrentIdentity?.SteamId == steamId
-                    ? CatalogNetworkMode.Online : CatalogNetworkMode.Offline;
-                var family = await _family.GetFamilySnapshotAsync(steamId, run.SteamLanguage, mode, run.Token).ConfigureAwait(false);
-                EnsureContext(run, localAccount, account);
-                if (family.SteamId != steamId || family.Language != run.SteamLanguage)
-                    synchronizationError = "family_response_identity_mismatch";
-                else if (family.Status == FamilySnapshotStatus.Success
-                    || family.Status == FamilySnapshotStatus.Error && family.IsFromCache)
-                {
-                    games = family.HasFamily
-                        ? DescribeFamilyGames(MergeFamily(local, family), local, isLocalProfile: account == localAccount)
-                        : ClearUnconfirmedFamilyOwnership(local);
-                    Publish(games, account, run);
-                    if (family.IsStale || family.Status == FamilySnapshotStatus.Error)
-                        synchronizationError = family.ErrorCode ?? "family_snapshot_stale";
-                }
-                else if (family.Status is FamilySnapshotStatus.Revoked or FamilySnapshotStatus.NotAuthenticated)
-                {
-                    // Never reapply cached family apps on a negative authorization response.
-                    games = ClearUnconfirmedFamilyOwnership(local);
-                    Publish(games, account, run);
-                    if (family.Status == FamilySnapshotStatus.Revoked) synchronizationError = family.ErrorCode ?? "family_access_revoked";
-                }
-                else synchronizationError = family.ErrorCode ?? "family_refresh_failed";
-            }
+            (games, problem) = await AddFamilyAsync(local, localAccount, account, run.NetworkEnabled, run).ConfigureAwait(false);
+            // The last answer may be on screen, so the new one counts even when it adds nothing.
+            Publish(games, account, run);
 
             if (run.NetworkEnabled)
             {
-                // Query every known ID so positive TTLs and locale changes work, prioritizing visible incomplete entries.
+                // Query every known ID so positive TTLs and locale changes work, but first the games that lack something:
+                // one app at a time, a large library takes minutes, and nobody should wait for what is already known.
                 // The catalog's fresh cache prevents unnecessary network calls for complete entries.
-                var ids = games.OrderByDescending(game => IsMissingName(game) || game.ProductCategory == ProductCategory.Unknown)
-                    .ThenByDescending(game => game.InstallState == InstallState.Installed)
-                    .Select(game => game.SteamAppId ?? 0).Where(id => id > 0).Distinct().ToArray();
-                var completed = 0;
+                var steps = games.Where(game => game.SteamAppId > 0)
+                    .OrderByDescending(game => game.InstallState == InstallState.Installed)
+                    .ToLookup(game => IsMissingName(game) || game.ProductCategory == ProductCategory.Unknown
+                        ? SyncStage.Names : SyncStage.Confirming, game => game.SteamAppId!.Value);
+                var mode = CatalogNetworkMode.Online;
                 var view = new MetadataProjection(games);
                 var localView = ReferenceEquals(games, sourceLocal) ? view : new MetadataProjection(sourceLocal);
                 var lastSnapshot = _time.GetTimestamp();
                 var lastProgress = lastSnapshot;
-                foreach (var batch in ids.Chunk(20))
+                foreach (var stage in new[] { SyncStage.Names, SyncStage.Confirming })
                 {
-                    EnsureContext(run, localAccount, account);
-                    if (completed == 0 || _time.GetElapsedTime(lastProgress) >= ProgressInterval)
+                    var ids = steps[stage].Distinct().ToArray();
+                    var completed = 0;
+                    foreach (var batch in ids.Chunk(20))
                     {
-                        UpdateStatus(run, status => status with
+                        EnsureContext(run, localAccount, account);
+                        // The names must be on screen before the next stage says that the list is ready.
+                        if (view.HasChanges && (completed == 0 || _time.GetElapsedTime(lastSnapshot) >= ProgressInterval))
                         {
-                            IsBusy = true, Message = Text(run.Language,
-                                $"Atualizando nomes e detalhes: {completed}/{ids.Length}", $"Updating names and details: {completed}/{ids.Length}")
-                        });
-                        lastProgress = _time.GetTimestamp();
-                    }
-                    var metadata = await _catalog.EnrichAsync(batch, run.SteamLanguage, CatalogNetworkMode.Online,
-                        cancellationToken: run.Token).ConfigureAwait(false);
-                    EnsureContext(run, localAccount, account);
-                    view.Apply(metadata, run.SteamLanguage);
-                    if (!ReferenceEquals(view, localView)) localView.Apply(metadata, run.SteamLanguage);
-                    if (metadata.Values.Any(result => result.Status == CatalogLookupStatus.Unavailable || result.IsStale))
-                        synchronizationError ??= "catalog_refresh_partial";
-                    completed += batch.Length;
-                    if (view.HasChanges && _time.GetElapsedTime(lastSnapshot) >= ProgressInterval)
-                    {
-                        games = view.Snapshot();
-                        Publish(games, account, run);
-                        lastSnapshot = _time.GetTimestamp();
+                            games = view.Snapshot();
+                            Publish(games, account, run);
+                            lastSnapshot = _time.GetTimestamp();
+                        }
+                        if (completed == 0 || _time.GetElapsedTime(lastProgress) >= ProgressInterval)
+                        {
+                            UpdateStatus(run, status => status with
+                            {
+                                IsBusy = true, Stage = stage, NamesDone = completed, NamesTotal = ids.Length
+                            });
+                            lastProgress = _time.GetTimestamp();
+                        }
+                        var metadata = await _catalog.EnrichAsync(batch, run.SteamLanguage, mode,
+                            cancellationToken: run.Token).ConfigureAwait(false);
+                        EnsureContext(run, localAccount, account);
+                        view.Apply(metadata, run.SteamLanguage);
+                        if (!ReferenceEquals(view, localView)) localView.Apply(metadata, run.SteamLanguage);
+                        if (metadata.Values.Any(result => result.Status == CatalogLookupStatus.Unavailable || result.IsStale))
+                            problem ??= SyncProblem.NamesUnavailable;
+                        // Steam seems to be away. What earlier answers told still counts for the rest.
+                        if (metadata.Values.Any(result => result.ErrorCode == CatalogLookupResult.NotAsked))
+                            mode = CatalogNetworkMode.Offline;
+                        completed += batch.Length;
                     }
                 }
                 EnsureContext(run, localAccount, account);
@@ -236,26 +220,61 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
                 await SaveSnapshotAsync(localAccount, sourceLocal, run).ConfigureAwait(false);
             UpdateStatus(run, status => status with
             {
-                IsBusy = false, LastUpdated = DateTimeOffset.Now, MissingNames = CountMissing(games), Error = synchronizationError,
+                IsBusy = false, LastUpdated = DateTimeOffset.Now, MissingNames = CountMissing(games), Problem = problem ?? LastingProblem,
                 IsConnected = _family.CurrentIdentity is not null,
-                Message = synchronizationError is null
-                    ? Text(run.Language, "Biblioteca pronta. O Steam confirma acesso e disponibilidade ao abrir.",
-                        "Library ready. Steam confirms access and availability when opening.")
-                    : Text(run.Language, "Atualização parcial. Dados anteriores disponíveis no cache foram preservados.",
-                        "Partial refresh. Previous cached data has been preserved.")
+                Stage = problem is not null ? SyncStage.Partial : run.NetworkEnabled ? SyncStage.Ready : SyncStage.LocalOnly
             });
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex)
+        catch (Exception)
         {
-            UpdateStatus(run, status => status with
-            {
-                IsBusy = false, Error = ex is SteamLoginException ? "steam_session_error" : ex.GetType().Name,
-                Message = Text(run.Language, "Atualização parcial. A biblioteca anterior foi preservada.",
-                    "Partial refresh. Your previous library was preserved.")
-            });
+            UpdateStatus(run, status => status with { IsBusy = false, Stage = SyncStage.Partial, Problem = SyncProblem.Unexpected });
         }
         finally { CompleteRun(run); }
+    }
+
+    /// <summary>Starts with the last answer about the family, so that its games stay in place while Steam is asked again.</summary>
+    private async Task<IReadOnlyList<GameEntry>> AddLastKnownFamilyAsync(IReadOnlyList<GameEntry> local, string localAccount,
+        string account, SynchronizationRun run)
+    {
+        // Without games on screen there is nothing to keep in place, and the files alone are faster.
+        if (CurrentSnapshot(account).Count == 0) return local;
+        try
+        {
+            return (await AddFamilyAsync(local, localAccount, account, mayAskSteam: false, run).ConfigureAwait(false)).Games;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The synchronization asks again and tells what is wrong. The local library does not wait for that.
+            return local;
+        }
+    }
+
+    private async Task<(IReadOnlyList<GameEntry> Games, SyncProblem? Problem)> AddFamilyAsync(IReadOnlyList<GameEntry> local,
+        string localAccount, string account, bool mayAskSteam, SynchronizationRun run)
+    {
+        if (!ulong.TryParse(account, NumberStyles.None, CultureInfo.InvariantCulture, out var steamId)) return (local, null);
+        var mode = mayAskSteam && _family.CurrentIdentity?.SteamId == steamId ? CatalogNetworkMode.Online : CatalogNetworkMode.Offline;
+        var family = await _family.GetFamilySnapshotAsync(steamId, run.SteamLanguage, mode, run.Token).ConfigureAwait(false);
+        EnsureContext(run, localAccount, account);
+        if (family.SteamId != steamId || family.Language != run.SteamLanguage) return (local, SyncProblem.FamilyUnavailable);
+        switch (family.Status)
+        {
+            case FamilySnapshotStatus.Success:
+            case FamilySnapshotStatus.Error when family.IsFromCache:
+                var games = family.HasFamily
+                    ? DescribeFamilyGames(MergeFamily(local, family), local, isLocalProfile: account == localAccount)
+                    : ClearUnconfirmedFamilyOwnership(local);
+                return (games, family.Status == FamilySnapshotStatus.Error ? SyncProblem.FamilyUnavailable
+                    : family.IsStale ? SyncProblem.FamilyOutdated : null);
+            // Never reapply cached family apps on a negative authorization response.
+            case FamilySnapshotStatus.Revoked:
+                return (ClearUnconfirmedFamilyOwnership(local), SyncProblem.AccessEnded);
+            case FamilySnapshotStatus.NotAuthenticated:
+                return (ClearUnconfirmedFamilyOwnership(local), null);
+            default:
+                return (local, SyncProblem.FamilyUnavailable);
+        }
     }
 
     private static IReadOnlyList<GameEntry> VisibleLocal(IReadOnlyList<GameEntry> games, string localAccount, string account)
@@ -288,7 +307,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     {
         if (result.Status != CatalogLookupStatus.Found || result.Item is not { } item
             || item.AppId != game.SteamAppId || item.Language != language || string.IsNullOrWhiteSpace(item.Name)) return game;
-        var category = Category(item.ProductType, game.ProductCategory);
+        var category = SteamProductTypes.ToCategory(item.ProductType) ?? game.ProductCategory;
         // The public store calls programs games too, so its "game" only names a type that nobody else knew.
         if (category == ProductCategory.Game && game.ProductCategory != ProductCategory.Unknown) category = game.ProductCategory;
         var platforms = new List<SteamPlatform>(3);
@@ -358,7 +377,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             {
                 Title = string.IsNullOrWhiteSpace(item.Name) ? existing?.Title ?? $"App {item.AppId}" : item.Name,
                 OwnershipType = ownership,
-                ProductCategory = Category(item.ProductType, existing?.ProductCategory ?? ProductCategory.Unknown)
+                ProductCategory = SteamProductTypes.ToCategory(item.ProductType) ?? existing?.ProductCategory ?? ProductCategory.Unknown
             };
         }
         return entries.Values.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -382,7 +401,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             {
                 Title = IsMissingName(entry) && !string.IsNullOrWhiteSpace(app.Name) ? app.Name : entry.Title,
                 ProductCategory = entry.ProductCategory == ProductCategory.Unknown
-                    ? Category(app.Type, ProductCategory.Unknown) : entry.ProductCategory
+                    ? SteamProductTypes.ToCategory(app.Type) ?? ProductCategory.Unknown : entry.ProductCategory
             };
         }).ToArray();
     }
@@ -395,22 +414,23 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         NetworkEnabled = true;
+        _familyNotForgotten = false;
         var run = BeginRun(cancellationToken);
         var acquired = false;
         try
         {
             await _refreshGate.WaitAsync(run.Token).ConfigureAwait(false);
             acquired = true;
-            UpdateStatus(run, status => status with { IsBusy = true, QrChallengeUrl = null, Error = null });
+            UpdateStatus(run, status => status with
+            {
+                IsBusy = true, QrChallengeUrl = null, Stage = SyncStage.Connecting, Problem = LastingProblem
+            });
             var identity = await _family.LoginWithQrAsync(new InlineProgress<SteamLoginProgress>(progress =>
             {
                 UpdateStatus(run, status => status with
                 {
-                    IsBusy = true,
-                    Message = progress.Stage == SteamLoginStage.AwaitingQrApproval
-                        ? Text(run.Language, "Aguardando aprovação no Steam.", "Waiting for Steam approval.")
-                        : Text(run.Language, "Conectando ao Steam…", "Connecting to Steam…"),
-                    QrChallengeUrl = progress.ChallengeUrl, Error = progress.MessageCode
+                    IsBusy = true, QrChallengeUrl = progress.ChallengeUrl,
+                    Stage = progress.Stage == SteamLoginStage.AwaitingQrApproval ? SyncStage.Waiting : SyncStage.Connecting
                 });
             }), run.Token).ConfigureAwait(false);
             if (!IsCurrent(run))
@@ -425,8 +445,12 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
                 if (_snapshotAccount != account) { _snapshot = Array.Empty<GameEntry>(); _snapshotAccount = account; }
             }
             Publish(CurrentSnapshot(account), account, run);
-            UpdateStatus(run, _ => new LibrarySyncStatus(account,
-                Text(run.Language, "Conta conectada.", "Account connected."), IsConnected: true, Generation: run.Generation));
+            UpdateStatus(run, _ => new LibrarySyncStatus(account, SyncStage.Connected, IsConnected: true, Problem: LastingProblem));
+        }
+        catch (SteamLoginException ex)
+        {
+            UpdateStatus(run, status => status with { Problem = ex.IsExpired ? SyncProblem.LoginExpired : SyncProblem.LoginFailed });
+            throw;
         }
         finally
         {
@@ -443,12 +467,17 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         {
             await _refreshGate.WaitAsync(run.Token).ConfigureAwait(false);
             acquired = true;
-            await _family.LogoutAsync(run.Token).ConfigureAwait(false);
+            _familyNotForgotten = false;
+            try { await _family.LogoutAsync(run.Token).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException && _family.CurrentIdentity is null)
+            {
+                // The session is over all the same, and its rights no longer count. Only the list is still on the disk.
+                _familyNotForgotten = true;
+            }
             EnsureCurrent(run);
             var account = ReadLocalAccount();
             ClearSnapshot(run, account);
-            UpdateStatus(run, _ => new LibrarySyncStatus(account,
-                Text(run.Language, "Sessão encerrada.", "Signed out."), Generation: run.Generation));
+            UpdateStatus(run, _ => new LibrarySyncStatus(account, SyncStage.SignedOut, Problem: LastingProblem));
         }
         finally
         {
@@ -468,9 +497,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             _generation++;
             _status = _status with
             {
-                Generation = _generation, IsBusy = false, QrChallengeUrl = null,
-                Message = Text(_language, "Sincronização cancelada. Dados locais preservados.",
-                    "Synchronization cancelled. Local data preserved.")
+                Generation = _generation, IsBusy = false, QrChallengeUrl = null, Stage = SyncStage.Canceled
             };
         }
         previous?.Cancel();
@@ -485,7 +512,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             previous = _activeRun;
-            run = new SynchronizationRun(++_generation, token, _language, SteamLanguages.FromInterface(_language), _networkEnabled);
+            run = new SynchronizationRun(++_generation, token, SteamLanguages.FromInterface(_language), _networkEnabled);
             _activeRun = run;
             _status = _status with { Generation = _generation, IsBusy = false, QrChallengeUrl = null };
         }
@@ -507,7 +534,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         var currentLocalAccount = ReadLocalAccount();
         var currentAccount = EffectiveAccount(currentLocalAccount);
         if (currentLocalAccount == localAccount && currentAccount == account) return;
-        ClearSnapshot(run, currentAccount, "steam_identity_changed");
+        ClearSnapshot(run, currentAccount, SyncProblem.ProfileChanged);
         run.Cancel();
         throw new OperationCanceledException(run.Token);
     }
@@ -522,9 +549,10 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
                 var next = _status with
                 {
                     IsBusy = false, QrChallengeUrl = null, IsConnected = _family.CurrentIdentity is not null,
-                    Message = run.Token.IsCancellationRequested
-                        ? Text(run.Language, "Sincronização cancelada. Dados locais preservados.",
-                            "Synchronization cancelled. Local data preserved.") : _status.Message
+                    Stage = run.Token.IsCancellationRequested ? SyncStage.Canceled
+                        // A run that failed must not look like work in progress.
+                        : _status.Stage is SyncStage.Reading or SyncStage.Connecting or SyncStage.Waiting ? SyncStage.LocalOnly
+                        : _status.Stage
                 };
                 changed = next != _status;
                 _status = next;
@@ -551,10 +579,13 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     {
         lock (_gate) return _snapshotAccount == account ? _snapshot : Array.Empty<GameEntry>();
     }
-    private void ClearSnapshot(SynchronizationRun run, string account, string? error = null)
+    private void ClearSnapshot(SynchronizationRun run, string account, SyncProblem? problem = null)
     {
         Publish(Array.Empty<GameEntry>(), account, run);
-        UpdateStatus(run, status => status with { AccountId = account, Error = error, IsConnected = _family.CurrentIdentity is not null });
+        UpdateStatus(run, status => status with
+        {
+            AccountId = account, Problem = problem ?? LastingProblem, IsConnected = _family.CurrentIdentity is not null
+        });
     }
     private void UpdateStatus(SynchronizationRun run, Func<LibrarySyncStatus, LibrarySyncStatus> update)
     {
@@ -573,6 +604,10 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>What another synchronization does not solve.</summary>
+    private SyncProblem? LastingProblem => _familyNotForgotten ? SyncProblem.FamilyNotForgotten
+        : _networkChoiceNotSaved ? SyncProblem.NetworkChoiceNotSaved : null;
+
     private string ReadLocalAccount()
     {
         var id = _profile.GetCurrentUserSteamId();
@@ -581,14 +616,6 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     }
     private string EffectiveAccount(string? localAccount = null)
         => _family.CurrentIdentity?.SteamId.ToString(CultureInfo.InvariantCulture) ?? localAccount ?? ReadLocalAccount();
-    private static string Text(string language, string pt, string en)
-        => language.StartsWith("pt", StringComparison.OrdinalIgnoreCase) || language == "brazilian" ? pt : en;
-    private static ProductCategory Category(string? value, ProductCategory fallback) => value?.ToLowerInvariant() switch
-    {
-        "game" => ProductCategory.Game, "dlc" => ProductCategory.DLC, "music" or "soundtrack" => ProductCategory.Soundtrack,
-        "application" or "software" => ProductCategory.Software, "tool" => ProductCategory.Tool, "video" => ProductCategory.Video,
-        "demo" or "config" => ProductCategory.Other, _ => fallback
-    };
     private static bool IsMissingName(GameEntry game) => string.IsNullOrWhiteSpace(game.Title) || game.Title.StartsWith("App ", StringComparison.Ordinal);
     private static int CountMissing(IEnumerable<GameEntry> games) => games.Count(IsMissingName);
     private static IReadOnlyList<GameEntry> NormalizeEntries(IEnumerable<GameEntry> games)
@@ -670,8 +697,9 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             File.WriteAllText(temporary, JsonSerializer.Serialize(new NetworkPreference(1, _networkEnabled)));
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             File.Move(temporary, path, overwrite: true);
+            _networkChoiceNotSaved = false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _status = _status with { Error = "network_preference_save_failed" }; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _networkChoiceNotSaved = true; }
         finally
         {
             try { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -701,16 +729,15 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         private readonly CancellationTokenSource _source;
         private readonly object _sync = new();
         private bool _isDisposed;
-        public SynchronizationRun(int generation, CancellationToken token, string language, string steamLanguage, bool networkEnabled)
+        public SynchronizationRun(int generation, CancellationToken token, string steamLanguage, bool networkEnabled)
         {
             Generation = generation;
             _source = CancellationTokenSource.CreateLinkedTokenSource(token);
             Token = _source.Token;
-            Language = language; SteamLanguage = steamLanguage; NetworkEnabled = networkEnabled;
+            SteamLanguage = steamLanguage; NetworkEnabled = networkEnabled;
         }
         public int Generation { get; }
         public CancellationToken Token { get; }
-        public string Language { get; }
         public string SteamLanguage { get; }
         public bool NetworkEnabled { get; }
         public void Cancel() { lock (_sync) { if (!_isDisposed) _source.Cancel(); } }

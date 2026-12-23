@@ -52,6 +52,7 @@ public sealed class SteamCatalogService : ISteamCatalogService, IDisposable
             catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException) { }
         }
         var results = new ConcurrentDictionary<uint, CatalogLookupResult>();
+        var silence = new Silence();
         var completed = 0;
         await Parallel.ForEachAsync(ids, new ParallelOptions
         {
@@ -67,24 +68,33 @@ public sealed class SteamCatalogService : ISteamCatalogService, IDisposable
                 result = new CatalogLookupResult(id, CatalogLookupStatus.Unavailable, ErrorCode: "offline_cache_miss");
             else
                 // Recheck stale/missing online entries inside the shared lock to preserve global single-flight.
-                result = await LookupAsync(id, normalized, mode, token).ConfigureAwait(false);
+                result = await LookupAsync(id, normalized, mode, silence, token).ConfigureAwait(false);
             results[id] = result;
             progress?.Report(new CatalogProgress(Interlocked.Increment(ref completed), ids.Count, id, result.Status));
         }).ConfigureAwait(false);
         return results.ToDictionary(pair => pair.Key, pair => pair.Value);
     }
 
-    private async Task<CatalogLookupResult> LookupAsync(uint appId, string language, CatalogNetworkMode mode, CancellationToken token)
+    /// <summary>How many apps in a row got no answer during one call.</summary>
+    private sealed class Silence
+    {
+        private int _apps;
+        public int Apps => Volatile.Read(ref _apps);
+        public void Lengthen() => Interlocked.Increment(ref _apps);
+        public void Break() => Volatile.Write(ref _apps, 0);
+    }
+
+    private async Task<CatalogLookupResult> LookupAsync(uint appId, string language, CatalogNetworkMode mode, Silence silence, CancellationToken token)
     {
         if (mode == CatalogNetworkMode.Offline)
-            return await LookupCoreAsync(appId, language, mode, token).ConfigureAwait(false);
+            return await LookupCoreAsync(appId, language, mode, silence, token).ConfigureAwait(false);
         var gate = _lookupGates[(HashCode.Combine(appId, language) & int.MaxValue) % _lookupGates.Length];
         await gate.WaitAsync(token).ConfigureAwait(false);
-        try { return await LookupCoreAsync(appId, language, mode, token).ConfigureAwait(false); }
+        try { return await LookupCoreAsync(appId, language, mode, silence, token).ConfigureAwait(false); }
         finally { gate.Release(); }
     }
 
-    private async Task<CatalogLookupResult> LookupCoreAsync(uint appId, string language, CatalogNetworkMode mode, CancellationToken token)
+    private async Task<CatalogLookupResult> LookupCoreAsync(uint appId, string language, CatalogNetworkMode mode, Silence silence, CancellationToken token)
     {
         CachedCatalogEntry? cached = null;
         try { cached = await _cache.ReadAsync(appId, language, token).ConfigureAwait(false); }
@@ -96,7 +106,16 @@ public sealed class SteamCatalogService : ISteamCatalogService, IDisposable
         if (mode == CatalogNetworkMode.Offline)
             return new CatalogLookupResult(appId, CatalogLookupStatus.Unavailable, ErrorCode: "offline_cache_miss");
 
-        var response = await FetchWithRetryAsync(appId, language, token).ConfigureAwait(false);
+        MetadataResponse response;
+        if (silence.Apps >= _options.MaxUnanswered)
+            response = new MetadataResponse(CatalogLookupStatus.Unavailable, ErrorCode: CatalogLookupResult.NotAsked);
+        else
+        {
+            response = await FetchWithRetryAsync(appId, language, token).ConfigureAwait(false);
+            // A failure that no retry can change is an answer too, and it is about this app only.
+            if (response.Status == CatalogLookupStatus.Unavailable && response.Retryable) silence.Lengthen();
+            else silence.Break();
+        }
         if (response.Status == CatalogLookupStatus.Found
             && (response.Item?.AppId != appId || response.Item.Language != language || string.IsNullOrWhiteSpace(response.Item.Name)))
             response = new MetadataResponse(CatalogLookupStatus.Unavailable, ErrorCode: "invalid_metadata_identity");

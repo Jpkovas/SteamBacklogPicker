@@ -128,26 +128,6 @@ final class BacklogRuleTests: XCTestCase {
         XCTAssertEqual(testFormatter(.english).forecast(duration), "999 years")
     }
 
-    func testReportGroupsListTheGamesTheyCounted() {
-        let library = [
-            testGame(1, "zebra", minutes: 0, metadata: GameMetadata(genreIds: [1])),
-            testGame(2, "Alpha", minutes: 0, metadata: GameMetadata(genreIds: [1, 3])),
-            testGame(3, "Mid", minutes: 90, metadata: GameMetadata(genreIds: [3])),
-            testGame(4, "Unknown", metadata: GameMetadata(genreIds: [1])),
-            testGame(5, "Album", minutes: 0, category: .soundtrack, metadata: GameMetadata(genreIds: [1]))
-        ]
-        let insights = BacklogAnalyzer.analyze(library)
-
-        XCTAssertEqual(BacklogAnalyzer.games(of: .playtime(.neverPlayed), in: library).map(\.title), ["Alpha", "zebra"])
-        XCTAssertEqual(BacklogAnalyzer.games(of: .genre(1), in: library).map(\.title), ["Alpha", "Unknown", "zebra"])
-        for band in insights.playtimeBands {
-            XCTAssertEqual(BacklogAnalyzer.games(of: .playtime(band.band), in: library).count, band.games, band.band.rawValue)
-        }
-        for genre in insights.genres {
-            XCTAssertEqual(BacklogAnalyzer.games(of: .genre(genre.genreId), in: library).count, genre.games, "\(genre.genreId)")
-        }
-    }
-
     func testFollowThroughCountsEachDrawnGameOnce() {
         let library = [
             testGame(1, "Obeyed", minutes: 60, idleDays: 1),
@@ -155,23 +135,23 @@ final class BacklogRuleTests: XCTestCase {
             testGame(3, "Never opened", minutes: 0),
             testGame(4, "Unknown")
         ]
-        func draw(_ appId: UInt32, daysAgo: Double) -> SelectionHistoryEntry {
-            SelectionHistoryEntry(gameId: "steam:\(appId)", title: "", selectedAt: testNow.addingTimeInterval(-daysAgo * 86_400))
+        func draw(_ appId: UInt32, daysAgo: Double) -> BacklogDraw {
+            BacklogDraw(appId: appId, title: "", selectedAt: testNow.addingTimeInterval(-daysAgo * 86_400))
         }
         // The first draw of "Ignored" was obeyed, but only the latest one counts.
-        let history = [
+        let draws = [
             draw(2, daysAgo: 40), draw(1, daysAgo: 5), draw(3, daysAgo: 4), draw(4, daysAgo: 3), draw(99, daysAgo: 2), draw(2, daysAgo: 1)
         ]
 
-        XCTAssertEqual(BacklogAnalyzer.followThrough(of: history, in: library), FollowThrough(draws: 3, played: 1))
+        XCTAssertEqual(BacklogAnalyzer.followThrough(of: draws, in: library), FollowThrough(draws: 3, played: 1))
         XCTAssertEqual(BacklogAnalyzer.followThrough(of: [], in: library), FollowThrough())
     }
 
     func testFollowThroughLooksAtTheLatestTwentyGames() {
         let library = (1...30).map { testGame(UInt32($0), "Game \($0)", minutes: 60, idleDays: 0) }
-        let history = library.map { SelectionHistoryEntry(gameId: $0.id, title: $0.title, selectedAt: testNow.addingTimeInterval(-3_600)) }
+        let draws = (1...30).map { BacklogDraw(appId: UInt32($0), title: "", selectedAt: testNow.addingTimeInterval(-3_600)) }
 
-        XCTAssertEqual(BacklogAnalyzer.followThrough(of: history, in: library), FollowThrough(draws: 20, played: 20))
+        XCTAssertEqual(BacklogAnalyzer.followThrough(of: draws, in: library), FollowThrough(draws: 20, played: 20))
     }
 
     // MARK: Texts

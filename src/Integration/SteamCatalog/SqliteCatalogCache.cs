@@ -116,24 +116,31 @@ public sealed class SqliteCatalogCache : ICatalogCache, IBatchCatalogCache, IDis
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// The newest answer counts, whatever its language. Its names may be in another one until Steam is asked again,
+    /// but what the family shares does not depend on the language.
+    /// </summary>
     public async Task<FamilySnapshot?> ReadFamilyAsync(ulong steamId, string language, CancellationToken cancellationToken = default)
     {
         var normalized = CatalogLanguage.Normalize(language);
         return await WithConnectionAsync(async (connection, token) =>
         {
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT payload FROM family_snapshots WHERE steam_id = $id AND language = $language";
+            command.CommandText = "SELECT payload FROM family_snapshots WHERE steam_id = $id";
             command.Parameters.AddWithValue("$id", steamId.ToString(CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$language", normalized);
-            var payload = await command.ExecuteScalarAsync(token).ConfigureAwait(false) as string;
-            if (payload is null) return null;
-            try
+            FamilySnapshot? newest = null;
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false))
             {
-                var snapshot = JsonSerializer.Deserialize<FamilySnapshot>(payload);
-                return snapshot?.SteamId == steamId && snapshot.Language == normalized
-                    && snapshot.Status == FamilySnapshotStatus.Success ? snapshot : null;
+                try
+                {
+                    var snapshot = JsonSerializer.Deserialize<FamilySnapshot>(reader.GetString(0));
+                    if (snapshot?.SteamId == steamId && snapshot.Status == FamilySnapshotStatus.Success
+                        && (newest is null || snapshot.FetchedAt > newest.FetchedAt)) newest = snapshot;
+                }
+                catch (JsonException) { }
             }
-            catch (JsonException) { return null; }
+            return newest is null ? null : newest with { Language = normalized };
         }, cancellationToken).ConfigureAwait(false);
     }
 

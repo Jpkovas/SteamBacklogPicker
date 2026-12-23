@@ -3,26 +3,22 @@ import XCTest
 
 /// What the library learns from the activity that Steam keeps on disk.
 final class SteamActivityTests: XCTestCase {
-    private static let userId: UInt64 = 76_561_198_000_000_000
-    private var steam: URL!
+    private var steam: SteamFolder!
 
     override func setUpWithError() throws {
-        steam = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SteamActivityTests-\(UUID().uuidString)", isDirectory: true)
-        try write(#""LibraryFolders" { "0" { "path" "\#(steam.path)" } }"#, to: "steamapps/libraryfolders.vdf")
-        try write(#""users" { "\#(Self.userId)" { "MostRecent" "1" } }"#, to: "config/loginusers.vdf")
+        steam = try SteamFolder()
     }
 
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: steam)
+    override func tearDown() {
+        steam.remove()
     }
 
     func testLoadLibraryReadsPlaytimeSessionsAndAchievements() throws {
-        try writeActivity("""
+        try steam.writeActivity("""
             "10" { "name" "Played" "Playtime" "754" "Playtime2wks" "90" "LastPlayed" "\(timestamp(daysAgo: 2))" }
             "20" { "name" "Untouched" "is_owned" "1" }
             """)
-        try writeAchievements(#"{"nVersion":2,"mapCache":[[10,{"appid":10,"unlocked":7,"total":20}],[20,{"unlocked":30,"total":12}],[99,{"unlocked":1,"total":1}]]}"#)
+        try steam.writeAchievements(#"{"nVersion":2,"mapCache":[[10,{"appid":10,"unlocked":7,"total":20}],[20,{"unlocked":30,"total":12}],[99,{"unlocked":1,"total":1}]]}"#)
 
         let games = try loadGames()
 
@@ -38,7 +34,7 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryKeepsPlaytimeUnknownWhenTheAccountHasNoActivityAtAll() throws {
-        try writeActivity(#""10" { "name" "First" } "20" { "name" "Second" "LastPlayed" "0" "Playtime" "0" }"#)
+        try steam.writeActivity(#""10" { "name" "First" } "20" { "name" "Second" "LastPlayed" "0" "Playtime" "0" }"#)
 
         let games = try loadGames()
 
@@ -48,12 +44,12 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryTreatsTheUnknownDateMarkerAsPlayedWithoutDate() throws {
-        try writeActivity(#"""
+        try steam.writeActivity(#"""
             "10" { "Playtime" "42" "LastPlayed" "86400" }
             "20" { "LastPlayed" "86400" }
             "30" { "name" "Untouched" }
             """#)
-        try writeManifest(20, #""LastPlayed" "86400" "UserConfig" { "LastPlayed" "0" }"#)
+        try steam.writeManifest(20, #""LastPlayed" "86400" "UserConfig" { "LastPlayed" "0" }"#)
 
         let games = try loadGames()
 
@@ -65,7 +61,7 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryIgnoresAStaleTwoWeekCounter() throws {
-        try writeActivity("""
+        try steam.writeActivity("""
             "10" { "Playtime" "600" "Playtime2wks" "120" "LastPlayed" "\(timestamp(daysAgo: 15))" }
             "20" { "Playtime" "600" "Playtime2wks" "120" "LastPlayed" "\(timestamp(daysAgo: 14))" }
             """)
@@ -77,7 +73,7 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryDiscardsImpossibleActivityValues() throws {
-        try writeActivity(#"""
+        try steam.writeActivity(#"""
             "10" { "LastPlayed" "-5" "Playtime" "-30" }
             "20" { "LastPlayed" "99999999999999999" "Playtime" "99999999999999999" }
             "30" { "LastPlayed" "soon" "Playtime" "a lot" }
@@ -93,7 +89,7 @@ final class SteamActivityTests: XCTestCase {
 
     func testLoadLibraryFindsPlayedAppsOutsideTheLargestAppsNode() throws {
         let settings = (100..<120).map { #""\#($0)" { "name" "Configured \#($0)" }"# }.joined(separator: "\n")
-        try write("""
+        try steam.write("""
             "UserLocalConfigStore" {
                 "Software" { "Valve" { "Steam" { "apps" {
                     "7" { "Playtime" "30" "LastPlayed" "1700000000" }
@@ -102,7 +98,7 @@ final class SteamActivityTests: XCTestCase {
                 } } } }
                 "apps" { \(settings) }
             }
-            """, to: "userdata/\(Self.userId)/config/localconfig.vdf")
+            """, to: "userdata/\(SteamFolder.user)/config/localconfig.vdf")
 
         let games = try loadGames()
 
@@ -115,8 +111,8 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryMergesBothFoldersOfTheAccount() throws {
-        try writeActivity(#""10" { "Playtime" "100" "LastPlayed" "1700000000" }"#)
-        try writeActivity(#""10" { "Playtime" "40" "LastPlayed" "1750000000" } "20" { "Playtime" "7" }"#, user: Self.userId & 0xFFFF_FFFF)
+        try steam.writeActivity(#""10" { "Playtime" "100" "LastPlayed" "1700000000" }"#)
+        try steam.writeActivity(#""10" { "Playtime" "40" "LastPlayed" "1750000000" } "20" { "Playtime" "7" }"#, user: SteamFolder.user & 0xFFFF_FFFF)
 
         let games = try loadGames()
 
@@ -126,10 +122,10 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryTakesTheNewestSessionOfManifestAndProfile() throws {
-        try writeActivity(#""10" { "LastPlayed" "1700000000" } "20" { "LastPlayed" "1700000000" } "30" { "LastPlayed" "1700000000" }"#)
-        try writeManifest(10, #""LastPlayed" "1710000000""#)
-        try writeManifest(20, #""LastPlayed" "0" "UserConfig" { "LastPlayed" "1720000000" }"#)
-        try writeManifest(30, #""LastPlayed" "1690000000""#)
+        try steam.writeActivity(#""10" { "LastPlayed" "1700000000" } "20" { "LastPlayed" "1700000000" } "30" { "LastPlayed" "1700000000" }"#)
+        try steam.writeManifest(10, #""LastPlayed" "1710000000""#)
+        try steam.writeManifest(20, #""LastPlayed" "0" "UserConfig" { "LastPlayed" "1720000000" }"#)
+        try steam.writeManifest(30, #""LastPlayed" "1690000000""#)
 
         let games = try loadGames()
 
@@ -139,17 +135,17 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryDescribesInstalledGamesOutsideTheProfile() throws {
-        try writeActivity(#""10" { "Playtime" "5" }"#)
-        try writeManifest(20, "")
+        try steam.writeActivity(#""10" { "Playtime" "5" }"#)
+        try steam.writeManifest(20, "")
         try AppInfoFixtureFactory.makeAppInfoFixture(entries: [
             AppInfoFixtureEntry(appId: 10, name: "Mine", type: "game"),
             AppInfoFixtureEntry(appId: 20, name: "From someone else", type: "game", common: [
                 ("genres", .list([3])), ("review_percentage", .number(91)), ("review_score", .number(8))
             ])
-        ]).write(to: makeURL("appcache/appinfo.vdf"))
+        ]).write(to: steam.makeURL("appcache/appinfo.vdf"))
 
         for hasAccount in [true, false] {
-            if !hasAccount { try FileManager.default.removeItem(at: makeURL("config/loginusers.vdf")) }
+            if !hasAccount { try FileManager.default.removeItem(at: steam.makeURL("config/loginusers.vdf")) }
             let game = try loadGames()[20]
 
             XCTAssertEqual(game?.title, "From someone else")
@@ -160,7 +156,7 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibrarySurvivesUnexpectedAchievementFiles() throws {
-        try writeActivity(#""10" { "Playtime" "5" }"#)
+        try steam.writeActivity(#""10" { "Playtime" "5" }"#)
         for json in [
             "[]",
             #"{"mapCache":{}}"#,
@@ -168,7 +164,7 @@ final class SteamActivityTests: XCTestCase {
             #"{"mapCache":[[10,{"total":true,"unlocked":true}],[10,{"total":9,"unlocked":-1}],[10,{"total":9}],[-10,{"total":9,"unlocked":1}]]}"#,
             #"{"mapCache":[[10,{"total":9"#
         ] {
-            try writeAchievements(json)
+            try steam.writeAchievements(json)
             let game = try loadGames()[10]
 
             XCTAssertNil(game?.achievements, json)
@@ -177,12 +173,12 @@ final class SteamActivityTests: XCTestCase {
     }
 
     func testLoadLibraryFindsPicturesInVersionFolders() throws {
-        try writeActivity(#""10" { "Playtime" "5" }"#)
+        try steam.writeActivity(#""10" { "Playtime" "5" }"#)
         let cache = "appcache/librarycache/10"
         for path in ["library_600x900.jpg", "old/library_header.jpg", "new/library_header.jpg", "new/library_hero.jpg"] {
-            try write("", to: "\(cache)/\(path)")
+            try steam.write("", to: "\(cache)/\(path)")
         }
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)], ofItemAtPath: makeURL("\(cache)/old").path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)], ofItemAtPath: steam.makeURL("\(cache)/old").path)
 
         let local = try loadGames()[10]?.coverURLs.filter(\.isFileURL).map { $0.pathComponents.suffix(2).joined(separator: "/") }
 
@@ -190,39 +186,15 @@ final class SteamActivityTests: XCTestCase {
     }
 
     private func loadGames() throws -> [UInt32: GameEntry] {
-        let games = try SteamLibraryService(steamDirectory: steam, appNameResolver: NoNames(), now: { testNow }).loadLibrary()
+        let games = SteamLibraryService(steamDirectory: steam.url, appNameResolver: NoNames(), now: { testNow }).loadLibrary()
         return Dictionary(uniqueKeysWithValues: games.compactMap { game in game.steamAppId.map { ($0, game) } })
     }
 
     private func timestamp(daysAgo days: Int) -> Int {
         Int(testNow.timeIntervalSince1970) - days * 86_400
     }
-
-    private func writeActivity(_ apps: String, user: UInt64 = userId) throws {
-        try write(#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { \#(apps) } } } } }"#,
-                  to: "userdata/\(user)/config/localconfig.vdf")
-    }
-
-    private func writeAchievements(_ json: String) throws {
-        try write(json, to: "userdata/\(Self.userId)/config/librarycache/achievement_progress.json")
-    }
-
-    private func writeManifest(_ appId: Int, _ content: String) throws {
-        try write(#""AppState" { "appid" "\#(appId)" "name" "Installed \#(appId)" "StateFlags" "4" \#(content) }"#,
-                  to: "steamapps/appmanifest_\(appId).acf")
-    }
-
-    private func write(_ content: String, to path: String) throws {
-        try content.write(to: makeURL(path), atomically: true, encoding: .utf8)
-    }
-
-    private func makeURL(_ path: String) throws -> URL {
-        let url = steam.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return url
-    }
 }
 
 private struct NoNames: SteamAppNameResolving {
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] { [:] }
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers { SteamAppAnswers() }
 }

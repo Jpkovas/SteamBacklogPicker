@@ -12,7 +12,7 @@ public sealed class SteamFamilySessionService : ISteamFamilySessionService
     private readonly HashSet<ulong> _invalidatedIdentities = new();
     // A failed disk write must not resurrect older rights on the next offline/failed refresh.
     // These entries contain entitlement DTOs only; they never contain authentication credentials.
-    private readonly Dictionary<(ulong SteamId, string Language), FamilySnapshot> _uncommittedSnapshots = new();
+    private readonly Dictionary<ulong, FamilySnapshot> _uncommittedSnapshots = new();
 
     public SteamFamilySessionService(ISteamFamilyTransport transport, ICatalogCache cache,
         TimeProvider? timeProvider = null, TimeSpan? entitlementTtl = null)
@@ -48,7 +48,7 @@ public sealed class SteamFamilySessionService : ISteamFamilySessionService
             if (identity is not null)
             {
                 _invalidatedIdentities.Add(identity.SteamId);
-                ClearUncommittedSnapshots(identity.SteamId);
+                _uncommittedSnapshots.Remove(identity.SteamId);
                 // If cache deletion fails, surface it. The token is already cleared; do not claim a successful purge.
                 await _cache.DeleteFamilyAsync(identity.SteamId, CancellationToken.None).ConfigureAwait(false);
             }
@@ -67,8 +67,7 @@ public sealed class SteamFamilySessionService : ISteamFamilySessionService
             if (mode == CatalogNetworkMode.Offline && _invalidatedIdentities.Contains(steamId))
                 return Failure(steamId, normalized, FamilySnapshotStatus.NotAuthenticated, "identity_rights_invalidated");
             FamilySnapshot? cached = null;
-            var key = (steamId, normalized);
-            if (!_invalidatedIdentities.Contains(steamId) && !_uncommittedSnapshots.TryGetValue(key, out cached))
+            if (!_invalidatedIdentities.Contains(steamId) && !_uncommittedSnapshots.TryGetValue(steamId, out cached))
             {
                 try { cached = await _cache.ReadFamilyAsync(steamId, normalized, cancellationToken).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException) { }
@@ -77,7 +76,7 @@ public sealed class SteamFamilySessionService : ISteamFamilySessionService
             if (mode == CatalogNetworkMode.Offline)
                 return cached is null
                     ? Failure(steamId, normalized, FamilySnapshotStatus.NotAuthenticated, "offline_no_family_snapshot")
-                    : cached with { IsFromCache = true, IsStale = cached.ExpiresAt <= _time.GetUtcNow() };
+                    : cached with { Language = normalized, IsFromCache = true, IsStale = cached.ExpiresAt <= _time.GetUtcNow() };
 
             if (CurrentIdentity?.SteamId != steamId)
                 return Failure(steamId, normalized, FamilySnapshotStatus.NotAuthenticated, "identity_requires_explicit_login");
@@ -94,11 +93,11 @@ public sealed class SteamFamilySessionService : ISteamFamilySessionService
                 try
                 {
                     await _cache.WriteFamilyAsync(result, cancellationToken).ConfigureAwait(false);
-                    _uncommittedSnapshots.Remove(key);
+                    _uncommittedSnapshots.Remove(steamId);
                 }
                 catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException)
                 {
-                    _uncommittedSnapshots[key] = result;
+                    _uncommittedSnapshots[steamId] = result;
                 }
                 _invalidatedIdentities.Remove(steamId);
                 return result;
@@ -106,14 +105,14 @@ public sealed class SteamFamilySessionService : ISteamFamilySessionService
             if (result.Status is FamilySnapshotStatus.Revoked or FamilySnapshotStatus.NotAuthenticated)
             {
                 _invalidatedIdentities.Add(steamId);
-                ClearUncommittedSnapshots(steamId);
+                _uncommittedSnapshots.Remove(steamId);
                 await DeleteCachedRightsAsync(steamId, cancellationToken).ConfigureAwait(false);
                 return result with { Apps = Array.Empty<FamilyApp>() };
             }
             // Preserve last-known evidence on transport failure, while never presenting it as a fresh success.
             return cached is null ? result : cached with
             {
-                Status = FamilySnapshotStatus.Error, IsFromCache = true, IsStale = true, ErrorCode = result.ErrorCode
+                Language = normalized, Status = FamilySnapshotStatus.Error, IsFromCache = true, IsStale = true, ErrorCode = result.ErrorCode
             };
         }
         finally { _gate.Release(); }
@@ -123,12 +122,6 @@ public sealed class SteamFamilySessionService : ISteamFamilySessionService
     {
         try { await _cache.DeleteFamilyAsync(steamId, token).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or SqliteException or UnauthorizedAccessException) { }
-    }
-
-    private void ClearUncommittedSnapshots(ulong steamId)
-    {
-        foreach (var key in _uncommittedSnapshots.Keys.Where(key => key.SteamId == steamId).ToArray())
-            _uncommittedSnapshots.Remove(key);
     }
 
     private static FamilySnapshot Failure(ulong steamId, string language, FamilySnapshotStatus status, string code)

@@ -95,6 +95,24 @@ struct GameEntry: Codable, Identifiable, Equatable {
         )
     }
 
+    /// An app that the account may play and that is not on this computer. The store or the family still has to describe it.
+    static func available(_ appId: UInt32, playtimeMinutes: Int?) -> GameEntry {
+        GameEntry(
+            storefront: .steam,
+            steamAppId: appId,
+            title: "App \(appId)",
+            ownershipType: .unknown,
+            installState: .available,
+            productCategory: .unknown,
+            sizeOnDisk: nil,
+            lastPlayed: nil,
+            tags: [],
+            deckCompatibility: .unknown,
+            coverURL: nil,
+            playtimeMinutes: playtimeMinutes
+        )
+    }
+
     var artworkURLs: [URL] {
         if !coverURLs.isEmpty {
             return coverURLs
@@ -104,12 +122,22 @@ struct GameEntry: Codable, Identifiable, Equatable {
     }
 }
 
+/// Where the picture of a game can come from, in order.
+struct GamePictures: Equatable, Sendable {
+    var urls: [URL] = []
+    /// Without the network, only what is already on this computer shows up.
+    var isNetworkAllowed = true
+}
+
 extension ProductCategory {
-    static func fromSteamType(_ value: String?) -> ProductCategory {
+    /// The kinds of app that Steam's files, store and services name, each in its own spelling. Nil when Steam did not tell.
+    static func fromSteamType(_ value: String?) -> ProductCategory? {
         switch value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case nil, "", "unknown", "invalid":
+            return nil
         case "game":
             return .game
-        case "music", "audio", "soundtrack":
+        case "music", "musicalbum", "audio", "soundtrack":
             return .soundtrack
         case "application", "software":
             return .software
@@ -119,12 +147,8 @@ extension ProductCategory {
             return .video
         case "dlc":
             return .dlc
-        case "demo", "mod", "advertising", "hardware", "plugin", "config", "beta":
+        default:
             return .other
-        case .some:
-            return .other
-        case .none:
-            return .game
         }
     }
 }

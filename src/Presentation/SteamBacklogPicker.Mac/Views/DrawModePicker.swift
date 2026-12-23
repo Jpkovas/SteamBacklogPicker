@@ -48,7 +48,7 @@ private struct DrawModeRow: View {
                 Spacer(minLength: 8)
                 Text(store.formatter.number(count))
                     .monospacedDigit()
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Color.secondary)
+                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
             }
             .font(.system(size: 13))
             .foregroundStyle(isSelected ? Color.white : Color.primary)

@@ -165,7 +165,7 @@ private struct DuelCard: View {
             // The stack lets the next game fade in over the one that leaves.
             ZStack {
                 VStack(alignment: .leading, spacing: 0) {
-                    GameArtwork(urls: game.artworkURLs) {
+                    GameArtwork(pictures: store.pictures(of: game)) {
                         ArtworkPlaceholder()
                     }
                     .frame(maxWidth: .infinity)
@@ -206,35 +206,11 @@ private struct DuelCard: View {
                 .transition(.opacity)
             }
         }
-        .buttonStyle(DuelCardStyle())
+        .buttonStyle(CardButtonStyle())
         .keyboardShortcut(side == .left ? .leftArrow : .rightArrow, modifiers: [])
         .accessibilityIdentifier(side == .left ? "Duel_LeftCard" : "Duel_RightCard")
         .accessibilityLabel(store.formatter.format("Duel_PickAutomation", game.title))
         .accessibilityValue([store.installStateText(game), activity, description].filter { !$0.isEmpty }.joined(separator: ". "))
-    }
-}
-
-private struct DuelCardStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Card(configuration: configuration)
-    }
-
-    private struct Card: View {
-        let configuration: Configuration
-        @State private var isHovering = false
-
-        var body: some View {
-            configuration.label
-                .background(.regularMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(isHovering ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isHovering ? 2 : 1)
-                }
-                .opacity(configuration.isPressed ? 0.85 : 1)
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .onHover { isHovering = $0 }
-        }
     }
 }
 
@@ -247,7 +223,7 @@ private struct DuelResult: View {
         let activity = store.formatter.activity(champion, now: store.now())
 
         HStack(spacing: 28) {
-            GameArtwork(urls: champion.artworkURLs) {
+            GameArtwork(pictures: store.pictures(of: champion)) {
                 ArtworkPlaceholder()
             }
             .aspectRatio(ArtworkMetrics.headerRatio, contentMode: .fit)
@@ -307,19 +283,5 @@ private struct DuelResult: View {
         .padding(28)
         .cardSurface()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// Holds the place of a picture that Steam never downloaded.
-private struct ArtworkPlaceholder: View {
-    var body: some View {
-        ZStack {
-            Color(nsColor: .textBackgroundColor)
-                .opacity(0.55)
-            Image(systemName: "gamecontroller")
-                .font(.system(size: 34))
-                .foregroundStyle(.tertiary)
-        }
-        .accessibilityHidden(true)
     }
 }

@@ -84,12 +84,24 @@ struct GameTextFormatter {
     }
 
     func month(_ date: Date) -> String {
+        write(date, as: "MMM yyyy", in: TimeZone(secondsFromGMT: 0))
+    }
+
+    private func write(_ date: Date, as format: String, in timeZone: TimeZone?) -> String {
         let formatter = DateFormatter()
         formatter.locale = Localization.locale(language)
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "MMM yyyy"
+        formatter.timeZone = timeZone
+        formatter.dateFormat = format
         return formatter.string(from: date)
+    }
+
+    func dateAndTime(_ moment: Date) -> String {
+        write(moment, as: language == .portuguese ? "dd/MM/yyyy HH:mm" : "M/d/yyyy h:mm a", in: calendar.timeZone)
+    }
+
+    func time(_ moment: Date) -> String {
+        write(moment, as: "HH:mm", in: calendar.timeZone)
     }
 
     func number(_ value: Int) -> String {
@@ -147,13 +159,17 @@ struct GameTextFormatter {
 
     func genres(_ game: GameEntry) -> String {
         game.metadata.genreIds
-            .compactMap { StoreGenres.name($0, language: language) }
+            .compactMap { StoreVocabulary.genreName($0, language: language) }
             .prefix(Self.genreLimit)
             .joined(separator: ", ")
     }
 
     func reason(_ reason: DrawReason, now: Date) -> String {
         switch reason {
+        case .wantToPlay:
+            return text("Reason_WantToPlay")
+        case .playing:
+            return text("Reason_Playing")
         case .neverPlayed:
             return text("Reason_NeverPlayed")
         case let .longUntouched(idle):

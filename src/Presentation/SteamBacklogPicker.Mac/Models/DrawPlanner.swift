@@ -21,6 +21,10 @@ enum DrawMode: String, Codable, CaseIterable, Identifiable {
 
 /// A fact that explains a pick. The formatter turns it into words.
 enum DrawReason: Equatable {
+    /// The player said so.
+    case wantToPlay
+    /// The player said so.
+    case playing
     case neverPlayed
     case longUntouched(TimeInterval)
     case recentlyPlayed(Date)
@@ -99,16 +103,16 @@ enum DrawPlanner {
         3799     // Visual Novel
     ]
 
-    static func matches(_ mode: DrawMode, _ game: GameEntry, now: Date) -> Bool {
+    static func matches(_ mode: DrawMode, _ game: GameEntry, status: BacklogStatus = .none, now: Date) -> Bool {
         switch mode {
         case .surprise, .curated:
             return true
         case .neverPlayed:
             return game.playState == .neverPlayed
         case .secondChance:
-            return isSecondChance(game, now: now)
+            return status != .playing && isSecondChance(game, now: now)
         case .keepGoing:
-            return isInProgress(game, now: now)
+            return status == .playing || isInProgress(game, now: now)
         case .acclaimed:
             return isAcclaimed(game)
         case .quickSession:
@@ -117,13 +121,13 @@ enum DrawPlanner {
     }
 
     /// Only the curated mode changes the odds. Every other mode is a fair draw among its own candidates.
-    static func weight(_ mode: DrawMode, _ game: GameEntry, now: Date) -> Double {
-        mode == .curated ? affinity(game, now: now) : 1
+    static func weight(_ mode: DrawMode, _ game: GameEntry, status: BacklogStatus = .none, now: Date) -> Double {
+        mode == .curated ? affinity(game, status: status, now: now) : 1
     }
 
     /// How well a game fits the player right now. 1 is neutral.
-    static func affinity(_ game: GameEntry, now: Date) -> Double {
-        var weight = 1.0
+    static func affinity(_ game: GameEntry, status: BacklogStatus = .none, now: Date) -> Double {
+        var weight = status == .wantToPlay ? 2.5 : status == .playing ? 1.5 : 1
         switch game.playtimeBand {
         case .neverPlayed:
             weight *= 1.5
@@ -157,7 +161,7 @@ enum DrawPlanner {
         }
 
         // Suggesting what was on screen yesterday is not much of a suggestion.
-        if let lastPlayed = game.lastPlayed, now.timeIntervalSince(lastPlayed) < justPlayedWindow {
+        if status != .playing, let lastPlayed = game.lastPlayed, now.timeIntervalSince(lastPlayed) < justPlayedWindow {
             weight *= 0.6
         }
         if game.installState == .installed {
@@ -167,8 +171,8 @@ enum DrawPlanner {
     }
 
     /// Facts that support a pick, strongest first. An empty list is an honest answer.
-    static func explain(_ game: GameEntry, now: Date) -> [DrawReason] {
-        var reasons: [DrawReason] = []
+    static func explain(_ game: GameEntry, status: BacklogStatus = .none, now: Date) -> [DrawReason] {
+        var reasons: [DrawReason] = status == .wantToPlay ? [.wantToPlay] : status == .playing ? [.playing] : []
         if game.playState == .neverPlayed {
             reasons.append(.neverPlayed)
         } else {

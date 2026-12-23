@@ -299,7 +299,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void UpdateEligibilitySummary()
     {
-        _libraryVersion++; // Pending draws also belong to the effective filters of their snapshot.
+        _libraryVersion++; // A pending draw also has to fit the filters that are effective when it ends.
         _statuses = _backlog.GetStatuses(_accountId);
         IReadOnlyList<GameEntry> eligibleGames;
         try

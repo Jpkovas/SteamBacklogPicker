@@ -3,7 +3,7 @@
 ## Automated checks
 
 - `swift test`. `PageTests` opens every page in a window at the smallest, initial and largest sizes, and in one tall enough for the whole page. It saves the pictures when `SCREENSHOT_DIR` is set.
-- `swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>`, after `scripts/package-macos-app.sh`. It opens the packaged app with an invented library, draws a game, plays a duel with the keys and the buttons, opens Insights and checks what VoiceOver is told. The terminal needs the accessibility permission. It keeps the app in front, so leave the keyboard alone until it ends. CI runs it on every pull request.
+- `swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>`, after `scripts/package-macos-app.sh`. It opens the packaged app with an invented library, draws a game, plays a duel with the keys and the buttons, walks through the library, classifies a game and takes that back, searches, opens the other pages, exports to both formats, reads and removes the files, clicks with the pointer on a row and on both of its menus, and checks what VoiceOver is told. The terminal needs the accessibility permission. It keeps the app in front and moves the pointer, so leave the keyboard and the mouse alone until it ends. CI runs it on every pull request.
 - `swift build --product SteamBacklogPickerMac`
 - `dotnet test tests/Domain/Domain.Tests/Domain.Tests.csproj`
 - `dotnet test tests/Infrastructure/SteamDiscovery.Tests/SteamDiscovery.Tests.csproj`
@@ -24,14 +24,14 @@
 - Available games without `appmanifest_*.acf` are loaded from Steam profile metadata such as `localconfig.vdf` and `librarycache`.
 - Official names and content types are hydrated from `appcache/appinfo.vdf` so local profile labels do not replace game titles.
 - Content type checkboxes in the macOS UI bind directly to the matching selection categories: games, soundtracks, software, tools, videos, and other content.
-- The Steam storefront checkbox activates storefront filtering and adds/removes Steam from the included storefront set, matching the shared preferences ViewModel behavior.
+- No page offers a filter by store, as on Windows/Linux, because every game comes from Steam. A filter saved by an earlier version that left Steam out is ignored.
 - Installed manifests are also enriched by official `appinfo.vdf` names when available, while appinfo-only entries are not imported unless the user profile/cache references them.
 - Library entries are sorted by title and then by storefront/app identifier, matching the shared provider's deterministic ordering for duplicate titles.
 - Titles and content types missing from local Steam metadata are requested from Steam's `ICommunityService/GetApps` in batches of 100, or from the Store `appdetails` endpoint one by one when it refuses, and cached locally by the app. Local names and types win.
 - A `librarycache` document names a game only in the sections about the app itself, never through its achievements, cards or makers.
 - Steam JSON files that end with the rest of an older text are read up to the end of their first value.
 - Local Steam artwork paths render through native macOS image loading; remote CDN fallback artwork remains async.
-- Remote artwork fallback order matches WPF: Steam header, Steam capsule, SteamDB header, then Steam portrait `library_600x900.jpg`.
+- Remote artwork falls back from the Steam header to the Steam capsule and then to the portrait `library_600x900.jpg`. Only Steam is asked, and nobody is when the network is switched off in Settings. Covers that came once are still shown then.
 - "Only installed" is based on real `appmanifest_*.acf` files, not the broader Steam profile cache.
 - Steam profile cache flags such as `Installed=1` do not inflate the installed count when no `appmanifest_*.acf` exists for that app.
 - Collection picker is populated from local Steam collection/tag data from `sharedconfig.vdf` and Steam cloud storage cache entries in `cloudstorage/cloud-storage-namespace-1.json`.
@@ -45,14 +45,20 @@
 - Dynamic Steam collections are applied after the final install state is known, so profile cache flags do not inflate the installed count.
 - Family-shared Steam entries preserve `shared` install state and family-sharing ownership for both manifest-backed and metadata-only games.
 - Draw selects an eligible game without freezing.
-- The page selector and ⌘1, ⌘2 and ⌘3 switch between Discover, Duel and Insights, and the View menu marks the current page.
+- The page selector and ⌘1 to ⌘6 switch between Discover, Duel, Library, Insights, History and Settings, and the View menu marks the current page. ⌘, also opens Settings.
+- The Library page searches by name, studio, genre, tag or App ID, filters, and sorts in eight ways, with the same results as Windows/Linux. ⌘F opens it with the search ready to type.
+- The button of a row, a right click and the Game menu (⌥⌘1 to ⌥⌘5, or ⌥⌘0 for none) classify a game. ⌘Z takes back the latest change. A row that leaves the list gives its place to the next one.
+- The History page lists the last 200 draws of the account and what became of each. Clearing it keeps the classifications.
+- Settings connects to Steam with a QR code, exports to CSV and JSON, and switches the network, the suspense, the repeats and the language. The export waits until the list is complete.
+- After the connection, games say whether they belong to the account or to the family. Half an hour later, or after another account connects, the earlier answer still names them but no longer says whose they are.
+- The three suggestions change once a day and are the same as on Windows/Linux for the same library.
 - Each draw mode shows how many games it has after the filters. The selected mode explains itself, or says why it has no games: the filters, or store data that Steam does not have on this computer.
 - After a draw, the text under the title gives the number of candidates and the odds, and the chips below the artwork give the reasons.
 - In a duel, the arrow keys choose a side, Delete and ⌘Z take a choice back, a key held down counts once, and the result offers Play or Install.
-- Insights covers the whole library, whatever the filters. Clicking a bar lists its games, and clicking a game opens it in Discover.
+- Insights covers the whole library, whatever the filters. Clicking a bar opens the Library with its games, and clicking a game opens it in Discover.
 - VoiceOver reads the title of the selected game, and hears every change of the status message and every new match of a duel.
 - Changing filters clears the current selected game when that game no longer matches the eligible set, matching the shared ViewModel behavior.
-- Draw is disabled and ignored while a library refresh is running, so stale pre-refresh entries cannot be selected.
+- The games stay on screen while the library is read again, as on Windows/Linux. Draw and export are disabled and ignored meanwhile, so stale pre-refresh entries cannot be selected. A draw that was already running still shows its game.
 - Reducing the stored history limit trims recent-draw history immediately, so recent-exclusion filtering reflects the new limit without waiting for another draw.
 - Persisted history is trimmed to the stored history limit during AppStore initialization before eligibility is calculated.
 - Draw availability is recalculated from current candidates after a draw, including when recent-history exclusion removes the only eligible game.
@@ -65,11 +71,13 @@
 - Refresh, launch, install, and blocked launch/install paths emit local macOS unified-log diagnostics under the `com.steambacklogpicker.mac` subsystem.
 - Installation status text matches the shared view model, including `Available` games owned through family sharing.
 - Game detail tag chips use the same presentation cleanup as the shared `GameDetailsViewModel`: empty tags are hidden and case-insensitive duplicates are collapsed.
-- Draw sends the same optional drawn-game notification journey as Windows/Linux when macOS notifications are already allowed.
+- The first draw asks for the permission to send notifications. With it, each draw sends the same notification as Windows/Linux; without it, nothing else changes.
 - Startup runs the same update-check journey hook through an injected macOS update checker; current macOS implementation is no-op until release packaging/feed work exists.
 
 ## Current local verification
 
+- 2026-12-23, on a MacBook with macOS 27, with a real Steam library: `swift test` passed 231/231. In a copy of the app that keeps its data in another folder, someone connected an account that has a family. Steam accepted the token of the `SteamClient` platform. The JSON that the button saved had every app that Steam listed as owned or shared, each one with the right access and none repeated.
+- 2026-12-23, on the macOS 15 machine of GitHub Actions: `scripts/smoke-macos-app.swift` went through every page of the packaged app. Besides the draw and the duel, it reached a game of the library with two arrows, opened it with Return, classified it with ⌥⌘1, took that back with ⌘Z, searched, and exported the 12 games to CSV and to JSON through the save panel. With the pointer, it opened a game from its row, and classified it from the button of the row and from the right click. The library was invented.
 - 2026-12-23, on the macOS 15 machine of GitHub Actions: `swift test` passed 130/130. `scripts/smoke-macos-app.swift` drew a game, won a duel and opened Insights in the packaged app. The arrows, Delete and ⌘Z worked, a key held down counted once, and VoiceOver was told the drawn game, every match and the winner. The library was invented: the app was not tried with a real Steam account.
 - Parity recheck on 2026-06-10: `swift test` passed 50/50, `swift build --product SteamBacklogPickerMac` passed, and portable .NET suites passed outside the managed sandbox: Domain 14/14, SteamDiscovery net8.0 39/39, SteamDiscovery Windows-targeted TFM 41/41, SteamClientAdapter 21/21, SteamHooks 4/4, and Linux presentation 25/25. The initial sandboxed .NET attempts failed with local IPC permission errors and were replaced by the unrestricted `-m:1 /nodeReuse:false` runs.
 - `swift test`: 17 tests passed.
@@ -209,4 +217,4 @@
 
 ## Known release gap
 
-Release packaging is out of scope for the current validation pass; the SwiftUI app is runnable locally but is not yet signed, notarized, or packaged as a release DMG/PKG.
+Releases carry a ZIP with an ad-hoc signed `.app` for one architecture. There is no Developer ID signature, notarization or DMG/PKG, so macOS blocks the first launch until the user allows it in System Settings.

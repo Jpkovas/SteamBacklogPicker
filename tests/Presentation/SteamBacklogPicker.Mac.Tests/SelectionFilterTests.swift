@@ -178,7 +178,7 @@ final class SelectionFilterTests: XCTestCase {
         let store = makeStore(initialLanguage: .english)
 
         XCTAssertEqual(store.installStateText(makeGame(appId: 10, installState: .installed)), "Installed")
-        XCTAssertEqual(store.installStateText(makeGame(appId: 20, installState: .available)), "Available to install")
+        XCTAssertEqual(store.installStateText(makeGame(appId: 20, installState: .available)), "Not installed")
         XCTAssertEqual(
             store.installStateText(makeGame(appId: 30, installState: .available, ownershipType: .familyShared)),
             "Available via family sharing"
@@ -428,7 +428,8 @@ final class SelectionFilterTests: XCTestCase {
         }
 
         XCTAssertFalse(store.canDraw)
-        XCTAssertTrue(store.library.isEmpty)
+        XCTAssertFalse(store.canExport)
+        XCTAssertEqual(store.library.map(\.title), ["Stale Game"], "The games stay on screen meanwhile.")
 
         await store.drawGame()
         XCTAssertNil(store.selectedGame)
@@ -440,6 +441,36 @@ final class SelectionFilterTests: XCTestCase {
 
         XCTAssertEqual(store.library.map(\.title), ["Fresh Game"])
         XCTAssertTrue(store.canDraw)
+    }
+
+    func testDrawSurvivesARefreshThatStartsMeanwhile() async {
+        let gate = RefreshGate()
+        let games = [
+            makeGame(appId: 10, title: "First", installState: .available),
+            makeGame(appId: 20, title: "Second", installState: .available)
+        ]
+        let store = makeStore(
+            loadLibrary: {
+                gate.recordCallAndWait()
+                return games
+            },
+            randomDouble: { 0 },
+            initialLanguage: .english
+        )
+        store.library = games
+        store.isMotionAllowed = { true }
+
+        let draw = Task { await store.drawGame() }
+        await waitUntil { store.suspenseTitle != nil }
+        let refresh = Task { await store.refreshLibrary() }
+        await waitUntil { store.isRefreshing }
+        await draw.value
+
+        XCTAssertTrue(store.isRefreshing)
+        XCTAssertEqual(store.selectedGame?.title, "First", "The game went to the history, so it has to show up.")
+        gate.release()
+        await refresh.value
+        XCTAssertEqual(store.selectedGame?.title, "First", "It is still in the library.")
     }
 
     func testRefreshLibraryClearsMissingCollectionFilter() async {
@@ -555,6 +586,21 @@ final class SelectionFilterTests: XCTestCase {
         XCTAssertEqual(restoredStore.language, .portuguese)
         XCTAssertEqual(restoredStore.preferences.filters.includedCategories, [.software, .video])
         XCTAssertEqual(restoredStore.eligibleGames().map(\.title), ["Video"])
+    }
+
+    /// Versions up to 0.7.0 had a box for that.
+    func testSavedChoiceToLeaveSteamOutHidesNothing() {
+        let userDefaults = MemoryDefaults()
+        let saved = #"{"filters": {"requireInstalled": true, "filterByStorefront": true, "includedStorefronts": []}}"#
+        userDefaults.set(Data(saved.utf8), forKey: "SteamBacklogPicker.SelectionPreferences")
+
+        let store = makeStore(persistState: true, userDefaults: userDefaults)
+        store.library = [makeGame(appId: 10, title: "Installed", installState: .installed)]
+
+        XCTAssertEqual(store.eligibleGames().map(\.title), ["Installed"])
+        XCTAssertTrue(store.preferences.filters.requireInstalled, "The other filters stay.")
+        store.preferences.filters.requireInstalled = false
+        XCTAssertFalse(store.isFiltering, "There is nothing left to clear.")
     }
 
     func testPartialPersistedPreferencesDecodeWithDefaultsAndNormalize() {
@@ -752,6 +798,7 @@ final class SelectionFilterTests: XCTestCase {
             initialPreferences: preferences
         )
         store.library = seededSequenceGames()
+        store.setAvoidRepeats(false)
 
         var selectedAppIds: [UInt32] = []
         for _ in 0..<10 {
@@ -770,6 +817,7 @@ final class SelectionFilterTests: XCTestCase {
         preferences.recentGameExclusionCount = 0
         let firstStore = makeStore(initialPreferences: preferences)
         firstStore.library = seededSequenceGames()
+        firstStore.setAvoidRepeats(false)
 
         var firstBatch: [UInt32] = []
         for _ in 0..<6 {
@@ -779,6 +827,7 @@ final class SelectionFilterTests: XCTestCase {
 
         let resumedStore = makeStore(initialPreferences: firstStore.preferences)
         resumedStore.library = seededSequenceGames()
+        resumedStore.setAvoidRepeats(false)
 
         var resumedBatch: [UInt32] = []
         for _ in 0..<4 {
@@ -959,19 +1008,6 @@ final class SelectionFilterTests: XCTestCase {
 
         func checkForUpdates() async {
             callCount += 1
-        }
-    }
-
-    private final class FakeDiagnosticLogger: DiagnosticLogging {
-        private(set) var infoMessages: [String] = []
-        private(set) var errorMessages: [String] = []
-
-        func info(_ message: String) {
-            infoMessages.append(message)
-        }
-
-        func error(_ message: String) {
-            errorMessages.append(message)
         }
     }
 }

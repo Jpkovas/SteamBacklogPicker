@@ -39,6 +39,15 @@ func testFormatter(_ language: AppLanguage) -> GameTextFormatter {
     return GameTextFormatter(language: language, calendar: calendar)
 }
 
+extension SteamLibraryService {
+    /// Reads the library and names it, like a synchronization does without the family.
+    func loadLibrary() -> [GameEntry] {
+        var library = readLocal()
+        library.describe(appNameResolver.describeApps(Set(library.undescribed)).apps)
+        return library.games
+    }
+}
+
 /// Preferences that live in memory. A suite of its own would leave a file in the Library folder of whoever runs the tests.
 final class MemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]

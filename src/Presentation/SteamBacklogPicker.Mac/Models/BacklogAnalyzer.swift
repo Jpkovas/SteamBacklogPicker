@@ -78,11 +78,13 @@ enum BacklogAnalyzer {
         entry.productCategory == .game || entry.productCategory == .unknown
     }
 
-    static func analyze(_ library: [GameEntry]) -> BacklogInsights {
+    /// Games that the player is done with still count as part of the library, but nobody has to play them anymore.
+    static func analyze(_ library: [GameEntry], isSettled: (GameEntry) -> Bool = { _ in false }) -> BacklogInsights {
         let games = library.filter(isGame)
         guard !games.isEmpty else { return BacklogInsights() }
 
         let neverPlayed = games.filter { $0.playState == .neverPlayed }
+        let pending = neverPlayed.filter { !isSettled($0) }
         let idle = neverPlayed.filter { $0.installState == .installed }
         let recentMinutes = games.reduce(0) { $0 + ($1.recentPlaytimeMinutes ?? 0) }
 
@@ -95,44 +97,33 @@ enum BacklogAnalyzer {
             playtimeBands: countBands(games),
             genres: summarizeGenres(games),
             mostPlayed: highlights(games.filter { ($0.playtimeMinutes ?? 0) > 0 }) { [$0.playtimeMinutes ?? 0] },
-            forgottenGems: highlights(games.filter(isForgottenGem)) {
+            forgottenGems: highlights(games.filter { isForgottenGem($0) && !isSettled($0) }) {
                 [$0.metadata.reviewScore ?? 0, $0.metadata.reviewPercentage ?? $0.metadata.metacriticScore ?? 0]
             },
             largestIdleGames: highlights(idle.filter { ($0.sizeOnDisk ?? 0) > 0 }) { [Int($0.sizeOnDisk ?? 0)] },
             idleGames: idle.count,
             idleBytes: idle.reduce(0) { $0 + max(0, $1.sizeOnDisk ?? 0) },
-            projection: neverPlayed.isEmpty ? nil : project(games: neverPlayed.count, recentMinutes: recentMinutes)
+            projection: pending.isEmpty ? nil : project(games: pending.count, recentMinutes: recentMinutes)
         )
     }
 
-    /// The games of one group, by title.
-    static func games(of group: GameGroup, in library: [GameEntry]) -> [GameEntry] {
-        library
-            .filter { game in
-                guard isGame(game) else { return false }
-                switch group {
-                case let .playtime(band):
-                    return game.playtimeBand == band
-                case let .genre(genreId):
-                    return game.metadata.genreIds.contains(genreId)
-                }
-            }
-            .sorted { precedes($0.title, $1.title) }
-    }
-
     /// Games without activity on record say nothing about obedience, so they do not count.
-    static func followThrough(of history: [SelectionHistoryEntry], in library: [GameEntry]) -> FollowThrough {
-        let games = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var seen = Set<String>()
+    static func followThrough(of draws: [BacklogDraw], in library: [GameEntry]) -> FollowThrough {
+        let games = Dictionary(library.compactMap { game in game.steamAppId.map { ($0, game) } }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<UInt32>()
         var result = FollowThrough()
-        for draw in history.sorted(by: { $0.selectedAt > $1.selectedAt }) where result.draws < followThroughDraws {
-            guard let game = games[draw.gameId], game.playState != .unknown, seen.insert(draw.gameId).inserted else { continue }
+        for draw in draws.sorted(by: { $0.selectedAt > $1.selectedAt }) where result.draws < followThroughDraws {
+            guard let wasPlayed = games[draw.appId].flatMap({ wasPlayed($0, after: draw) }), seen.insert(draw.appId).inserted else { continue }
             result.draws += 1
-            if let lastPlayed = game.lastPlayed, lastPlayed >= draw.selectedAt {
-                result.played += 1
-            }
+            result.played += wasPlayed ? 1 : 0
         }
         return result
+    }
+
+    /// Nil when Steam has no record of the game.
+    static func wasPlayed(_ game: GameEntry, after draw: BacklogDraw) -> Bool? {
+        guard game.playState != .unknown else { return nil }
+        return game.lastPlayed.map { $0 >= draw.selectedAt } ?? false
     }
 
     /// The first games by `rank`, highest first. Ties follow the title.

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Domain;
 using Domain.Selection;
 using FluentAssertions;
+using SteamBacklogPicker.UI.Services.Export;
 using SteamBacklogPicker.UI.Services.GameArt;
 using SteamBacklogPicker.UI.Services.Launch;
 using SteamBacklogPicker.UI.Services.Library;
@@ -34,7 +35,7 @@ public sealed class WorkspaceFixture : IDisposable
     }
 
     public WorkspaceFixture(IReadOnlyList<GameEntry> games, string language, UserPreferencesStore? preferences,
-        Func<FakeLibrary, IGameLibraryService>? synchronize = null)
+        Func<FakeLibrary, IGameLibraryService>? synchronize = null, ILibraryExportDestination? exportDestination = null)
     {
         Directory.CreateDirectory(_directory);
         Library = new FakeLibrary { Games = games };
@@ -42,7 +43,7 @@ public sealed class WorkspaceFixture : IDisposable
         Preferences = preferences ?? new UserPreferencesStore();
         Localization.SetLanguage(language);
         ViewModel = new MainViewModel(Engine, synchronize?.Invoke(Library) ?? Library, new NoArtwork(), Toasts, Localization, new GameLaunchService(Localization),
-            info => { StartedUris.Add(info.FileName); return null; }, Backlog, userPreferences: Preferences, timeProvider: Clock);
+            info => { StartedUris.Add(info.FileName); return null; }, Backlog, exportDestination: exportDestination, userPreferences: Preferences, timeProvider: Clock);
     }
 
     public FakeLibrary Library { get; }
@@ -121,7 +122,8 @@ public sealed class WorkspaceFixture : IDisposable
 
     public async Task DrawAsync()
     {
-        ViewModel.DrawCommand.CanExecute(null).Should().BeTrue();
+        // The command of an earlier draw ends a moment after the draw itself.
+        await WaitUntilAsync(() => ViewModel.DrawCommand.CanExecute(null));
         ViewModel.DrawCommand.Execute(null);
         await WaitUntilAsync(() => !ViewModel.IsDrawing);
     }
@@ -131,14 +133,14 @@ public sealed class WorkspaceFixture : IDisposable
     {
         Library.Games = games;
         ViewModel.RefreshCommand.Execute(null);
-        await WaitUntilAsync(() => !ViewModel.IsRefreshing);
+        await WaitUntilAsync(() => ViewModel.RefreshCommand.CanExecute(null));
     }
 
     public async Task ChangeLanguageAsync(string language)
     {
         // A new language also reloads the library, because Steam names games per language.
         ViewModel.ChangeLanguageCommand.Execute(language);
-        await WaitUntilAsync(() => !ViewModel.IsRefreshing);
+        await WaitUntilAsync(() => ViewModel.RefreshCommand.CanExecute(null) && !ViewModel.IsRefreshing);
     }
 
     public static async Task WaitUntilAsync(Func<bool> completed)

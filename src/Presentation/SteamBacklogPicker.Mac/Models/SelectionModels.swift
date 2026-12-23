@@ -8,6 +8,15 @@ struct SelectionFilters: Codable, Equatable {
     var includedCategories: Set<ProductCategory> = [.game]
     var filterByStorefront = false
     var includedStorefronts: Set<Storefront> = [.steam]
+    /// Keeps only games in this playtime range. Nil accepts everything, including unknown playtime.
+    var playtime: PlaytimeBand?
+    var players = PlayerMode.any
+    var term = StoreTerm.any
+    /// Minimum share of positive reviews, from 1 to 100.
+    var minimumReviewPercentage: Int?
+    /// Steam language code that the game must support, such as "brazilian".
+    var requiredLanguage: String?
+    var requireControllerSupport = false
 
     init() {}
 
@@ -18,8 +27,69 @@ struct SelectionFilters: Codable, Equatable {
         requireMacCompatible = try container.decodeIfPresent(Bool.self, forKey: .requireMacCompatible) ?? false
         requiredCollection = try container.decodeIfPresent(String.self, forKey: .requiredCollection)
         includedCategories = try container.decodeIfPresent(Set<ProductCategory>.self, forKey: .includedCategories) ?? [.game]
-        filterByStorefront = try container.decodeIfPresent(Bool.self, forKey: .filterByStorefront) ?? false
         includedStorefronts = try container.decodeIfPresent(Set<Storefront>.self, forKey: .includedStorefronts) ?? []
+        // Earlier versions let the player leave out the only store there is, which hides every game. No page offers that anymore.
+        filterByStorefront = try includedStorefronts.contains(.steam)
+            && (container.decodeIfPresent(Bool.self, forKey: .filterByStorefront) ?? false)
+        // A choice saved by a newer version must not cost the player every other filter.
+        playtime = (try? container.decodeIfPresent(PlaytimeBand.self, forKey: .playtime)) ?? nil
+        players = (try? container.decodeIfPresent(PlayerMode.self, forKey: .players)) ?? .any
+        term = (try? container.decodeIfPresent(StoreTerm.self, forKey: .term)) ?? .any
+        minimumReviewPercentage = try container.decodeIfPresent(Int.self, forKey: .minimumReviewPercentage)
+        requiredLanguage = try container.decodeIfPresent(String.self, forKey: .requiredLanguage)
+        requireControllerSupport = try container.decodeIfPresent(Bool.self, forKey: .requireControllerSupport) ?? false
+    }
+
+    /// How many of the filters that start hidden are narrowing the library.
+    var advancedCount: Int {
+        [
+            !(requiredCollection ?? "").isEmpty,
+            excludeDeckUnsupported,
+            requireMacCompatible,
+            includedCategories != [.game],
+            playtime != nil,
+            players != .any,
+            term != .any,
+            minimumReviewPercentage != nil,
+            requiredLanguage != nil,
+            requireControllerSupport
+        ].filter { $0 }.count
+    }
+
+    /// Missing data never satisfies an active filter.
+    func accepts(_ game: GameEntry) -> Bool {
+        if requireInstalled && game.installState != .installed {
+            return false
+        }
+        if excludeDeckUnsupported && game.deckCompatibility == .unsupported {
+            return false
+        }
+        if requireMacCompatible && !game.supportedPlatforms.contains(.macOS) {
+            return false
+        }
+        if filterByStorefront && !includedStorefronts.contains(game.storefront) {
+            return false
+        }
+        if !includedCategories.contains(Self.normalizedCategory(game.productCategory)) {
+            return false
+        }
+        if let requiredCollection, !requiredCollection.isEmpty,
+           !game.tags.contains(where: { $0.caseInsensitiveCompare(requiredCollection) == .orderedSame }) {
+            return false
+        }
+        if let playtime, game.playtimeBand != playtime {
+            return false
+        }
+        if !players.isSupported(by: game) || !term.accepts(game.metadata) {
+            return false
+        }
+        if let minimumReviewPercentage, (game.metadata.reviewPercentage ?? 0) < minimumReviewPercentage {
+            return false
+        }
+        if let requiredLanguage, !game.metadata.languages.contains(where: { $0.caseInsensitiveCompare(requiredLanguage) == .orderedSame }) {
+            return false
+        }
+        return !requireControllerSupport || game.metadata.controllerSupport != .unknown
     }
 }
 
@@ -62,6 +132,13 @@ extension SelectionFilters {
 
         copy.includedCategories = Set(copy.includedCategories.map(Self.normalizedCategory))
         copy.includedStorefronts = Set(copy.includedStorefronts.filter { $0 != .unknown })
+        if let minimum = copy.minimumReviewPercentage, !(1...100).contains(minimum) {
+            copy.minimumReviewPercentage = nil
+        }
+        copy.requiredLanguage = copy.requiredLanguage?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if copy.requiredLanguage?.isEmpty == true {
+            copy.requiredLanguage = nil
+        }
         return copy
     }
 

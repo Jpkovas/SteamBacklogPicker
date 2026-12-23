@@ -19,7 +19,11 @@ public sealed record class CatalogItem
 
 public sealed record class CatalogLookupResult(
     uint AppId, CatalogLookupStatus Status, CatalogItem? Item = null,
-    bool IsFromCache = false, bool IsStale = false, string? ErrorCode = null);
+    bool IsFromCache = false, bool IsStale = false, string? ErrorCode = null)
+{
+    /// <summary>Several apps in a row got no answer from anybody, so nobody was asked about this one.</summary>
+    public const string NotAsked = "not_asked";
+}
 
 public sealed record class CatalogProgress(int Completed, int Total, uint AppId, CatalogLookupStatus Status);
 
@@ -64,6 +68,8 @@ public sealed record class CatalogOptions
     public int MaxConcurrency { get; init; } = 2;
     public int MaxAppsPerRequest { get; init; } = 50_000;
     public int MaxRetries { get; init; } = 2;
+    /// <summary>After this many apps in a row without any answer, one call stops asking about the others.</summary>
+    public int MaxUnanswered { get; init; } = 4;
     public TimeSpan PositiveTtl { get; init; } = TimeSpan.FromDays(7);
     public TimeSpan NegativeTtl { get; init; } = TimeSpan.FromHours(6);
     public TimeSpan MinimumRequestInterval { get; init; } = TimeSpan.FromMilliseconds(350);
@@ -72,7 +78,7 @@ public sealed record class CatalogOptions
 
     internal void Validate()
     {
-        if (MaxConcurrency is < 1 or > 8 || MaxAppsPerRequest is < 1 or > 100_000 || MaxRetries is < 0 or > 5
+        if (MaxConcurrency is < 1 or > 8 || MaxAppsPerRequest is < 1 or > 100_000 || MaxRetries is < 0 or > 5 || MaxUnanswered < 1
             || PositiveTtl <= TimeSpan.Zero || NegativeTtl <= TimeSpan.Zero || MinimumRequestInterval < TimeSpan.Zero
             || RetryBaseDelay < TimeSpan.Zero || MaxRetryDelay < RetryBaseDelay || MaxRetryDelay > TimeSpan.FromMinutes(5))
             throw new ArgumentOutOfRangeException(nameof(CatalogOptions));

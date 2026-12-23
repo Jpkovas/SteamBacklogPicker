@@ -62,6 +62,8 @@ enum DemoLibrary {
                     controllerSupport: .full, developer: sample.studio
                 )
             )
+            // The family lends some of what is not installed.
+            game.ownershipType = sample.gigabytes == nil && index.isMultiple(of: 3) ? .familyShared : .owned
             game.achievements = sample.achievements
             game.tags = sample.collections
             game.coverURL = cover

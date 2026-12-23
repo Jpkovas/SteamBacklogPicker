@@ -20,7 +20,7 @@ final class SteamLibraryServiceTests: XCTestCase {
         let steam = temporaryDirectory.appendingPathComponent("Steam", isDirectory: true)
         try createSteamFixture(at: steam)
 
-        let games = try SteamLibraryService(
+        let games = SteamLibraryService(
             steamDirectory: steam,
             appNameResolver: FixtureAppNameResolver(names: [50: "Resolved Remote Name"])
         ).loadLibrary()
@@ -45,7 +45,6 @@ final class SteamLibraryServiceTests: XCTestCase {
         XCTAssertEqual(byAppId[20]?.coverURLs.map(\.absoluteString), [
             "https://cdn.cloudflare.steamstatic.com/steam/apps/20/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/20/capsule_616x353.jpg",
-            "https://steamdb.info/static/cdn/steam/apps/20/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/20/library_600x900.jpg"
         ])
         XCTAssertEqual(byAppId[20]?.storeCategoryIds, [2])
@@ -135,7 +134,7 @@ final class SteamLibraryServiceTests: XCTestCase {
             to: steam.appendingPathComponent("appcache/appinfo.vdf")
         )
 
-        let games = try SteamLibraryService(
+        let games = SteamLibraryService(
             steamDirectory: steam,
             appNameResolver: FixtureAppNameResolver(names: [:])
         ).loadLibrary()
@@ -160,7 +159,7 @@ final class SteamLibraryServiceTests: XCTestCase {
             to: steam.appendingPathComponent("appcache/appinfo.vdf")
         )
 
-        let games = try SteamLibraryService(
+        let games = SteamLibraryService(
             steamDirectory: steam,
             appNameResolver: FixtureAppNameResolver(names: [:])
         ).loadLibrary()
@@ -177,7 +176,7 @@ final class SteamLibraryServiceTests: XCTestCase {
         for (flag, expected) in [("", InstallState.unknown), ("\"StateFlags\" \"2\"", .available), ("\"StateFlags\" \"4\"", .installed)] {
             try write("\"AppState\" { \"appid\" \"200\" \"name\" \"Game\" \(flag) }",
                       to: steam.appendingPathComponent("steamapps/appmanifest_200.acf"))
-            let games = try SteamLibraryService(steamDirectory: steam, appNameResolver: FixtureAppNameResolver(names: [:])).loadLibrary()
+            let games = SteamLibraryService(steamDirectory: steam, appNameResolver: FixtureAppNameResolver(names: [:])).loadLibrary()
             XCTAssertEqual(games.first?.installState, expected)
             XCTAssertEqual(games.first?.ownershipType, .unknown)
         }
@@ -251,7 +250,7 @@ final class SteamLibraryServiceTests: XCTestCase {
     }
 
     private func load(_ steam: URL, resolver: SteamAppNameResolving = FixtureAppNameResolver(names: [:])) throws -> [UInt32: GameEntry] {
-        let games = try SteamLibraryService(steamDirectory: steam, appNameResolver: resolver).loadLibrary()
+        let games = SteamLibraryService(steamDirectory: steam, appNameResolver: resolver).loadLibrary()
         return Dictionary(uniqueKeysWithValues: games.compactMap { game in game.steamAppId.map { ($0, game) } })
     }
 
@@ -665,9 +664,9 @@ private struct FixtureAppNameResolver: SteamAppNameResolving {
     var names: [UInt32: String]
     var types: [UInt32: String] = [:]
 
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
-        Dictionary(uniqueKeysWithValues: appIds.compactMap { appId in
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
+        SteamAppAnswers(apps: Dictionary(uniqueKeysWithValues: appIds.compactMap { appId in
             names[appId].map { (appId, SteamAppDescription(name: $0, type: types[appId])) }
-        })
+        }))
     }
 }

@@ -18,6 +18,8 @@ cat > "$APP_PATH/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>SteamBacklogPicker</string>
 <key>CFBundleExecutable</key><string>SteamBacklogPickerMac</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array>
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
 <key>CFBundleVersion</key><string>$VERSION</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>

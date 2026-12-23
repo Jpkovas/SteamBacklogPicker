@@ -6,8 +6,32 @@ struct SteamAppDescription: Equatable {
     let type: String?
 }
 
+/// What Steam said about a group of apps. One that it does not know is simply missing.
+struct SteamAppAnswers: Equatable {
+    var apps: [UInt32: SteamAppDescription] = [:]
+    /// Whether every app got an answer, even if only "unknown".
+    var isComplete = true
+    /// Whether nobody answered about any of them, as without a network.
+    var isSilent = false
+}
+
 protocol SteamAppNameResolving {
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription]
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers
+    /// What earlier answers told, no matter how old. Asks nobody.
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription]
+}
+
+extension SteamAppNameResolving {
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] { [:] }
+}
+
+/// Steam's services number the types that the store data on this computer spells out.
+enum SteamAppType {
+    private static let names = [1: "game", 2: "application", 4: "tool", 8: "demo", 32: "dlc", 2048: "video", 8192: "music", 16384: "series"]
+
+    static func name(_ number: Int) -> String {
+        names[number] ?? "other"
+    }
 }
 
 struct SteamAppNameResolver: SteamAppNameResolving {
@@ -36,9 +60,8 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         self.timeout = max(0, timeout)
         self.maximumConcurrentRequests = max(1, min(8, maximumConcurrentRequests))
         self.sessionConfiguration = sessionConfiguration
-        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
-        self.cacheURL = cacheURL ?? support.appendingPathComponent("SteamBacklogPicker/steam-app-names.json")
+        self.cacheURL = cacheURL ?? AppFiles.directory(fileManager: fileManager)
+            .appendingPathComponent("steam-app-names.json", isDirectory: false)
     }
 
     private struct CacheEntry: Codable {
@@ -49,27 +72,43 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         let fetchedAt: Date
     }
 
-    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
-        guard !appIds.isEmpty, !isCancelled() else { return [:] }
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
+        guard !appIds.isEmpty, !isCancelled() else { return SteamAppAnswers(isComplete: appIds.isEmpty) }
         let timestamp = now()
-        var cache = loadCache().filter { _, entry in
+        // Old entries stay in the file until newer ones replace them: this group may be the only one that gets an answer.
+        var cache = loadCache()
+        var result = find(appIds, in: cache) { entry in
             let age = timestamp.timeIntervalSince(entry.fetchedAt)
             return age >= 0 && age < cacheTTL
         }
-        var result: [UInt32: SteamAppDescription] = [:]
-        for appId in appIds {
-            if let entry = cache[cacheKey(appId)], entry.language == language {
-                result[appId] = SteamAppDescription(name: entry.name, type: entry.type)
-            }
-        }
         let incomplete = appIds.filter { result[$0]?.type == nil }
-        guard !incomplete.isEmpty else { return result }
+        guard !incomplete.isEmpty else { return SteamAppAnswers(apps: result) }
         let fetched = fetchDescriptions(of: incomplete)
-        for (appId, app) in fetched {
+        for (appId, app) in fetched.apps {
             result[appId] = app
             cache[cacheKey(appId)] = CacheEntry(name: app.name, type: app.type, language: language, fetchedAt: timestamp)
         }
-        if !fetched.isEmpty { saveCache(cache) }
+        if !fetched.apps.isEmpty { saveCache(cache) }
+        return SteamAppAnswers(
+            apps: result,
+            isComplete: fetched.answered.isSuperset(of: incomplete),
+            isSilent: fetched.answered.isEmpty
+        )
+    }
+
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+        appIds.isEmpty ? [:] : find(appIds, in: loadCache()) { _ in true }
+    }
+
+    private func find(
+        _ appIds: Set<UInt32>, in cache: [String: CacheEntry], where isUsable: (CacheEntry) -> Bool
+    ) -> [UInt32: SteamAppDescription] {
+        var result: [UInt32: SteamAppDescription] = [:]
+        for appId in appIds {
+            if let entry = cache[cacheKey(appId)], entry.language == language, isUsable(entry) {
+                result[appId] = SteamAppDescription(name: entry.name, type: entry.type)
+            }
+        }
         return result
     }
 
@@ -92,7 +131,7 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         }
     }
 
-    private func fetchDescriptions(of appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+    private func fetchDescriptions(of appIds: Set<UInt32>) -> StoreAnswers {
         let configuration = sessionConfiguration()
         configuration.timeoutIntervalForRequest = min(8, timeout)
         configuration.timeoutIntervalForResource = timeout
@@ -106,7 +145,10 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         // The batch service is undocumented and may refuse one day. The store takes one app per request and limits how many it answers.
         let refused = ids.filter { !together.answered.contains($0) }
         let alone = ask(refused.compactMap(singleQuery), in: session, until: deadline)
-        return together.apps.merging(alone.apps) { batch, _ in batch }
+        return StoreAnswers(
+            apps: together.apps.merging(alone.apps) { batch, _ in batch },
+            answered: together.answered.union(alone.answered)
+        )
     }
 
     private func ask(_ queries: [StoreQuery], in session: URLSession, until deadline: DispatchTime) -> StoreAnswers {
@@ -139,9 +181,8 @@ struct SteamAppNameResolver: SteamAppNameResolving {
     }
 
     private func batchQuery(_ appIds: ArraySlice<UInt32>) -> StoreQuery? {
-        // This service numbers the languages and the types that the store spells out.
+        // This service numbers the languages that the store spells out.
         let languageNumber = language == "brazilian" ? 22 : 0
-        let types = [1: "game", 2: "application", 4: "tool", 8: "demo", 32: "dlc", 2048: "video", 8192: "music", 16384: "series"]
         var components = URLComponents(string: "https://api.steampowered.com/ICommunityService/GetApps/v1/")
         components?.queryItems = [URLQueryItem(
             name: "input_json",
@@ -151,7 +192,7 @@ struct SteamAppNameResolver: SteamAppNameResolving {
             StoreQuery(appIds: Array(appIds), url: url) { data in
                 guard let answer = try? JSONDecoder().decode(BatchAnswer.self, from: data) else { return nil }
                 return answer.response.apps.map { app in
-                    (app.appid, app.name, app.app_type.map { types[$0] ?? "other" })
+                    (app.appid, app.name, app.app_type.map(SteamAppType.name))
                 }
             }
         }

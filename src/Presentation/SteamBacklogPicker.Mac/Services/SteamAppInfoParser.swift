@@ -127,6 +127,7 @@ struct SteamAppInfoParser {
             reviewScore: reviewScore,
             metacriticScore: common.integer("metacritic_score", in: 1...100),
             releaseDate: releaseDate,
+            languages: extractLanguages(from: common),
             controllerSupport: common.children["controller_support"]?.value
                 .flatMap { ControllerSupport(rawValue: $0.lowercased()) } ?? .unknown,
             developer: extractDeveloper(from: common)
@@ -138,6 +139,18 @@ struct SteamAppInfoParser {
             + (common.children[name]?.childrenInOrder ?? []).compactMap { $0.value.flatMap(Int.init) }.filter { $0 > 0 }
         var seen = Set<Int>()
         return ids.filter { seen.insert($0).inserted }
+    }
+
+    /// Older entries list only names. Newer ones also tell apart what each language covers.
+    private func extractLanguages(from common: AppInfoNode) -> [String] {
+        func languages(_ name: String, where isSupported: (AppInfoNode) -> Bool) -> [String] {
+            guard let list = common.children[name] else { return [] }
+            return list.keys.filter { list.children[$0].map(isSupported) ?? false }
+        }
+        let codes = languages("supported_languages") { $0.children["supported"]?.boolValue == true }
+            + languages("languages") { $0.boolValue == true }
+        var seen = Set<String>()
+        return codes.filter { seen.insert($0).inserted }
     }
 
     private func extractDeveloper(from common: AppInfoNode) -> String? {
@@ -247,7 +260,7 @@ struct SteamAppInfoParser {
         var node = AppInfoNode()
         while let (type, key) = try readKey(&reader, stringTable: stringTable, depth: depth, nodes: &nodes) {
             if let value = try parseValue(of: type, &reader, stringTable: stringTable, depth: depth, nodes: &nodes) {
-                node.children[key] = value
+                node.set(value, for: key)
             }
         }
         return node
@@ -310,13 +323,29 @@ struct SteamAppInfoMetadata {
 
 private struct AppInfoNode {
     var value: String?
-    var children: [String: AppInfoNode] = [:]
+    private(set) var children: [String: AppInfoNode] = [:]
+    /// The keys of the children in file order, which a dictionary forgets.
+    private(set) var keys: [String] = []
+
+    init(value: String? = nil) {
+        self.value = value
+    }
+
+    mutating func set(_ child: AppInfoNode, for key: String) {
+        if children.updateValue(child, forKey: key) == nil {
+            keys.append(key)
+        }
+    }
 
     var boolValue: Bool? {
-        switch value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "1", "true", "yes":
+        guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else { return nil }
+        if let number = Int(text) {
+            return number != 0
+        }
+        switch text {
+        case "true", "yes":
             return true
-        case "0", "false", "no":
+        case "false", "no":
             return false
         default:
             return nil

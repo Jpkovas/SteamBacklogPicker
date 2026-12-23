@@ -10,7 +10,7 @@ Current UI targets:
 
 - Windows: WPF project at `src/Presentation/SteamBacklogPicker.UI`.
 - Linux: Avalonia project at `src/Presentation/SteamBacklogPicker.Linux`.
-- macOS: SwiftUI project at `src/Presentation/SteamBacklogPicker.Mac`, a separate Swift implementation. Its draw, duel, and report rules repeat Domain; `tests/TestUtilities/SharedCases` keeps both sides equal.
+- macOS: SwiftUI project at `src/Presentation/SteamBacklogPicker.Mac`, a separate Swift implementation. Its draw, duel, report, library, and export rules repeat Domain and AppCore; `tests/TestUtilities/SharedCases` keeps both sides equal.
 
 Shared application behavior lives in `src/Presentation/SteamBacklogPicker.AppCore`.
 

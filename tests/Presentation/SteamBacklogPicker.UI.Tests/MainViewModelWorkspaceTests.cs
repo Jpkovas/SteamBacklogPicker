@@ -226,6 +226,31 @@ public sealed class MainViewModelWorkspaceTests
     }
 
     [Fact]
+    public async Task PendingDraw_ShouldSurviveALibraryUpdateOfTheSameAccount()
+    {
+        var library = new SynchronizedLibrary(new[] { Game(10, "Local name") }, AccountA);
+        using var fixture = new Fixture(library, new BacklogStore());
+        await fixture.ViewModel.InitializeAsync();
+        await WaitUntilAsync(() => fixture.ViewModel.VisibleGames.Count == 1);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        fixture.Engine.BeforePick = () => { started.TrySetResult(); release.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue(); };
+        var draw = ExecuteAsync(fixture.ViewModel.DrawCommand);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            library.Publish(new[] { Game(10, "Store name"), Game(20, "Bought meanwhile") }, AccountA, 1);
+            await WaitUntilAsync(() => fixture.ViewModel.VisibleGames.Count == 2);
+        }
+        finally { release.Set(); }
+        await draw;
+
+        fixture.ViewModel.SelectedGame.Title.Should().Be("Store name");
+        fixture.ViewModel.StatusMessage.Should().Contain("Store name");
+        fixture.ViewModel.History.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task AdvancedFilterCount_ShouldCountEffectiveGroupsAndReset()
     {
         using var fixture = new Fixture(new[] { Game(10, "Test") with { Tags = new[] { "Favorites" } } });
@@ -413,6 +438,7 @@ public sealed class MainViewModelWorkspaceTests
 
         public Fixture(Library library, BacklogStore backlog)
         {
+            SynchronizationContext.SetSynchronizationContext(new OneAtATimeContext());
             Directory.CreateDirectory(_directory);
             Library = library;
             Backlog = backlog;
@@ -429,6 +455,18 @@ public sealed class MainViewModelWorkspaceTests
             ViewModel.Dispose();
             Directory.Delete(_directory, recursive: true);
         }
+    }
+
+    /// <summary>Serves the view model and the test in turns, as the thread of a window does. xUnit would serve them in parallel.</summary>
+    private sealed class OneAtATimeContext : SynchronizationContext
+    {
+        private readonly TaskScheduler _scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+
+        public override void Post(SendOrPostCallback callback, object? state) => Task.Factory.StartNew(() =>
+        {
+            SetSynchronizationContext(this);
+            callback(state);
+        }, CancellationToken.None, TaskCreationOptions.HideScheduler, _scheduler);
     }
 
     private class Library(IReadOnlyList<GameEntry> games) : IGameLibraryService

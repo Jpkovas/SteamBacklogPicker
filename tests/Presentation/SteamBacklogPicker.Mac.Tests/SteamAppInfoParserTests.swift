@@ -80,6 +80,22 @@ final class SteamAppInfoParserTests: XCTestCase {
         ))
     }
 
+    func testParseAppMetadataReadsSupportedLanguagesInFileOrder() throws {
+        let metadata = try parse([
+            AppInfoFixtureEntry(appId: 620, name: "Portal 2", type: "game", common: [
+                ("languages", .object([("english", .number(1)), ("Polish", .number(1)), ("german", .number(0))])),
+                ("supported_languages", .object([
+                    ("Portuguese", .object([("supported", .text("false"))])),
+                    ("brazilian", .object([("supported", .text("true")), ("full_audio", .text("true"))])),
+                    ("english", .object([("supported", .number(1))])),
+                    ("french", .object([("subtitles", .number(1))]))
+                ]))
+            ])
+        ])
+
+        XCTAssertEqual(metadata[620]?.store.languages, ["brazilian", "english", "polish"])
+    }
+
     func testParseAppMetadataDoesNotReportMissingReviewsAsZeroPercent() throws {
         let metadata = try parse([
             AppInfoFixtureEntry(appId: 10, name: "No reviews", type: "game", common: [

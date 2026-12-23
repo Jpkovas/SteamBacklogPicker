@@ -24,6 +24,8 @@ struct GameMetadata: Codable, Equatable {
     var reviewScore: Int?
     var metacriticScore: Int?
     var releaseDate: Date?
+    /// Steam language codes, such as "english" and "brazilian", in store order.
+    var languages: [String] = []
     var controllerSupport = ControllerSupport.unknown
     var developer: String?
 }
@@ -36,7 +38,7 @@ enum PlayState {
 }
 
 /// Playtime ranges of the backlog report. The raw value completes the name of the matching text.
-enum PlaytimeBand: String, CaseIterable {
+enum PlaytimeBand: String, Codable, CaseIterable {
     case neverPlayed = "NeverPlayed"
     case underOneHour = "UnderOneHour"
     case oneToFiveHours = "OneToFiveHours"

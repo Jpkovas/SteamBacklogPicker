@@ -21,6 +21,7 @@ public sealed class FamilySessionTests
 
         await service.GetFamilySnapshotAsync(11, mode: CatalogNetworkMode.Online);
         var offline = await service.GetFamilySnapshotAsync(11);
+        var otherLanguage = await service.GetFamilySnapshotAsync(11, "brazilian");
         transport.Fetch = (id, language, _) => Task.FromResult(new FamilySnapshot
         {
             SteamId = id, Language = language, Status = FamilySnapshotStatus.Error, ErrorCode = "network_failure"
@@ -28,6 +29,8 @@ public sealed class FamilySessionTests
         var failure = await service.GetFamilySnapshotAsync(11, mode: CatalogNetworkMode.Online);
 
         offline.Apps.Select(app => app.AppId).Should().BeEquivalentTo(empty ? Array.Empty<uint>() : [20u]);
+        otherLanguage.Language.Should().Be("brazilian");
+        otherLanguage.Apps.Select(app => app.AppId).Should().BeEquivalentTo(offline.Apps.Select(app => app.AppId));
         failure.Apps.Select(app => app.AppId).Should().BeEquivalentTo(offline.Apps.Select(app => app.AppId));
         failure.IsStale.Should().BeTrue();
         (await fixture.Cache.ReadFamilyAsync(11, "english"))!.Apps.Single().AppId.Should().Be(10,
@@ -175,6 +178,25 @@ public sealed class FamilySessionTests
         result.IsFromCache.Should().BeTrue();
         result.IsStale.Should().BeTrue();
         transport.FetchCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetFamilySnapshotAsync_ShouldKeepTheFamilyWhenOnlyTheLanguageChanges()
+    {
+        using var fixture = new CacheFixture();
+        var time = new ManualTimeProvider();
+        var service = new SteamFamilySessionService(new FakeFamilyTransport(), fixture.Cache, time);
+        await fixture.Cache.WriteFamilyAsync(Snapshot(11, time, [new FamilyApp { AppId = 10, Name = "Dez" }]) with { Language = "brazilian" });
+
+        var english = await service.GetFamilySnapshotAsync(11, "english");
+
+        (english.Status, english.Language, english.IsStale).Should().Be((FamilySnapshotStatus.Success, "english", false));
+        english.Apps.Should().ContainSingle().Which.Name.Should().Be("Dez", "a name in another language is better than a missing game");
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await fixture.Cache.WriteFamilyAsync(Snapshot(11, time, [new FamilyApp { AppId = 20 }]));
+
+        (await service.GetFamilySnapshotAsync(11, "brazilian")).Apps.Should().ContainSingle().Which.AppId.Should().Be(20, "the newest answer knows what the family shares");
     }
 
     [Fact]

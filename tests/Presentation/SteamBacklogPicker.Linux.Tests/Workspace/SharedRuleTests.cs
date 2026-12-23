@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Domain;
 using Domain.Duel;
@@ -21,7 +20,7 @@ namespace SteamBacklogPicker.Linux.Tests.Workspace;
 /// </summary>
 public sealed class SharedRuleTests
 {
-    private static readonly SharedRules Shared = SharedRules.Load();
+    private static readonly SharedRules Shared = SharedCases.Load<SharedRules>("backlog-rules.json");
 
     [Fact]
     public void GameRules_ShouldMatchTheSharedCases()
@@ -29,7 +28,7 @@ public sealed class SharedRuleTests
         Shared.Games.Should().NotBeEmpty();
         foreach (var expected in Shared.Games)
         {
-            var game = expected.Facts.ToGame(1, Shared.Now);
+            var game = expected.Facts.ToGame(Shared.Now);
             var candidate = new DrawCandidate(game);
             var title = expected.Facts.Title;
 
@@ -53,7 +52,7 @@ public sealed class SharedRuleTests
     public async Task Report_ShouldMatchTheSharedCases()
     {
         Shared.Now.Should().Be(WorkspaceFixture.Now, "the report uses the clock of the fixture");
-        var library = Shared.Games.Select((game, index) => game.Facts.ToGame((uint)index + 1, Shared.Now)).ToArray();
+        var library = Shared.Games.Select((game, index) => (game.Facts with { Id = (uint)index + 1 }).ToGame(Shared.Now)).ToArray();
         foreach (var (language, expected) in Shared.Report)
         {
             using var fixture = new WorkspaceFixture(library, language, null);
@@ -151,56 +150,11 @@ public sealed class SharedRuleTests
         int[][] DuelSizes,
         SharedDuel[] Duels,
         int[] QuickSessionTags,
-        int[] LongCommitmentTags)
-    {
-        public static SharedRules Load()
-        {
-            var path = Path.Combine(AppContext.BaseDirectory, "SharedCases", "backlog-rules.json");
-            return JsonSerializer.Deserialize<SharedRules>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        }
-    }
+        int[] LongCommitmentTags);
 
     private sealed record SharedGame(SharedFacts Facts, string? Band, string[] Modes, double Affinity, Dictionary<string, SharedWords> Says);
 
     private sealed record SharedWords(string[] Reasons, string Activity = "", string Description = "");
-
-    private sealed record SharedFacts(
-        string Title,
-        int? Minutes = null,
-        int? RecentMinutes = null,
-        double? IdleDays = null,
-        bool Installed = false,
-        long? Size = null,
-        string Category = "game",
-        int[]? Genres = null,
-        int[]? Tags = null,
-        int? Reviews = null,
-        int? ReviewScore = null,
-        int? Metacritic = null,
-        string? Developer = null)
-    {
-        public GameEntry ToGame(uint id, DateTimeOffset now) => new()
-        {
-            Id = GameIdentifier.ForSteam(id),
-            Title = Title,
-            OwnershipType = OwnershipType.Owned,
-            InstallState = Installed ? InstallState.Installed : InstallState.Available,
-            ProductCategory = Enum.Parse<ProductCategory>(Category, ignoreCase: true),
-            SizeOnDisk = Size,
-            Playtime = Minutes is { } played ? TimeSpan.FromMinutes(played) : null,
-            RecentPlaytime = RecentMinutes is { } recent ? TimeSpan.FromMinutes(recent) : null,
-            LastPlayed = IdleDays is { } days ? now.AddDays(-days) : null,
-            Metadata = new GameMetadata
-            {
-                GenreIds = Genres ?? Array.Empty<int>(),
-                StoreTagIds = Tags ?? Array.Empty<int>(),
-                ReviewPercentage = Reviews,
-                ReviewScore = ReviewScore,
-                MetacriticScore = Metacritic,
-                Developer = Developer,
-            },
-        };
-    }
 
     private sealed record SharedReport(
         string Headline,

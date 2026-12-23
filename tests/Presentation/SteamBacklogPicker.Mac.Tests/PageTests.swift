@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 import XCTest
 @testable import SteamBacklogPickerMac
@@ -9,12 +10,22 @@ final class PageTests: XCTestCase {
     private enum Scene: String, CaseIterable {
         case empty
         case drawing
+        case suspense
         case drawn
+        case advancedFilters
+        case noMatches
         case duelIntro
         case duel
         case duelResult
+        case library
+        case search
         case insights
         case noActivity
+        case history
+        case noHistory
+        case settings
+        case login
+        case familyOutdated
     }
 
     /// Acts like the window of the active application, on a screen that is always large enough.
@@ -24,6 +35,16 @@ final class PageTests: XCTestCase {
 
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
             frameRect
+        }
+    }
+
+    /// Sees the requests of the shared session and answers none.
+    private final class RequestWitness: URLProtocol {
+        static let addresses = Collected<URL>()
+
+        override class func canInit(with request: URLRequest) -> Bool {
+            request.url.map(addresses.append)
+            return false
         }
     }
 
@@ -93,6 +114,74 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(store.duel, opening.choosing(.left))
     }
 
+    func testLibraryOpensTheRowThatTheArrowsChose() async throws {
+        let store = await makeStore(.library, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        try await press("\u{F701}", keyCode: 125, in: window)
+        try await press("\u{F701}", keyCode: 125, in: window)
+        XCTAssertEqual(store.gameToClassify?.title, "Game 2", "The keys went to \(String(describing: window.firstResponder)).")
+        try await press("\r", keyCode: 36, in: window)
+
+        XCTAssertEqual(store.page, .discover)
+        XCTAssertEqual(store.selectedGame?.title, "Game 2")
+    }
+
+    func testClassifiedRowGivesItsPlaceToTheNext() async throws {
+        let store = await makeStore(.empty, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        store.page = .library
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try await press("\u{F701}", keyCode: 125, in: window)
+        try await press("\u{F701}", keyCode: 125, in: window)
+
+        for title in ["Game 2", "Game 3", "Game 4"] {
+            let game = try XCTUnwrap(store.gameToClassify)
+            XCTAssertEqual(game.title, title)
+            store.classify(game, as: .completed)
+            try await Task.sleep(nanoseconds: 300_000_000)
+        }
+        XCTAssertEqual(store.gameToClassify?.title, "Game 5")
+        try await press("\u{F700}", keyCode: 126, in: window)
+        XCTAssertEqual(store.gameToClassify?.title, "Game 1", "The arrows should go on from the row that took the place.")
+    }
+
+    func testSearchIsReadyToTypeAndEscapeClearsIt() async throws {
+        let store = await makeStore(.empty, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        store.search()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try await press("7", keyCode: 26, in: window)
+        XCTAssertEqual(store.page, .library)
+        XCTAssertEqual(store.query.search, "7")
+        XCTAssertEqual(store.visibleGames.map(\.title), ["Game 7"])
+
+        try await press("\u{1B}", keyCode: 53, in: window)
+        XCTAssertEqual(store.query.search, "")
+    }
+
+    /// The phone reads the code from the screen, so the test does the same.
+    func testLoginCodeOnTheScreenSaysTheAddress() async throws {
+        let store = await makeStore(.login, library: (1...8).map { testGame(UInt32($0), "Game \($0)") }, language: .english)
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        let screen = try XCTUnwrap(CIImage(bitmapImageRep: try photograph(window)))
+        let reader = try XCTUnwrap(CIDetector(
+            ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]
+        ))
+        let addresses = reader.features(in: screen).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+
+        XCTAssertEqual(addresses, [try XCTUnwrap(store.sync.challenge).absoluteString])
+    }
+
     func testArtworkGivesUpAfterEveryPictureFails() async throws {
         let folder = try makeCoverFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -105,7 +194,7 @@ final class PageTests: XCTestCase {
         let unreachable = try (1...3).map { try XCTUnwrap(URL(string: "https://127.0.0.1:\($0)/cover.jpg")) }
         let gaveUp = expectation(description: "The placeholder shows up")
         gaveUp.assertForOverFulfill = false
-        let artwork = GameArtwork(urls: unreadable + unreachable) {
+        let artwork = GameArtwork(pictures: GamePictures(urls: unreadable + unreachable)) {
             Color.gray.onAppear { gaveUp.fulfill() }
         }
 
@@ -115,8 +204,33 @@ final class PageTests: XCTestCase {
         await fulfillment(of: [gaveUp], timeout: 5)
     }
 
+    func testCoverThatCameOnceShowsUpWithoutTheNetwork() async throws {
+        let folder = try makeCoverFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cover = try Data(contentsOf: XCTUnwrap(DemoLibrary.games(coversIn: folder)[0].coverURL))
+        // Nothing answers on this port, so only the earlier answer can help.
+        let known = try XCTUnwrap(URL(string: "https://127.0.0.1:1/\(UUID().uuidString).jpg"))
+        let answer = try XCTUnwrap(HTTPURLResponse(url: known, statusCode: 200, httpVersion: nil, headerFields: nil))
+        URLCache.shared.storeCachedResponse(CachedURLResponse(response: answer, data: cover), for: URLRequest(url: known))
+        defer { URLCache.shared.removeCachedResponse(for: URLRequest(url: known)) }
+        let unknown = try XCTUnwrap(URL(string: "https://127.0.0.1:1/\(UUID().uuidString).jpg"))
+        URLProtocol.registerClass(RequestWitness.self)
+        defer { URLProtocol.unregisterClass(RequestWitness.self) }
+
+        let offline = await ArtworkLoader.shared.load(GamePictures(urls: [unknown, known], isNetworkAllowed: false))
+
+        XCTAssertNotNil(offline)
+        XCTAssertFalse(RequestWitness.addresses.all.contains(unknown), "Without the network nobody may be asked.")
+        _ = await ArtworkLoader.shared.load(GamePictures(urls: [unknown, known]))
+        XCTAssertTrue(RequestWitness.addresses.all.contains(unknown))
+    }
+
     func testSymbolsExist() {
-        for symbol in DrawMode.allCases.map(\.symbolName) + ["flag.2.crossed.fill", "gamecontroller"] {
+        let controls = [
+            "arrow.clockwise", "checkmark", "chevron.down", "chevron.up", "chevron.up.chevron.down", "magnifyingglass", "play.fill",
+            "shuffle", "xmark.circle.fill"
+        ]
+        for symbol in DrawMode.allCases.map(\.symbolName) + controls + ["flag.2.crossed.fill", "gamecontroller"] {
             XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "macOS has no symbol named \(symbol).")
         }
     }
@@ -153,9 +267,19 @@ final class PageTests: XCTestCase {
             break
         case .drawing:
             store.isDrawing = true
+        case .suspense:
+            store.isDrawing = true
+            store.suspenseTitle = library[library.count / 2].title
         case .drawn:
             store.preferences.drawMode = .curated
             await store.drawGame()
+        case .advancedFilters:
+            store.showsAdvancedFilters = true
+            store.preferences.filters.playtime = .neverPlayed
+            store.preferences.filters.requireControllerSupport = true
+            store.previewSuggestion()
+        case .noMatches:
+            store.query.search = "zzz"
         case .duelIntro:
             store.page = .duel
         case .duel:
@@ -168,6 +292,16 @@ final class PageTests: XCTestCase {
             while store.isDuelRunning {
                 store.chooseContender(.left)
             }
+        case .library:
+            sortByTitle(store)
+            for (game, status) in zip(store.library, [BacklogStatus.wantToPlay, .none, .playing, .completed]) {
+                store.classify(game, as: status)
+            }
+            store.page = .library
+        case .search:
+            sortByTitle(store)
+            store.query.search = "verdigris"
+            store.page = .library
         case .insights:
             store.page = .insights
         case .noActivity:
@@ -178,8 +312,30 @@ final class PageTests: XCTestCase {
                 return unknown
             }
             store.page = .insights
+        case .history:
+            await store.drawGame()
+            store.page = .history
+        case .noHistory:
+            store.clearHistory()
+            store.page = .history
+        case .settings:
+            store.page = .settings
+        case .login:
+            store.sync.isConnecting = true
+            store.sync.message = .waitingForApproval
+            store.sync.challenge = URL(string: "https://s.team/q/1/1234567890123456789")
+            store.page = .settings
+        case .familyOutdated:
+            store.sync.message = .partial
+            store.sync.problem = .familyOutdated
+            store.page = .settings
         }
         return store
+    }
+
+    /// Like the games that come from Steam. The other scenes want the most telling game first.
+    private func sortByTitle(_ store: AppStore) {
+        store.library.sort { $0.title < $1.title }
     }
 
     private func open(_ store: AppStore, size: NSSize, appearance: NSAppearance.Name) -> NSWindow {
@@ -201,7 +357,8 @@ final class PageTests: XCTestCase {
         return window
     }
 
-    private func photograph(_ window: NSWindow, as name: String) throws -> NSBitmapImageRep {
+    /// A picture with a name stays in SCREENSHOT_DIR.
+    private func photograph(_ window: NSWindow, as name: String? = nil) throws -> NSBitmapImageRep {
         let view = try XCTUnwrap(window.contentView)
         view.layoutSubtreeIfNeeded()
         // Twice the points, to be sharp on any screen.
@@ -212,7 +369,7 @@ final class PageTests: XCTestCase {
         picture.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: picture)
 
-        if let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
+        if let name, let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
             let folder = URL(fileURLWithPath: path)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try picture.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))
