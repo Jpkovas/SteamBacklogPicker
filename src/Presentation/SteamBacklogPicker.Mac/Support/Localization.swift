@@ -116,6 +116,8 @@ struct Localization {
         "Filters_DrawButton_HelpText": "Seleciona um jogo aleatório aplicando os filtros",
         "Filters_NoCollection": "Nenhuma coleção",
         "Menu_File": "Arquivo",
+        "Menu_Edit": "Editar",
+        "Menu_View": "Visualizar",
         "Menu_Quit": "Encerrar Steam Backlog Picker",
         "Status_LoadingLibrary": "Carregando biblioteca...",
         "Status_Drawing": "Sorteando...",
@@ -169,13 +171,15 @@ struct Localization {
         "Draw_Mode_Surprise": "Surpresa",
         "Draw_Mode_Surprise_Help": "Todos têm a mesma chance. Que vença o acaso.",
         "Draw_Mode_Curated": "Curadoria",
-        "Draw_Mode_Curated_Help": "Pesam mais os bem avaliados, os pouco jogados e os que você quer jogar.",
+        // Differs from the other apps: there is no backlog classification here.
+        "Draw_Mode_Curated_Help": "Pesam mais os bem avaliados e os pouco jogados.",
         "Draw_Mode_NeverPlayed": "Nunca abri",
         "Draw_Mode_NeverPlayed_Help": "Só os que você nunca abriu. Eles sabem o que você fez.",
         "Draw_Mode_SecondChance": "Segunda chance",
         "Draw_Mode_SecondChance_Help": "Até 5 horas de jogo e parados há pelo menos 3 meses.",
         "Draw_Mode_Continue": "Continuar",
-        "Draw_Mode_Continue_Help": "O que você jogou no último mês ou marcou como Jogando.",
+        // Differs from the other apps: there is no backlog classification here.
+        "Draw_Mode_Continue_Help": "O que você jogou no último mês.",
         "Draw_Mode_Acclaimed": "Aclamados",
         "Draw_Mode_Acclaimed_Help": "Só os mais bem avaliados pelos jogadores ou pela crítica.",
         "Draw_Mode_QuickSession": "Sessão curta",
@@ -292,7 +296,7 @@ struct Localization {
         "Insights_FollowEmpty": "Sorteie alguns jogos e volte aqui para o julgamento.",
         "Insights_Untracked": "Sem registro de atividade: %@. Ficam fora dos percentuais.",
         "Insights_NoDataTitle": "Sem histórico, sem fofoca.",
-        "Insights_NoDataHelp": "O raio-X usa o tempo de jogo que o Steam grava neste computador para a conta local. Entre no Steam com a sua conta e sincronize.",
+        "Insights_NoDataHelp": "O raio-X usa o tempo de jogo que o Steam grava neste computador para a conta local. Entre no Steam com a sua conta e atualize a biblioteca.",
         "Duel_IntroTitle": "Não consegue decidir? Bota eles para brigar.",
         "Duel_IntroHelp": "A chave sorteia %@ entre %@. Você só escolhe entre dois por vez.",
         "Duel_NotEnough": "Faltam lutadores: o duelo precisa de pelo menos dois jogos que combinem com o modo e os filtros.",
@@ -309,7 +313,8 @@ struct Localization {
         "Duel_Progress": "%@, duelo %@ de %@",
         "Duel_Champion": "O JOGO DE HOJE",
         "Duel_ChampionHelp": "Venceu uma chave com %@. Agora é com você.",
-        "Duel_Keys": "Setas para escolher, Backspace para voltar.",
+        // The same key is called Backspace on other systems.
+        "Duel_Keys": "Setas para escolher, Delete para voltar.",
         "Status_DuelWon": "Vencedor do duelo: %@",
         "GameDetails_StoreButton": "Ver na loja",
         "GameDetails_StoreButton_Automation": "Abrir a página do jogo na loja Steam",
@@ -437,6 +442,8 @@ struct Localization {
         "Filters_DrawButton_HelpText": "Pick a random game using the current filters",
         "Filters_NoCollection": "No collection",
         "Menu_File": "File",
+        "Menu_Edit": "Edit",
+        "Menu_View": "View",
         "Menu_Quit": "Quit Steam Backlog Picker",
         "Status_LoadingLibrary": "Loading library...",
         "Status_Drawing": "Drawing...",
@@ -490,13 +497,15 @@ struct Localization {
         "Draw_Mode_Surprise": "Surprise",
         "Draw_Mode_Surprise_Help": "Every game gets the same odds. May chance win.",
         "Draw_Mode_Curated": "Curated",
-        "Draw_Mode_Curated_Help": "Well reviewed, barely played and wanted games weigh more.",
+        // Differs from the other apps: there is no backlog classification here.
+        "Draw_Mode_Curated_Help": "Well reviewed and barely played games weigh more.",
         "Draw_Mode_NeverPlayed": "Never opened",
         "Draw_Mode_NeverPlayed_Help": "Only games you never opened. They know what you did.",
         "Draw_Mode_SecondChance": "Second chance",
         "Draw_Mode_SecondChance_Help": "Up to 5 hours played and untouched for at least 3 months.",
         "Draw_Mode_Continue": "Keep going",
-        "Draw_Mode_Continue_Help": "What you played in the last month or marked as Playing.",
+        // Differs from the other apps: there is no backlog classification here.
+        "Draw_Mode_Continue_Help": "What you played in the last month.",
         "Draw_Mode_Acclaimed": "Acclaimed",
         "Draw_Mode_Acclaimed_Help": "Only the best reviewed by players or critics.",
         "Draw_Mode_QuickSession": "Quick session",
@@ -613,7 +622,7 @@ struct Localization {
         "Insights_FollowEmpty": "Draw a few games and come back to be judged.",
         "Insights_Untracked": "No activity record: %@. Left out of the percentages.",
         "Insights_NoDataTitle": "No history, no gossip.",
-        "Insights_NoDataHelp": "Insights use the playtime Steam keeps on this computer for the local account. Sign in to Steam and sync.",
+        "Insights_NoDataHelp": "Insights use the playtime Steam keeps on this computer for the local account. Sign in to Steam and refresh the library.",
         "Duel_IntroTitle": "Cannot decide? Let them fight it out.",
         "Duel_IntroHelp": "The bracket draws %@ from %@. You only choose between two at a time.",
         "Duel_NotEnough": "Not enough fighters: a duel needs at least two games that fit the mode and the filters.",
@@ -630,7 +639,8 @@ struct Localization {
         "Duel_Progress": "%@, match %@ of %@",
         "Duel_Champion": "TONIGHT'S GAME",
         "Duel_ChampionHelp": "Won a bracket of %@. Now it is up to you.",
-        "Duel_Keys": "Arrow keys to choose, Backspace to go back.",
+        // The same key is called Backspace on other systems.
+        "Duel_Keys": "Arrow keys to choose, Delete to go back.",
         "Status_DuelWon": "Duel winner: %@",
         "GameDetails_StoreButton": "View in store",
         "GameDetails_StoreButton_Automation": "Open the game's Steam store page",
@@ -674,7 +684,7 @@ struct Localization {
         }
     }
 
-    private static func locale(_ language: AppLanguage) -> Locale {
+    static func locale(_ language: AppLanguage) -> Locale {
         Locale(identifier: language.rawValue)
     }
 }

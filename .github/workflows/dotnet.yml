@@ -103,6 +103,8 @@ jobs:
       - name: Resolve pinned Swift dependencies
         run: swift package resolve
       - name: Build and test Swift package
+        env:
+          SCREENSHOT_DIR: artifacts/macos-screenshots
         run: |
           set -euo pipefail
           swift build
@@ -111,6 +113,10 @@ jobs:
         env:
           PACKAGE_VERSION: ${{ inputs.version || '0.0.0' }}
         run: bash ./scripts/package-macos-app.sh "$PACKAGE_VERSION" ./artifacts/macos
+      - name: Visit every page of the packaged app
+        timeout-minutes: 4
+        continue-on-error: true
+        run: swift scripts/smoke-macos-app.swift ./artifacts/macos/SteamBacklogPicker.app ./artifacts/macos-screenshots
       - uses: actions/upload-artifact@v4
         with:
           name: steambacklogpicker-macos
@@ -123,6 +129,12 @@ jobs:
         with:
           name: macos-swift-test-log
           path: swift-test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screenshots
+          path: artifacts/macos-screenshots/*.png
+          retention-days: 30
 
   windows-suite:
     name: Windows-only suite

@@ -5,10 +5,28 @@ import SwiftUI
 @MainActor
 final class AppStore: ObservableObject {
     @Published var library: [GameEntry] = []
-    @Published var selectedGame: GameEntry?
+    @Published var selectedGame: GameEntry? {
+        didSet {
+            // The buttons of a finished duel act on the selected game, so the result ends when they differ.
+            if let champion = duel?.champion, champion.id != selectedGame?.id {
+                endDuel()
+            }
+        }
+    }
     @Published var statusMessage = ""
     @Published var isRefreshing = false
     @Published var isDrawing = false
+    @Published var page = AppPage.discover {
+        didSet {
+            // A result is read once. Coming back to the page means wanting another duel.
+            if page != oldValue, duel?.champion != nil {
+                endDuel()
+            }
+        }
+    }
+    @Published var duel: DuelBracket?
+    /// The bracket before each choice, latest last.
+    @Published var previousDuels: [DuelBracket] = []
     @Published var preferences: SelectionPreferences {
         didSet {
             var normalized = preferences.normalized()
@@ -41,10 +59,11 @@ final class AppStore: ObservableObject {
     private static let historyKey = "SteamBacklogPicker.SelectionHistory"
     private static let languageKey = "SteamBacklogPicker.Language"
 
-    private enum StatusState {
+    enum StatusState {
         case loadingLibrary
         case drawing
         case drawn(String)
+        case duelWon(String)
         case noGamesFound
         case noMatches(total: Int)
         case allEligible(total: Int)
@@ -52,17 +71,26 @@ final class AppStore: ObservableObject {
         case raw(String)
     }
 
+    /// How a game was drawn. Odds are nil when every candidate had the same chance.
+    struct DrawOutcome {
+        let gameId: String
+        let candidates: Int
+        let odds: Double?
+    }
+
     private let loadLibraryAction: (@Sendable () throws -> [GameEntry])?
     private let openURL: (URL) -> Bool
     private let notificationSender: GameNotificationSending
     private let updateChecker: AppUpdateChecking
     private let diagnosticLogger: DiagnosticLogging
-    private let randomDouble: () -> Double
+    let randomDouble: () -> Double
     private let drawDelayNanoseconds: UInt64
     private let persistState: Bool
     private let userDefaults: UserDefaults
+    let now: () -> Date
+    var lastDraw: DrawOutcome?
+    private(set) var history: [SelectionHistoryEntry]
     private var statusState: StatusState = .loadingLibrary
-    private var history: [SelectionHistoryEntry]
     private var seededRandom: DotNetCompatibleRandom?
     private var seededRandomSeed: Int?
     private var seededRandomPosition = 0
@@ -80,7 +108,8 @@ final class AppStore: ObservableObject {
         initialHistory: [SelectionHistoryEntry]? = nil,
         initialLanguage: AppLanguage? = nil,
         persistState: Bool = true,
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        now: @escaping () -> Date = { Date() }
     ) {
         loadLibraryAction = loadLibrary
         self.openURL = openURL
@@ -91,6 +120,7 @@ final class AppStore: ObservableObject {
         self.drawDelayNanoseconds = drawDelayNanoseconds
         self.persistState = persistState
         self.userDefaults = userDefaults
+        self.now = now
         preferences = (initialPreferences ?? (persistState ? Self.loadPreferences(from: userDefaults) : SelectionPreferences())).normalized()
         history = initialHistory ?? (persistState ? Self.loadHistory(from: userDefaults) : [])
         language = initialLanguage ?? (persistState ? Self.loadLanguage(from: userDefaults) : AppLanguage.preferred())
@@ -100,7 +130,7 @@ final class AppStore: ObservableObject {
     }
 
     var canDraw: Bool {
-        !eligibleGames().isEmpty && !isDrawing && !isRefreshing
+        !isDrawing && !isRefreshing && !drawCandidates().isEmpty
     }
 
     var canRefresh: Bool {
@@ -117,7 +147,7 @@ final class AppStore: ObservableObject {
 
     var collectionOptions: [String] {
         var values: [String] = []
-        for tag in library.flatMap(\.tags) {
+        for tag in Set(library.lazy.flatMap(\.tags)) {
             appendCollectionOption(tag, to: &values)
         }
         if let requiredCollection = preferences.filters.requiredCollection,
@@ -138,6 +168,10 @@ final class AppStore: ObservableObject {
 
     func gameCount(_ count: Int) -> String {
         Localization.gameCount(count, language: language)
+    }
+
+    var formatter: GameTextFormatter {
+        GameTextFormatter(language: language)
     }
 
     func refreshLibrary() async {
@@ -190,6 +224,7 @@ final class AppStore: ObservableObject {
             diagnosticLogger.error("Steam library refresh failed: \(error.localizedDescription)")
             setStatus(.raw(error.localizedDescription))
         }
+        endDuelIfOutdated()
     }
 
     func checkForUpdates() async {
@@ -199,6 +234,7 @@ final class AppStore: ObservableObject {
     func drawGame() async {
         guard !isDrawing, !isRefreshing else { return }
 
+        page = .discover
         if library.isEmpty {
             await refreshLibrary()
             guard !library.isEmpty else { return }
@@ -214,13 +250,15 @@ final class AppStore: ObservableObject {
             try? await Task.sleep(nanoseconds: drawDelayNanoseconds)
         }
 
-        let candidates = eligibleGames()
+        let now = now()
+        let candidates = drawCandidates(at: now)
         guard !candidates.isEmpty else {
             updateEligibilitySummary()
             return
         }
 
-        let selected = chooseGame(from: candidates)
+        let (selected, odds) = chooseGame(from: candidates, at: now)
+        lastDraw = DrawOutcome(gameId: selected.id, candidates: candidates.count, odds: odds)
         selectedGame = selected
         registerSelection(selected)
         setStatus(.drawn(selected.title))
@@ -400,10 +438,26 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func chooseGame(from candidates: [GameEntry]) -> GameEntry {
+    /// Eligible games that also fit the selected mode.
+    func drawCandidates(at now: Date) -> [GameEntry] {
+        eligibleGames().filter { DrawPlanner.matches(preferences.drawMode, $0, now: now) }
+    }
+
+    func drawCandidates() -> [GameEntry] {
+        drawCandidates(at: now())
+    }
+
+    private func chooseGame(from candidates: [GameEntry], at now: Date) -> (game: GameEntry, odds: Double?) {
         let value = max(0, min(nextRandomDouble(), 0.999_999_999_999))
+        if preferences.drawMode == .curated {
+            let weights = candidates.map { DrawPlanner.weight(.curated, $0, now: now) }
+            if let index = WeightedChoice.index(in: weights, at: value) {
+                return (candidates[index], weights[index] / weights.reduce(0, +))
+            }
+        }
+
         let index = min(candidates.count - 1, Int((value * Double(candidates.count)).rounded(.down)))
-        return candidates[index]
+        return (candidates[index], nil)
     }
 
     private func nextRandomDouble() -> Double {
@@ -456,7 +510,7 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func setStatus(_ state: StatusState) {
+    func setStatus(_ state: StatusState) {
         statusState = state
         applyStatus()
     }
@@ -469,6 +523,8 @@ final class AppStore: ObservableObject {
             statusMessage = text("Status_Drawing")
         case let .drawn(title):
             statusMessage = Localization.format("Status_Drawn", language: language, title)
+        case let .duelWon(title):
+            statusMessage = Localization.format("Status_DuelWon", language: language, title)
         case .noGamesFound:
             statusMessage = text("Status_NoGamesFound")
         case let .noMatches(total):
@@ -505,21 +561,24 @@ final class AppStore: ObservableObject {
     }
 
     private func updateEligibilitySummary() {
-        let eligible = eligibleGames()
-        let total = library.count
-
-        if let selectedGame, !eligible.contains(where: { $0.id == selectedGame.id }) {
+        if let selectedGame, !eligibleGames().contains(where: { $0.id == selectedGame.id }) {
             self.selectedGame = nil
         }
+        showEligibleCount()
+    }
 
+    /// Tells how many games the next draw chooses from.
+    func showEligibleCount() {
+        let eligible = drawCandidates().count
+        let total = library.count
         if total == 0 {
             setStatus(.noGamesFound)
-        } else if eligible.isEmpty {
+        } else if eligible == 0 {
             setStatus(.noMatches(total: total))
-        } else if eligible.count == total {
+        } else if eligible == total {
             setStatus(.allEligible(total: total))
         } else {
-            setStatus(.filtered(eligible: eligible.count, total: total))
+            setStatus(.filtered(eligible: eligible, total: total))
         }
     }
 
@@ -551,7 +610,7 @@ final class AppStore: ObservableObject {
         return Set(history.suffix(count).map(\.gameId))
     }
 
-    private func registerSelection(_ game: GameEntry) {
+    func registerSelection(_ game: GameEntry) {
         let limit = max(0, preferences.historyLimit)
         if limit == 0 {
             history = []
@@ -559,7 +618,7 @@ final class AppStore: ObservableObject {
             while history.count >= limit {
                 history.removeFirst()
             }
-            history.append(SelectionHistoryEntry(gameId: game.id, title: game.title, selectedAt: Date()))
+            history.append(SelectionHistoryEntry(gameId: game.id, title: game.title, selectedAt: now()))
         }
         saveHistory()
     }

@@ -1,0 +1,194 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import SteamBacklogPickerMac
+
+/// Opens every page in a window, with invented games. Set SCREENSHOT_DIR to keep the pictures.
+@MainActor
+final class PageTests: XCTestCase {
+    private enum Scene: String, CaseIterable {
+        case empty
+        case drawn
+        case duelIntro
+        case duel
+        case duelResult
+        case insights
+        case noActivity
+    }
+
+    /// What the smallest window leaves for the page, below the title bar.
+    private static let smallestContent = NSSize(width: 900, height: 622)
+
+    func testEveryPageShowsUp() async throws {
+        let covers = try makeCoverFolder()
+        defer { try? FileManager.default.removeItem(at: covers) }
+        let library = try DemoLibrary.games(coversIn: covers)
+        let looks: [(name: String, size: NSSize, language: AppLanguage, appearance: NSAppearance.Name)] = [
+            ("smallest", Self.smallestContent, .portuguese, .darkAqua),
+            ("initial", NSSize(width: 1_100, height: 672), .portuguese, .darkAqua),
+            ("largest", NSSize(width: 1_168, height: 802), .english, .aqua)
+        ]
+
+        for scene in Scene.allCases {
+            for look in looks {
+                let store = await makeStore(scene, library: library, language: look.language)
+                let window = open(store, size: look.size, appearance: look.appearance)
+                try await Task.sleep(nanoseconds: 150_000_000)
+
+                let picture = try photograph(window, as: "\(scene.rawValue)-\(look.name)")
+
+                XCTAssertGreaterThan(colorCount(in: picture), 12, "\(scene) in the \(look.name) window looks empty.")
+                window.close()
+            }
+        }
+    }
+
+    func testEveryPageFitsInTheSmallestWindow() async throws {
+        let covers = try makeCoverFolder()
+        defer { try? FileManager.default.removeItem(at: covers) }
+        let library = try DemoLibrary.games(coversIn: covers)
+
+        for scene in Scene.allCases {
+            for language in AppLanguage.allCases {
+                let store = await makeStore(scene, library: library, language: language)
+                let page = NSHostingController(rootView: ContentView().environmentObject(store))
+
+                let size = page.sizeThatFits(in: Self.smallestContent)
+
+                XCTAssertLessThanOrEqual(size.width, Self.smallestContent.width, "\(scene) in \(language) is too wide.")
+                XCTAssertLessThanOrEqual(size.height, Self.smallestContent.height, "\(scene) in \(language) is too tall.")
+            }
+        }
+    }
+
+    func testDuelAnswersToTheKeyboard() async throws {
+        let store = await makeStore(.duelIntro, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        store.startDuel()
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 150_000_000)
+        let opening = try XCTUnwrap(store.duel)
+
+        try await press("\u{F702}", keyCode: 123, in: window)
+        XCTAssertEqual(store.duel, opening.choosing(.left))
+        try await press("\u{F703}", keyCode: 124, in: window)
+        XCTAssertEqual(store.duel, opening.choosing(.left).choosing(.right))
+        try await press("\u{7F}", keyCode: 51, in: window)
+        XCTAssertEqual(store.duel, opening.choosing(.left))
+    }
+
+    func testSymbolsExist() {
+        for symbol in DrawMode.allCases.map(\.symbolName) + ["flag.2.crossed.fill", "gamecontroller"] {
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "macOS has no symbol named \(symbol).")
+        }
+    }
+
+    // MARK: Helpers
+
+    private func makeCoverFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SteamBacklogPickerMacTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private func makeStore(_ scene: Scene, library: [GameEntry], language: AppLanguage) async -> AppStore {
+        let store = AppStore(
+            loadLibrary: { library },
+            openURL: { _ in true },
+            notificationSender: NullGameNotificationService(),
+            diagnosticLogger: NullDiagnosticLogger(),
+            randomDouble: { 0 },
+            drawDelayNanoseconds: 0,
+            initialHistory: [
+                SelectionHistoryEntry(gameId: library[0].id, title: library[0].title, selectedAt: testNow.addingTimeInterval(-86_400 * 20)),
+                SelectionHistoryEntry(gameId: library[2].id, title: library[2].title, selectedAt: testNow.addingTimeInterval(-86_400 * 5))
+            ],
+            initialLanguage: language,
+            persistState: false,
+            now: { testNow }
+        )
+        store.library = library
+        store.showEligibleCount()
+
+        switch scene {
+        case .empty:
+            break
+        case .drawn:
+            store.preferences.drawMode = .curated
+            await store.drawGame()
+        case .duelIntro:
+            store.page = .duel
+        case .duel:
+            store.page = .duel
+            store.startDuel()
+            store.chooseContender(.left)
+        case .duelResult:
+            store.page = .duel
+            store.startDuel()
+            while store.isDuelRunning {
+                store.chooseContender(.left)
+            }
+        case .insights:
+            store.page = .insights
+        case .noActivity:
+            store.library = library.map { game in
+                var unknown = game
+                unknown.playtimeMinutes = nil
+                unknown.lastPlayed = nil
+                return unknown
+            }
+            store.page = .insights
+        }
+        return store
+    }
+
+    private func open(_ store: AppStore, size: NSSize, appearance: NSAppearance.Name) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(store))
+        window.setContentSize(size)
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    private func photograph(_ window: NSWindow, as name: String) throws -> NSBitmapImageRep {
+        let view = try XCTUnwrap(window.contentView)
+        view.layoutSubtreeIfNeeded()
+        let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: picture)
+
+        if let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
+            let folder = URL(fileURLWithPath: path)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try picture.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))
+        }
+        return picture
+    }
+
+    /// Like the application does: key equivalents have the first word, then the focused view and the window.
+    private func press(_ characters: String, keyCode: UInt16, in window: NSWindow) async throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: keyCode > 120 ? [.function, .numericPad] : [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+            isARepeat: false, keyCode: keyCode
+        ))
+        if !window.performKeyEquivalent(with: event) {
+            window.sendEvent(event)
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+    }
+
+    private func colorCount(in picture: NSBitmapImageRep) -> Int {
+        var colors = Set<[Int]>()
+        for x in stride(from: 0, to: picture.pixelsWide, by: 24) {
+            for y in stride(from: 0, to: picture.pixelsHigh, by: 24) {
+                guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                colors.insert([color.redComponent, color.greenComponent, color.blueComponent].map { Int($0 * 31) })
+            }
+        }
+        return colors.count
+    }
+}
