@@ -19,6 +19,8 @@ public sealed partial class MainViewModel
     private BacklogStore _backlog = null!;
     private string _accountId = "local";
     private bool _initialized, _isRefreshing, _isConnecting;
+    // A new language or network mode stops the read in progress. Without another one the library would stay as it was.
+    private bool _refreshAgain;
     private volatile bool _vmDisposed;
     private int _libraryVersion, _installedCount, _familyCount, _missingNameCount;
     private readonly Dictionary<GameIdentifier, LibraryCardViewModel> _cardCache = new();
@@ -148,7 +150,13 @@ public sealed partial class MainViewModel
     public bool NetworkEnabled
     {
         get => _synchronization?.NetworkEnabled ?? false;
-        set { if (_synchronization is null) return; _synchronization.NetworkEnabled = value; OnPropertyChanged(); }
+        set
+        {
+            if (_synchronization is null || _synchronization.NetworkEnabled == value) return;
+            _synchronization.NetworkEnabled = value;
+            _refreshAgain = IsRefreshing;
+            OnPropertyChanged();
+        }
     }
     public string SelectionReason => _selectedGameEntry switch
     {
@@ -209,7 +217,12 @@ public sealed partial class MainViewModel
         });
         ConnectSteamCommand = new AsyncRelayCommand(ConnectSteamAsync, () => HasSynchronization && !IsConnected);
         DisconnectSteamCommand = new AsyncRelayCommand(DisconnectSteamAsync, () => IsConnected);
-        CancelSyncCommand = new RelayCommand(() => { _loginCancellation?.Cancel(); _synchronization?.CancelSynchronization(); });
+        CancelSyncCommand = new RelayCommand(() =>
+        {
+            _refreshAgain = false;
+            _loginCancellation?.Cancel();
+            _synchronization?.CancelSynchronization();
+        });
     }
 
     private void AcceptSnapshot(IReadOnlyList<GameEntry> games, string accountId)

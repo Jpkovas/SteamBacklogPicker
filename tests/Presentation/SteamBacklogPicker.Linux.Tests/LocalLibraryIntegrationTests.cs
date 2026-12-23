@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using Domain;
 using FluentAssertions;
 using SteamBacklogPicker.UI.Services.Library;
@@ -6,6 +7,7 @@ using SteamClientAdapter;
 using SteamDiscovery;
 using SteamTestUtilities.ValveFormat;
 using ValveFormatParser;
+using WorkspaceTestUtilities;
 using Xunit;
 
 namespace SteamBacklogPicker.Linux.Tests;
@@ -109,6 +111,32 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         game.LastPlayed.Should().Be(LastSession.AddDays(1));
         game.Achievements.Should().Be(new AchievementProgress(1, 2));
         game.Metadata.Developer.Should().Be("Studio");
+    }
+
+    // On the interface thread, because that is where a change can arrive before the end of the interrupted read.
+    [AvaloniaTheory]
+    [InlineData("language")]
+    [InlineData("network")]
+    public async Task Workspace_ShouldLoadAgainWhenASettingInterruptsTheFirstRead(string setting)
+    {
+        WriteProfile();
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CatalogLibraryService? service = null;
+        using var workspace = new WorkspaceFixture([WorkspaceFixture.Game(10, "Mine")], "en-US", null,
+            local => service = new CatalogLibraryService(local, CreateReader(), new CatalogStub(), new FamilyStub(), SnapshotDirectory));
+        using var synchronization = service!;
+        workspace.Library.Ready = read.Task;
+        var loading = workspace.ViewModel.InitializeAsync();
+        await WorkspaceFixture.WaitUntilAsync(() => synchronization.Status.IsBusy);
+
+        // Both stop the synchronization in progress, because it was started with the previous value.
+        if (setting == "language") workspace.ViewModel.ChangeLanguageCommand.Execute("pt-BR");
+        else workspace.ViewModel.NetworkEnabled = false;
+        read.SetResult();
+        await loading;
+
+        await WorkspaceFixture.WaitUntilAsync(() => !workspace.ViewModel.IsRefreshing && !synchronization.Status.IsBusy);
+        workspace.Titles().Should().Equal("Mine");
     }
 
     public void Dispose()

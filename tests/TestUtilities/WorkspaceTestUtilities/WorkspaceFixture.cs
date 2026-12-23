@@ -33,14 +33,15 @@ public sealed class WorkspaceFixture : IDisposable
     {
     }
 
-    public WorkspaceFixture(IReadOnlyList<GameEntry> games, string language, UserPreferencesStore? preferences)
+    public WorkspaceFixture(IReadOnlyList<GameEntry> games, string language, UserPreferencesStore? preferences,
+        Func<FakeLibrary, IGameLibraryService>? synchronize = null)
     {
         Directory.CreateDirectory(_directory);
         Library = new FakeLibrary { Games = games };
         Engine = new SelectionEngine(Path.Combine(_directory, "settings.json"), () => Now);
         Preferences = preferences ?? new UserPreferencesStore();
         Localization.SetLanguage(language);
-        ViewModel = new MainViewModel(Engine, Library, new NoArtwork(), Toasts, Localization, new GameLaunchService(Localization),
+        ViewModel = new MainViewModel(Engine, synchronize?.Invoke(Library) ?? Library, new NoArtwork(), Toasts, Localization, new GameLaunchService(Localization),
             info => { StartedUris.Add(info.FileName); return null; }, Backlog, userPreferences: Preferences, timeProvider: Clock);
     }
 
@@ -165,7 +166,14 @@ public sealed class WorkspaceFixture : IDisposable
     {
         public IReadOnlyList<GameEntry> Games { get; set; } = Array.Empty<GameEntry>();
 
-        public Task<IReadOnlyList<GameEntry>> GetLibraryAsync(CancellationToken cancellationToken = default) => Task.FromResult(Games);
+        /// <summary>Keeps every read waiting until it completes.</summary>
+        public Task Ready { get; set; } = Task.CompletedTask;
+
+        public async Task<IReadOnlyList<GameEntry>> GetLibraryAsync(CancellationToken cancellationToken = default)
+        {
+            await Ready.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return Games;
+        }
     }
 
     public sealed class FixedClock(DateTimeOffset now) : TimeProvider

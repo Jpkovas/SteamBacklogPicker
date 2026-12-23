@@ -152,6 +152,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_vmDisposed || IsRefreshing) return;
         IsRefreshing = true;
+        try
+        {
+            do
+            {
+                _refreshAgain = false;
+                await ReadLibraryAsync().ConfigureAwait(true);
+            }
+            while (_refreshAgain && !_vmDisposed);
+        }
+        finally
+        {
+            if (!_vmDisposed)
+            {
+                IsRefreshing = false;
+                DrawCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    private async Task ReadLibraryAsync()
+    {
         SetStatus(loc => loc.GetString("Status_LoadingLibrary"));
         try
         {
@@ -171,14 +192,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 LastRefreshError = ex.Message;
                 SetStatus(loc => loc.GetString("Workspace_RefreshFailed"));
-            }
-        }
-        finally
-        {
-            if (!_vmDisposed)
-            {
-                IsRefreshing = false;
-                DrawCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -366,6 +379,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ReapplyStatus();
         OnPropertyChanged(nameof(CurrentLanguage));
         if (_synchronization is not null) _synchronization.Language = CurrentLanguage;
+        _refreshAgain = IsRefreshing;
         UpdateEligibilitySummary();
         RefreshHistory();
         NotifyWorkspaceLocalization();
