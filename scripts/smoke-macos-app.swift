@@ -94,7 +94,11 @@ func children(of element: AXUIElement) -> [AXUIElement] {
 }
 
 func find(where matches: (AXUIElement) -> Bool) -> AXUIElement? {
-    var pending = attribute(kAXWindowsAttribute, of: AXUIElementCreateApplication(process.processIdentifier)) as? [AXUIElement] ?? []
+    find(in: attribute(kAXWindowsAttribute, of: AXUIElementCreateApplication(process.processIdentifier)) as? [AXUIElement] ?? [], where: matches)
+}
+
+func find(in elements: [AXUIElement], where matches: (AXUIElement) -> Bool) -> AXUIElement? {
+    var pending = elements
     while let element = pending.popLast() {
         if matches(element) {
             return element
@@ -142,8 +146,22 @@ func click(_ identifier: String) {
     idle(for: 0.4)
 }
 
+/// Empty when the element is not on screen.
 func value(of identifier: String, _ name: String = kAXValueAttribute) -> String {
-    attribute(name, of: waitFor(identifier)) as? String ?? ""
+    find(identifier).flatMap { attribute(name, of: $0) } as? String ?? ""
+}
+
+/// The game that the arrows chose in the library.
+func selectedRow() -> String {
+    let rows = find("Library_List").flatMap { attribute(kAXSelectedRowsAttribute, of: $0) } as? [AXUIElement] ?? []
+    let game = find(in: rows) { (attribute(kAXIdentifierAttribute, of: $0) as? String ?? "").hasPrefix("Library_Row_") }
+    return game.flatMap { attribute(kAXDescriptionAttribute, of: $0) } as? String ?? ""
+}
+
+/// Who gets the keys.
+func focus() -> String {
+    guard let element = attribute(kAXFocusedUIElementAttribute, of: app) else { return "nobody" }
+    return [kAXRoleAttribute, kAXIdentifierAttribute].map { attribute($0, of: element as! AXUIElement) as? String ?? "" }.joined(separator: " ")
 }
 
 /// Notes a value that never becomes the expected one, and goes on.
@@ -319,6 +337,7 @@ checkMatch(1, after: "Command and Z")
 for _ in 0..<7 where find("Duel_RightCard") != nil {
     click("Duel_RightCard")
 }
+_ = waitFor("Duel_ChampionTitle")
 checkAnnouncement("Vencedor do duelo: \(value(of: "Duel_ChampionTitle"))")
 photograph("duel-result")
 describe()
@@ -329,6 +348,10 @@ photograph("library")
 describe()
 press(downArrow, arrowFlags)
 press(downArrow, arrowFlags)
+if selectedRow() != "Cinder Rally" {
+    problems.append("Two arrows chose \"\(selectedRow())\", and the keys go to \(focus()).")
+}
+photograph("library-row")
 press(returnKey)
 check("GameDetails_SelectedTitle", is: "Cinder Rally", after: "two arrows and Return in the library")
 press(digit1, [.maskCommand, .maskAlternate])

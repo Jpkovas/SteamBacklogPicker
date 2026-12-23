@@ -29,6 +29,14 @@ struct RowList<Item: Identifiable, Row: View, RowMenu: View>: View {
             }
         }
         .focused($isFocused)
+        .background {
+            // The system opens a row with a double click. Return is up to the app.
+            Button("", action: openSelection)
+                .keyboardShortcut(.defaultAction)
+                .disabled(selectedItem == nil)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
         .onChange(of: selection, perform: highlight)
         .onChange(of: items.map(\.id)) { [items] ids in keepPlace(from: items, to: ids) }
         .onAppear {
@@ -37,8 +45,18 @@ struct RowList<Item: Identifiable, Row: View, RowMenu: View>: View {
         }
     }
 
+    private var selectedItem: Item? {
+        items.first { $0.id == selection }
+    }
+
     private func item(in ids: Set<Item.ID>) -> Item? {
         items.first { ids.contains($0.id) }
+    }
+
+    /// Return also reaches the search field, where it opens nothing.
+    private func openSelection() {
+        guard let selectedItem, !(NSApplication.shared.keyWindow?.firstResponder is NSText) else { return }
+        open(selectedItem)
     }
 
     /// A row leaves the list when its new status is not on show. The next one takes its place, so the arrows go on from there.

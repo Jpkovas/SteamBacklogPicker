@@ -121,10 +121,11 @@ final class PageTests: XCTestCase {
 
         try await press("\u{F701}", keyCode: 125, in: window)
         try await press("\u{F701}", keyCode: 125, in: window)
+        XCTAssertEqual(store.gameToClassify?.title, "Game 2", "The keys went to \(String(describing: window.firstResponder)).")
         try await press("\r", keyCode: 36, in: window)
 
         XCTAssertEqual(store.page, .discover)
-        XCTAssertEqual(store.selectedGame, store.visibleGames[1])
+        XCTAssertEqual(store.selectedGame?.title, "Game 2")
     }
 
     func testClassifiedRowGivesItsPlaceToTheNext() async throws {
