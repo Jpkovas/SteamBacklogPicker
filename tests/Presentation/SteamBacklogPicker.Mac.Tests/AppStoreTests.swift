@@ -245,7 +245,7 @@ final class AppStoreTests: XCTestCase {
         let store = makeStore(games(2))
         store.startDuel()
 
-        steam.games = games(2).map { game in
+        disk.games = games(2).map { game in
             var renamed = game
             renamed.title += " Remastered"
             return renamed
@@ -257,7 +257,7 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(store.selectedGame?.title.hasSuffix("Remastered"), true, "The result should use the current data.")
         store.startDuel()
 
-        steam.games = games(1)
+        disk.games = games(1)
         await store.refreshLibrary()
         XCTAssertNil(store.duel)
     }
@@ -352,7 +352,7 @@ final class AppStoreTests: XCTestCase {
 
     // MARK: Helpers
 
-    private let steam = FakeSteam()
+    private let disk = Disk()
     private var random: () -> Double = { 0 }
 
     private func games(_ count: Int) -> [GameEntry] {
@@ -364,9 +364,9 @@ final class AppStoreTests: XCTestCase {
         history: [SelectionHistoryEntry] = [],
         userDefaults: UserDefaults? = nil
     ) -> AppStore {
-        let steam = steam
+        let disk = disk
         let store = AppStore(
-            loadLibrary: { steam.games },
+            loadLibrary: { disk.games },
             openURL: { _ in true },
             notificationSender: NullGameNotificationService(),
             diagnosticLogger: NullDiagnosticLogger(),
@@ -382,7 +382,7 @@ final class AppStoreTests: XCTestCase {
         return store
     }
 
-    private final class FakeSteam: @unchecked Sendable {
+    private final class Disk: @unchecked Sendable {
         var games: [GameEntry] = []
     }
 }

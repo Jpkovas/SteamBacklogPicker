@@ -64,7 +64,7 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         WriteProfile(
             new SteamProfileApp(10, "Mine") { PlaytimeMinutes = 90, LastPlayed = LastSession },
             new SteamProfileApp(20, "Borrowed") { InProfile = false, Genres = [23], ReviewPercentage = 97, ReviewScore = 9 });
-        var family = new FamilyStub { Apps = [new FamilyApp { AppId = 20, Name = "Emprestado", Access = FamilyAppAccess.Shared }, new FamilyApp { AppId = 30, Access = FamilyAppAccess.Shared }] };
+        var family = new FamilyStub(new FamilyApp { AppId = 20, Name = "Emprestado", Access = FamilyAppAccess.Shared }, new FamilyApp { AppId = 30, Access = FamilyAppAccess.Shared });
 
         var games = await SynchronizeAsync(family);
 
@@ -85,7 +85,7 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         WriteProfile(
             new SteamProfileApp(10, "Mine") { Installed = true, PlaytimeMinutes = 90, RecentMinutes = 30, LastPlayed = LastSession, Achievements = (3, 10), Genres = [1] },
             new SteamProfileApp(20, "Borrowed") { InProfile = false, Genres = [23] });
-        var family = new FamilyStub { CurrentIdentity = new SteamSessionIdentity(SteamId + 1, "other"), Apps = [new FamilyApp { AppId = 20, Access = FamilyAppAccess.Shared }] };
+        var family = new FamilyStub(new FamilyApp { AppId = 20, Access = FamilyAppAccess.Shared }) { CurrentIdentity = new SteamSessionIdentity(SteamId + 1, "other") };
 
         var games = await SynchronizeAsync(family);
 
@@ -175,24 +175,12 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         return new SteamLibraryProvider(cache, locator, reader);
     }
 
-    /// <summary>Returns when the service has finished its work in the background, so its files are free again.</summary>
     private async Task<IReadOnlyList<GameEntry>> SynchronizeAsync(FamilyStub family, IGameLibraryService? local = null)
     {
         var reader = CreateReader();
         using var service = new CatalogLibraryService(local ?? new CombinedGameLibraryService([CreateProvider(reader)]), reader, new CatalogStub(), family, SnapshotDirectory);
         service.NetworkEnabled = false;
-        IReadOnlyList<GameEntry> latest = [];
-        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        service.SnapshotChanged += (_, snapshot) => latest = snapshot.Games;
-        var busy = false;
-        service.StatusChanged += (_, _) =>
-        {
-            if (service.Status.IsBusy) busy = true;
-            else if (busy) idle.TrySetResult();
-        };
-        await service.GetLibraryAsync();
-        await idle.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        return latest;
+        return await service.SynchronizeAsync();
     }
 
     private sealed class LocatorStub(string root) : ISteamLibraryLocator
@@ -210,22 +198,5 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
     {
         public Storefront Storefront => Storefront.Steam;
         public Task<IReadOnlyCollection<GameEntry>> GetLibraryAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyCollection<GameEntry>>([game]);
-    }
-
-    private sealed class CatalogStub : ISteamCatalogService
-    {
-        public Task<IReadOnlyDictionary<uint, CatalogLookupResult>> EnrichAsync(IEnumerable<uint> appIds, string language = "english",
-            CatalogNetworkMode mode = CatalogNetworkMode.Offline, IProgress<CatalogProgress>? progress = null, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(new Dictionary<uint, CatalogLookupResult>());
-    }
-
-    private sealed class FamilyStub : ISteamFamilySessionService
-    {
-        public IReadOnlyList<FamilyApp> Apps { get; init; } = [];
-        public SteamSessionIdentity? CurrentIdentity { get; init; }
-        public Task<SteamSessionIdentity> LoginWithQrAsync(IProgress<SteamLoginProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task LogoutAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task<FamilySnapshot> GetFamilySnapshotAsync(ulong steamId, string language = "english", CatalogNetworkMode mode = CatalogNetworkMode.Offline, CancellationToken cancellationToken = default)
-            => Task.FromResult(new FamilySnapshot { SteamId = steamId, Language = language, Status = FamilySnapshotStatus.Success, HasFamily = Apps.Count > 0, Apps = Apps });
     }
 }

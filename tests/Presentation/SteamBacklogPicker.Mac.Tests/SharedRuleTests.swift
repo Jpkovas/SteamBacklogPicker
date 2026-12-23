@@ -1,14 +1,13 @@
 import XCTest
 @testable import SteamBacklogPickerMac
 
-/// The Windows and Linux apps are written in C# and have the same rules. Both sides read the same cases, so a rule
-/// cannot change on one side only. The other half is SharedRuleTests.cs.
+/// The Windows and Linux apps are written in C# and have the same rules. The other half is SharedRuleTests.cs.
 final class SharedRuleTests: XCTestCase {
     func testGameRulesMatchTheSharedCases() throws {
         let shared = try SharedRules.load()
         XCTAssertFalse(shared.games.isEmpty)
         for expected in shared.games {
-            let game = expected.facts.game(id: 1, now: shared.now)
+            let game = expected.facts.game(now: shared.now)
             let title = expected.facts.title
 
             XCTAssertEqual(game.playtimeBand?.rawValue, expected.band, title)
@@ -139,7 +138,7 @@ final class SharedRuleTests: XCTestCase {
 
 private struct SharedRules: Decodable {
     struct Game: Decodable {
-        let facts: Facts
+        let facts: SharedFacts
         let band: String?
         let modes: [String]
         let affinity: Double
@@ -150,35 +149,6 @@ private struct SharedRules: Decodable {
         let reasons: [String]
         let activity: String?
         let description: String?
-    }
-
-    struct Facts: Decodable {
-        let title: String
-        let minutes: Int?
-        let recentMinutes: Int?
-        let idleDays: Double?
-        let installed: Bool?
-        let size: Int64?
-        let category: ProductCategory?
-        let genres: [Int]?
-        let tags: [Int]?
-        let reviews: Int?
-        let reviewScore: Int?
-        let metacritic: Int?
-        let developer: String?
-
-        func game(id: UInt32, now: Date) -> GameEntry {
-            var game = testGame(
-                id, title, minutes: minutes, recentMinutes: recentMinutes, installed: installed ?? false, size: size,
-                category: category ?? .game,
-                metadata: GameMetadata(
-                    genreIds: genres ?? [], storeTagIds: tags ?? [], reviewPercentage: reviews, reviewScore: reviewScore,
-                    metacriticScore: metacritic, developer: developer
-                )
-            )
-            game.lastPlayed = idleDays.map { now.addingTimeInterval(-$0 * 86_400) }
-            return game
-        }
     }
 
     struct Report: Decodable {
@@ -228,10 +198,7 @@ private struct SharedRules: Decodable {
     let longCommitmentTags: [Int]
 
     static func load() throws -> SharedRules {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let file = URL(fileURLWithPath: "tests/TestUtilities/SharedCases/backlog-rules.json")
-        return try decoder.decode(SharedRules.self, from: Data(contentsOf: file))
+        try SharedCases.load("backlog-rules.json")
     }
 }
 

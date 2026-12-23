@@ -288,7 +288,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     {
         if (result.Status != CatalogLookupStatus.Found || result.Item is not { } item
             || item.AppId != game.SteamAppId || item.Language != language || string.IsNullOrWhiteSpace(item.Name)) return game;
-        var category = Category(item.ProductType, game.ProductCategory);
+        var category = SteamProductTypes.ToCategory(item.ProductType) ?? game.ProductCategory;
         // The public store calls programs games too, so its "game" only names a type that nobody else knew.
         if (category == ProductCategory.Game && game.ProductCategory != ProductCategory.Unknown) category = game.ProductCategory;
         var platforms = new List<SteamPlatform>(3);
@@ -358,7 +358,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             {
                 Title = string.IsNullOrWhiteSpace(item.Name) ? existing?.Title ?? $"App {item.AppId}" : item.Name,
                 OwnershipType = ownership,
-                ProductCategory = Category(item.ProductType, existing?.ProductCategory ?? ProductCategory.Unknown)
+                ProductCategory = SteamProductTypes.ToCategory(item.ProductType) ?? existing?.ProductCategory ?? ProductCategory.Unknown
             };
         }
         return entries.Values.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -382,7 +382,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
             {
                 Title = IsMissingName(entry) && !string.IsNullOrWhiteSpace(app.Name) ? app.Name : entry.Title,
                 ProductCategory = entry.ProductCategory == ProductCategory.Unknown
-                    ? Category(app.Type, ProductCategory.Unknown) : entry.ProductCategory
+                    ? SteamProductTypes.ToCategory(app.Type) ?? ProductCategory.Unknown : entry.ProductCategory
             };
         }).ToArray();
     }
@@ -583,12 +583,6 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         => _family.CurrentIdentity?.SteamId.ToString(CultureInfo.InvariantCulture) ?? localAccount ?? ReadLocalAccount();
     private static string Text(string language, string pt, string en)
         => language.StartsWith("pt", StringComparison.OrdinalIgnoreCase) || language == "brazilian" ? pt : en;
-    private static ProductCategory Category(string? value, ProductCategory fallback) => value?.ToLowerInvariant() switch
-    {
-        "game" => ProductCategory.Game, "dlc" => ProductCategory.DLC, "music" or "soundtrack" => ProductCategory.Soundtrack,
-        "application" or "software" => ProductCategory.Software, "tool" => ProductCategory.Tool, "video" => ProductCategory.Video,
-        "demo" or "config" => ProductCategory.Other, _ => fallback
-    };
     private static bool IsMissingName(GameEntry game) => string.IsNullOrWhiteSpace(game.Title) || game.Title.StartsWith("App ", StringComparison.Ordinal);
     private static int CountMissing(IEnumerable<GameEntry> games) => games.Count(IsMissingName);
     private static IReadOnlyList<GameEntry> NormalizeEntries(IEnumerable<GameEntry> games)
