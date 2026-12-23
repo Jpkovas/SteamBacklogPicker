@@ -103,7 +103,7 @@ struct SteamAppNameResolver: SteamAppNameResolving {
         let ids = appIds.sorted()
         let batches = stride(from: 0, to: ids.count, by: Self.batchSize).map { ids[$0..<min($0 + Self.batchSize, ids.count)] }
         let together = ask(batches.compactMap(batchQuery), in: session, until: deadline)
-        // The batch service is undocumented and may refuse one day. The store describes one app at a time, and soon tires of being asked.
+        // The batch service is undocumented and may refuse one day. The store takes one app per request and limits how many it answers.
         let refused = ids.filter { !together.answered.contains($0) }
         let alone = ask(refused.compactMap(singleQuery), in: session, until: deadline)
         return together.apps.merging(alone.apps) { batch, _ in batch }
