@@ -26,6 +26,14 @@
             <!-- The theme would paint the search box black while it has the focus. -->
             <SolidColorBrush x:Key="TextControlBackgroundPointerOver">#151C29</SolidColorBrush>
             <SolidColorBrush x:Key="TextControlBackgroundFocused">#111722</SolidColorBrush>
+            <!-- Open lists, menus and tips would be a neutral gray, out of place on this palette. -->
+            <SolidColorBrush x:Key="ComboBoxDropDownBackground">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush">#32405A</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="ToolTipBackground">#1A2432</SolidColorBrush>
+            <SolidColorBrush x:Key="ToolTipBorderBrush">#3E506A</SolidColorBrush>
+            <SolidColorBrush x:Key="ToolTipForeground">#DCE7F7</SolidColorBrush>
 
             <LinearGradientBrush x:Key="CardGradientBrush" StartPoint="0%,0%" EndPoint="0%,100%">
                 <GradientStop Color="#131923" Offset="0" />
@@ -292,8 +300,8 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="FocusAdorner" Value="{x:Null}" />
     </Style>
-    <!-- The card shows where the keyboard is. The item around it also covers the gap between two rows. -->
-    <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <!-- The card shows where the pointer and the keyboard are. The item around it also covers the gap between two rows. -->
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.gameCard">

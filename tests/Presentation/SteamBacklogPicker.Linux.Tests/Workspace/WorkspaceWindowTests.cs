@@ -5,11 +5,13 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Domain;
@@ -186,6 +188,27 @@ public sealed class WorkspaceWindowTests
         app.ViewModel.VisibleGames[2].Title.Should().Be("Cedar");
         app.ViewModel.VisibleGames[2].Status.Should().Be(BacklogStatus.Playing);
         app.ViewModel.IsLibraryPage.Should().BeTrue();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(":pointerover")]
+    [InlineData(":pressed")]
+    [InlineData(":selected")]
+    public async Task Row_ShouldLeaveTheHighlightToItsCard(string state)
+    {
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
+        app.Execute("LibraryNavigation");
+        var row = (ListBoxItem)app.Window.FindControl<ListBox>("LibraryList")!.ContainerFromIndex(1)!;
+        var center = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), app.Window)!.Value;
+
+        if (state == ":selected") row.IsSelected = true;
+        else app.Window.MouseMove(center);
+        if (state == ":pressed") app.Window.MouseDown(center, MouseButton.Left);
+        app.Settle();
+
+        row.Classes.Should().Contain(state);
+        row.GetVisualDescendants().OfType<ContentPresenter>().First().Background
+            .Should().BeAssignableTo<ISolidColorBrush>().Which.Color.A.Should().Be(0, "the item also covers the gap between two rows");
     }
 
     [AvaloniaFact]
