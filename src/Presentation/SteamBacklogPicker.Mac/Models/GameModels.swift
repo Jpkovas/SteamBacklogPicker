@@ -60,6 +60,12 @@ struct GameEntry: Codable, Identifiable, Equatable {
     var supportedPlatforms: Set<SteamPlatform> = []
     var coverURL: URL?
     var coverURLs: [URL] = []
+    /// Lifetime minutes. Nil means "no record", while zero means "never opened".
+    var playtimeMinutes: Int?
+    /// Minutes in Steam's rolling two-week window.
+    var recentPlaytimeMinutes: Int?
+    var achievements: AchievementProgress?
+    var metadata = GameMetadata()
 
     var id: String {
         switch storefront {

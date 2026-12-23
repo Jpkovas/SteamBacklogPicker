@@ -29,6 +29,7 @@ struct SelectionPreferences: Codable, Equatable {
     var randomPosition = 0
     var recentGameExclusionCount = 0
     var historyLimit = 50
+    var drawMode = DrawMode.surprise
 
     init() {}
 
@@ -39,6 +40,8 @@ struct SelectionPreferences: Codable, Equatable {
         randomPosition = try container.decodeIfPresent(Int.self, forKey: .randomPosition) ?? 0
         recentGameExclusionCount = try container.decodeIfPresent(Int.self, forKey: .recentGameExclusionCount) ?? 0
         historyLimit = try container.decodeIfPresent(Int.self, forKey: .historyLimit) ?? 50
+        // A mode saved by a newer version must not cost the player every other preference.
+        drawMode = (try? container.decodeIfPresent(DrawMode.self, forKey: .drawMode)) ?? .surprise
     }
 }
 

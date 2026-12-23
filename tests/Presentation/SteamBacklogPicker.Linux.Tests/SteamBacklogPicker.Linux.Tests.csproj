@@ -19,4 +19,7 @@
     <ProjectReference Include="..\..\TestUtilities\SteamTestUtilities\SteamTestUtilities.csproj" />
     <ProjectReference Include="..\..\TestUtilities\WorkspaceTestUtilities\WorkspaceTestUtilities.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\TestUtilities\SharedCases\*.json" LinkBase="SharedCases" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
