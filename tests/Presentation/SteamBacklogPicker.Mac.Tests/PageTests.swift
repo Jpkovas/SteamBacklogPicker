@@ -96,14 +96,16 @@ final class PageTests: XCTestCase {
     func testArtworkGivesUpAfterEveryPictureFails() async throws {
         let folder = try makeCoverFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let files = try (1...3).map { index in
+        let unreadable = try (1...3).map { index in
             let file = folder.appendingPathComponent("\(index).jpg")
             try Data("not a picture".utf8).write(to: file)
             return file
         }
+        // Nothing answers on these ports.
+        let unreachable = try (1...3).map { try XCTUnwrap(URL(string: "https://127.0.0.1:\($0)/cover.jpg")) }
         let gaveUp = expectation(description: "The placeholder shows up")
         gaveUp.assertForOverFulfill = false
-        let artwork = GameArtwork(urls: files) {
+        let artwork = GameArtwork(urls: unreadable + unreachable) {
             Color.gray.onAppear { gaveUp.fulfill() }
         }
 
