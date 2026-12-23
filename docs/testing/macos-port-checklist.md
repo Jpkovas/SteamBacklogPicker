@@ -68,7 +68,7 @@
 
 ## Current local verification
 
-- 2026-12-23, on the macOS 15 machine of GitHub Actions: `swift test` passed 129/129. `scripts/smoke-macos-app.swift` drew a game, won a duel and opened Insights in the packaged app. The arrows, Delete and ⌘Z worked, and a key held down counted once. The library was invented: the app was not tried with a real Steam account.
+- 2026-12-23, on the macOS 15 machine of GitHub Actions: `swift test` passed 130/130. `scripts/smoke-macos-app.swift` drew a game, won a duel and opened Insights in the packaged app. The arrows, Delete and ⌘Z worked, a key held down counted once, and VoiceOver was told the drawn game, every match and the winner. The library was invented: the app was not tried with a real Steam account.
 - Parity recheck on 2026-06-10: `swift test` passed 50/50, `swift build --product SteamBacklogPickerMac` passed, and portable .NET suites passed outside the managed sandbox: Domain 14/14, SteamDiscovery net8.0 39/39, SteamDiscovery Windows-targeted TFM 41/41, SteamClientAdapter 21/21, SteamHooks 4/4, and Linux presentation 25/25. The initial sandboxed .NET attempts failed with local IPC permission errors and were replaced by the unrestricted `-m:1 /nodeReuse:false` runs.
 - `swift test`: 17 tests passed.
 - `swift test` after adding SwiftUI render smoke coverage: 18 tests passed.
