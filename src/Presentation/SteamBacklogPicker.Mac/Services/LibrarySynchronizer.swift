@@ -118,6 +118,8 @@ struct LibrarySynchronizer: Sendable {
                         if !answers.isComplete {
                             problem = problem ?? .namesUnavailable
                         }
+                        // Steam seems to be away, and each of the other groups would wait for the same silence.
+                        if answers.isSilent { break }
                     }
                 } else {
                     // The language may have changed since the files were read.

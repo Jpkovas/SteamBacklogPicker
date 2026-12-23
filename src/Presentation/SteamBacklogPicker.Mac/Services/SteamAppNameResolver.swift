@@ -11,6 +11,8 @@ struct SteamAppAnswers: Equatable {
     var apps: [UInt32: SteamAppDescription] = [:]
     /// Whether every app got an answer, even if only "unknown".
     var isComplete = true
+    /// Whether nobody answered about any of them, as without a network.
+    var isSilent = false
 }
 
 protocol SteamAppNameResolving {
@@ -87,7 +89,11 @@ struct SteamAppNameResolver: SteamAppNameResolving {
             cache[cacheKey(appId)] = CacheEntry(name: app.name, type: app.type, language: language, fetchedAt: timestamp)
         }
         if !fetched.apps.isEmpty { saveCache(cache) }
-        return SteamAppAnswers(apps: result, isComplete: fetched.answered.isSuperset(of: incomplete))
+        return SteamAppAnswers(
+            apps: result,
+            isComplete: fetched.answered.isSuperset(of: incomplete),
+            isSilent: fetched.answered.isEmpty
+        )
     }
 
     func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {

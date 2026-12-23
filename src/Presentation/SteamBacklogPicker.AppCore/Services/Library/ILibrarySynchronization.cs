@@ -8,7 +8,10 @@ public enum SyncStage
     LocalOnly,
     Reading,
     LocalLoaded,
+    /// <summary>Some games still lack a name or a type.</summary>
     Names,
+    /// <summary>The list is complete. Steam is only asked again about what is already known.</summary>
+    Confirming,
     Ready,
     Partial,
     Connecting,

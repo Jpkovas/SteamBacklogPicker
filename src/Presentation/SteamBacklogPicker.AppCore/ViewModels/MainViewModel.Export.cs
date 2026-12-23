@@ -29,8 +29,10 @@ public sealed partial class MainViewModel
         ExportJsonCommand = new AsyncRelayCommand(() => ExportLibraryAsync(LibraryExportFormat.Json), CanExportLibrary);
     }
 
-    /// <summary>Until the synchronization ends, the file could miss the family without telling anyone.</summary>
-    private bool CanExportLibrary() => !_vmDisposed && !IsExporting && !IsSyncBusy && _library.Count > 0;
+    /// <summary>While the list is being completed, the file could miss the family or a name without telling anyone.</summary>
+    public bool IsExportWaiting => IsConnecting || _synchronization?.Status is { IsBusy: true, Stage: not SyncStage.Confirming };
+
+    private bool CanExportLibrary() => !_vmDisposed && !IsExporting && !IsExportWaiting && _library.Count > 0;
 
     private void RaiseExportCanExecuteChanged()
     {

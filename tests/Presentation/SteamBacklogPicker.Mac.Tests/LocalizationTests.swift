@@ -5,7 +5,9 @@ final class LocalizationTests: XCTestCase {
     /// What the other apps say about things that cannot happen in this one.
     private static let onlyElsewhere: Set = [
         // This app reads the profile once, keeps its settings with the system and has no other way to fail.
-        "Sync_Problem_ProfileChanged", "Sync_Problem_NetworkChoiceNotSaved", "Sync_Problem_Unexpected"
+        "Sync_Problem_ProfileChanged", "Sync_Problem_NetworkChoiceNotSaved", "Sync_Problem_Unexpected",
+        // Nor does it ask about the games that Steam's files already describe.
+        "Sync_Confirming"
     ]
 
     /// Texts about keys and places that are different on a Mac.

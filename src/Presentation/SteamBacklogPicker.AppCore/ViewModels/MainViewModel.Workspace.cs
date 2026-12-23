@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
     public bool IsRefreshing { get => _isRefreshing; private set { SetProperty(ref _isRefreshing, value); OnPropertyChanged(nameof(HasNoMatches)); } }
     public string? LastRefreshError { get => _lastRefreshError; private set { SetProperty(ref _lastRefreshError, value); OnPropertyChanged(nameof(HasLastRefreshError)); } }
     public bool HasLastRefreshError => !string.IsNullOrEmpty(LastRefreshError);
-    public bool IsConnecting { get => _isConnecting; private set { SetProperty(ref _isConnecting, value); OnPropertyChanged(nameof(IsSyncBusy)); } }
+    public bool IsConnecting { get => _isConnecting; private set { SetProperty(ref _isConnecting, value); OnPropertyChanged(nameof(IsSyncBusy)); OnPropertyChanged(nameof(IsExportWaiting)); } }
     public bool HasSynchronization => _synchronization is not null;
     public bool IsConnected => _synchronization?.Status.IsConnected == true;
     public bool IsSyncBusy => IsConnecting || _synchronization?.Status.IsBusy == true;
@@ -146,7 +146,8 @@ public sealed partial class MainViewModel
     public string SyncSummary => _synchronization?.Status switch
     {
         null => L("Workspace_LocalMode"),
-        { Stage: SyncStage.Names } status => _localizationService.GetString("Sync_Names", _text.Number(status.NamesDone), _text.Number(status.NamesTotal)),
+        { Stage: SyncStage.Names or SyncStage.Confirming } status
+            => _localizationService.GetString("Sync_" + status.Stage, _text.Number(status.NamesDone), _text.Number(status.NamesTotal)),
         var status => L("Sync_" + status.Stage),
     };
     public string? SyncError => _synchronization?.Status.Problem is { } problem ? L("Sync_Problem_" + problem) : null;
@@ -496,7 +497,7 @@ public sealed partial class MainViewModel
     });
     private void OnSyncStatusChanged(object? sender, EventArgs e) => Dispatch(() =>
     {
-        foreach (var property in new[] { nameof(IsConnected), nameof(IsSyncBusy), nameof(QrChallengeUrl), nameof(HasQrChallenge),
+        foreach (var property in new[] { nameof(IsConnected), nameof(IsSyncBusy), nameof(IsExportWaiting), nameof(QrChallengeUrl), nameof(HasQrChallenge),
             nameof(SyncSummary), nameof(SyncError), nameof(LastSyncSummary), nameof(NetworkEnabled) }) OnPropertyChanged(property);
         ConnectSteamCommand.RaiseCanExecuteChanged(); DisconnectSteamCommand.RaiseCanExecuteChanged();
         RaiseExportCanExecuteChanged();

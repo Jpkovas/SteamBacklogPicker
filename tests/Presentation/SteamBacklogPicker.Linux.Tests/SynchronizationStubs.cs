@@ -4,12 +4,27 @@ using SteamCatalog;
 
 namespace SteamBacklogPicker.Linux.Tests;
 
-/// <summary>A store that knows nothing.</summary>
+/// <summary>A store that only knows the names it is given.</summary>
 internal sealed class CatalogStub : ISteamCatalogService
 {
-    public Task<IReadOnlyDictionary<uint, CatalogLookupResult>> EnrichAsync(IEnumerable<uint> appIds, string language = "english",
+    public IReadOnlyDictionary<uint, string> Names { get; init; } = new Dictionary<uint, string>();
+
+    /// <summary>Keeps the questions about an app waiting until it completes. What is already known needs no question.</summary>
+    public Func<uint, Task> Ready { get; init; } = _ => Task.CompletedTask;
+
+    public async Task<IReadOnlyDictionary<uint, CatalogLookupResult>> EnrichAsync(IEnumerable<uint> appIds, string language = "english",
         CatalogNetworkMode mode = CatalogNetworkMode.Offline, IProgress<CatalogProgress>? progress = null, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(new Dictionary<uint, CatalogLookupResult>());
+    {
+        var results = new Dictionary<uint, CatalogLookupResult>();
+        if (mode == CatalogNetworkMode.Offline) return results;
+        foreach (var id in appIds)
+        {
+            await Ready(id).WaitAsync(cancellationToken);
+            if (Names.TryGetValue(id, out var name))
+                results[id] = new(id, CatalogLookupStatus.Found, new CatalogItem { AppId = id, Name = name, Language = language, ProductType = "game" });
+        }
+        return results;
+    }
 }
 
 /// <summary>Answers about the family without Steam.</summary>

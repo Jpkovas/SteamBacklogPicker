@@ -62,6 +62,16 @@ final class SteamAppNameResolverTests: XCTestCase {
         XCTAssertEqual(StoreStub.requests.count, 3)
     }
 
+    func testOneAnswerIsEnoughToKnowThatSteamIsThere() {
+        StoreStub.reset { url in
+            url.query?.contains("appids=10&") == true ? (200, #"{"10":{"success":false}}"#) : (503, "")
+        }
+        XCTAssertEqual(makeResolver().describeApps([10, 20]), SteamAppAnswers(isComplete: false, isSilent: false))
+
+        StoreStub.reset { _ in (503, "") }
+        XCTAssertEqual(makeResolver().describeApps([10, 20]), SteamAppAnswers(isComplete: false, isSilent: true))
+    }
+
     func testCacheIsScopedByLanguageAndExpires() {
         let initial = Date(timeIntervalSince1970: 1_700_000_000)
         StoreStub.reset { [self] url in (200, batch([(10, url.absoluteString.contains("22%7D") ? "Português" : "English")])) }
@@ -92,7 +102,7 @@ final class SteamAppNameResolverTests: XCTestCase {
         StoreStub.reset { _ in (503, "") }
         XCTAssertEqual(
             makeResolver().describeApps([10]),
-            SteamAppAnswers(apps: [10: SteamAppDescription(name: "Old Name", type: nil)], isComplete: false)
+            SteamAppAnswers(apps: [10: SteamAppDescription(name: "Old Name", type: nil)], isComplete: false, isSilent: true)
         )
 
         StoreStub.reset { [self] _ in (200, batch([(10, "Store Name")])) }
@@ -110,7 +120,7 @@ final class SteamAppNameResolverTests: XCTestCase {
         let started = Date()
         XCTAssertEqual(
             makeResolver(timeout: 0.2, maximumConcurrentRequests: 2).describeApps(Set(1...3_000)),
-            SteamAppAnswers(isComplete: false)
+            SteamAppAnswers(isComplete: false, isSilent: true)
         )
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
         XCTAssertLessThanOrEqual(StoreStub.maximumActive, 2)

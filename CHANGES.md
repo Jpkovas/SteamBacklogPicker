@@ -19,7 +19,7 @@ No macOS:
 
 Nos três:
 
-- A exportação espera a sincronização terminar, para o arquivo não sair sem parte da família. Cancelar a sincronização libera os botões com o que já há.
+- A exportação espera a lista ficar completa, com a família e os nomes, para o arquivo não sair pela metade. Cancelar a sincronização libera os botões com o que já há.
 - Quando a sincronização para no meio, uma frase diz o que falta e por quê. Antes, o Windows e o Linux mostravam um código interno, como `steam_logon_result_5`.
 - Ligar a rede em **Configurações** completa a biblioteca na hora, sem pedir uma sincronização manual.
 - Casos de teste compartilhados agora cobrem também busca, filtros, sugestões, família e exportação, e um teste acusa um texto que só o Linux ou só o macOS mostra.
@@ -30,6 +30,7 @@ Correções de defeitos anteriores a esta versão:
 - No Windows e no Linux, se uma sincronização terminasse no instante do sorteio, o jogo ia para o histórico e a tela não mostrava nenhum.
 - No Windows e no Linux, sincronizar com a família conectada tirava os jogos dela da tela até a Steam responder. Nesse meio tempo o jogo aberto dava lugar a outro, e o ciclo sem repetição esquecia os que já tinham saído.
 - No Windows e no Linux, trocar o idioma sem estar conectado escondia os jogos da família, porque a resposta da Steam ficava guardada por idioma.
+- No Windows e no Linux, sem internet, a sincronização insistia uns três segundos em cada jogo e podia levar minutos. Agora ela desiste depois de quatro seguidos sem resposta e fica com o que já sabia.
 - No Linux, o aviso do jogo sorteado trazia só o nome do jogo, sem dizer do que se tratava. Agora é igual ao dos outros dois, no idioma da interface.
 - No macOS, o aviso do jogo sorteado nunca aparecia, porque ninguém pedia a permissão ao sistema.
 - No macOS, a frase que aparece no lugar da capa, antes do primeiro sorteio ou quando falta a imagem, era quase da cor do fundo.

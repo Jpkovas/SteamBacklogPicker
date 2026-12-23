@@ -49,7 +49,7 @@
 - The Library page searches by name, studio, genre, tag or App ID, filters, and sorts in eight ways, with the same results as Windows/Linux. ⌘F opens it with the search ready to type.
 - The button of a row, a right click and the Game menu (⌥⌘1 to ⌥⌘5, or ⌥⌘0 for none) classify a game. ⌘Z takes back the latest change. A row that leaves the list gives its place to the next one.
 - The History page lists the last 200 draws of the account and what became of each. Clearing it keeps the classifications.
-- Settings connects to Steam with a QR code, exports to CSV and JSON, and switches the network, the suspense, the repeats and the language. The export waits for the synchronization to end.
+- Settings connects to Steam with a QR code, exports to CSV and JSON, and switches the network, the suspense, the repeats and the language. The export waits until the list is complete.
 - After the connection, games say whether they belong to the account or to the family. Half an hour later, or after another account connects, the earlier answer still names them but no longer says whose they are.
 - The three suggestions change once a day and are the same as on Windows/Linux for the same library.
 - Each draw mode shows how many games it has after the filters. The selected mode explains itself, or says why it has no games: the filters, or store data that Steam does not have on this computer.

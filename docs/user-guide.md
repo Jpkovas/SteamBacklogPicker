@@ -103,7 +103,7 @@ Guarda os últimos 200 sorteios e vitórias de duelo de cada conta. **Limpar his
 Os arquivos que o Steam mantém no computador listam os jogos que a sua conta já instalou, abriu ou visitou. Eles não dizem quais são seus e quais são da família. A Steam diz, depois que você se identifica:
 
 1. Clique em **Conectar ao Steam** e aprove o código com o aplicativo Steam do celular.
-2. Espere a sincronização terminar. Os botões de exportar ficam desligados até lá, para o arquivo não sair pela metade.
+2. Espere a lista ficar completa. Os botões de exportar ficam desligados até lá, para o arquivo não sair pela metade, e uma frase embaixo deles avisa. No Windows e no Linux, a sincronização ainda pode passar minutos conferindo nomes que já conhece, e não é preciso esperar por isso.
 3. Exporte. A coluna `ownership` traz `Owned` para os seus jogos e `FamilyShared` para os da família.
 
 Exporte logo depois de conectar. A resposta da Steam vale por 30 minutos: passado esse tempo sem uma nova consulta, ou em uma conta não conectada, os jogos continuam na lista, mas com acesso `Unknown`. Uma conta que não participa de uma família não recebe nada dessa consulta, e o arquivo sai com o que há no computador.

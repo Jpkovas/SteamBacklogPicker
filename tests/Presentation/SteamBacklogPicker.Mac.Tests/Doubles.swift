@@ -58,7 +58,7 @@ final class FakeStoreNames: SteamAppNameResolving, @unchecked Sendable {
 
     func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
         asked.append(appIds)
-        return isReachable ? SteamAppAnswers(apps: describe(appIds, with: known)) : SteamAppAnswers(isComplete: false)
+        return isReachable ? SteamAppAnswers(apps: describe(appIds, with: known)) : SteamAppAnswers(isComplete: false, isSilent: true)
     }
 
     func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {

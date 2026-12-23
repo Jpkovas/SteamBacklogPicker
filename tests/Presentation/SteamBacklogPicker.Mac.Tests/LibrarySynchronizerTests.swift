@@ -161,6 +161,16 @@ final class LibrarySynchronizerTests: XCTestCase {
         XCTAssertEqual(updates.last(where: \.isLibrary)?.games.filter { $0.title.hasPrefix("App ") }.count, 0)
     }
 
+    func testNobodyInsistsWhenSteamIsAway() async throws {
+        try folder.writeActivity((1000..<1450).map { #""\#($0)" { "Playtime" "5" }"# }.joined(separator: " "))
+        names = FakeStoreNames(isReachable: false)
+
+        let updates = await self.updates(of: makeSynchronizer())
+
+        XCTAssertEqual(names.asked.all.map(\.count), [200], "The other groups would wait for the same silence.")
+        XCTAssertEqual(updates.last?.summary, "finished NamesUnavailable")
+    }
+
     func testNobodyIsAskedForAReaderWhoLeft() async throws {
         try folder.writeActivity((1000..<1450).map { #""\#($0)" { "Playtime" "5" }"# }.joined(separator: " "))
         let left = expectation(description: "The reader left.")

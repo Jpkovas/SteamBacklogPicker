@@ -111,6 +111,44 @@ public sealed class SynchronizationTests : IDisposable
             .Should().BeEquivalentTo([("Mine", "Owned"), ("Borrowed", "FamilyShared")]);
     }
 
+    // On the interface thread, where everything arrives in order.
+    [AvaloniaFact]
+    public async Task Export_ShouldWaitForMissingNamesOnly()
+    {
+        var missing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var known = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var destination = new MemoryDestination();
+        using var app = Open(new FamilyStub(Borrowed with { Name = "" }) { CurrentIdentity = Me }, destination: destination,
+            catalog: new CatalogStub { Names = new Dictionary<uint, string> { [20] = "Borrowed" }, Ready = id => (id == 20 ? missing : known).Task });
+        await app.ViewModel.InitializeAsync();
+        await WorkspaceFixture.WaitUntilAsync(() => app.ViewModel.SyncSummary == "Updating names and details: 0 of 1");
+
+        app.ViewModel.IsExportWaiting.Should().BeTrue();
+        app.ViewModel.ExportJsonCommand.CanExecute(null).Should().BeFalse();
+
+        var announced = new List<string?>();
+        app.ViewModel.PropertyChanged += (_, change) => announced.Add(change.PropertyName);
+        var canExport = false;
+        app.ViewModel.ExportJsonCommand.CanExecuteChanged += (_, _) => canExport = app.ViewModel.ExportJsonCommand.CanExecute(null);
+        missing.SetResult();
+        await WorkspaceFixture.WaitUntilAsync(() => canExport);
+
+        app.ViewModel.IsSyncBusy.Should().BeTrue("Steam is still being asked about what is already known");
+        app.ViewModel.IsExportWaiting.Should().BeFalse();
+        announced.Should().Contain(nameof(app.ViewModel.IsExportWaiting));
+        app.ViewModel.SyncSummary.Should().Be("The list is complete. Checking names and details: 0 of 1");
+        await app.ViewModel.ExportLibraryAsync(LibraryExportFormat.Json);
+        using (var document = JsonDocument.Parse(destination.Written))
+        {
+            document.RootElement.GetProperty("games").EnumerateArray().Select(game => game.GetProperty("title").GetString())
+                .Should().BeEquivalentTo("Mine", "Borrowed");
+        }
+
+        known.SetResult();
+        await app.IdleAsync();
+        app.ViewModel.SyncSummary.Should().Be("Library ready. Steam confirms access and availability when opening.");
+    }
+
     [Fact]
     public async Task Export_ShouldBePossibleAfterGivingUpOnTheSynchronization()
     {
@@ -148,18 +186,18 @@ public sealed class SynchronizationTests : IDisposable
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 
-    private App Open(FamilyStub family, string language = "en-US", ILibraryExportDestination? destination = null)
-        => new(family, language, destination, _directory);
+    private App Open(FamilyStub family, string language = "en-US", ILibraryExportDestination? destination = null, CatalogStub? catalog = null)
+        => new(family, language, destination, catalog ?? new CatalogStub(), _directory);
 
     /// <summary>The shared workspace over the real synchronization, with an invented Steam.</summary>
     private sealed class App : IDisposable
     {
         private CatalogLibraryService? _service;
 
-        public App(FamilyStub family, string language, ILibraryExportDestination? destination, string directory)
+        public App(FamilyStub family, string language, ILibraryExportDestination? destination, CatalogStub catalog, string directory)
         {
             Workspace = new WorkspaceFixture([WorkspaceFixture.Game(10, "Mine")], language, null,
-                local => _service = new CatalogLibraryService(local, new ProfileStub(), new CatalogStub(), family, directory), destination);
+                local => _service = new CatalogLibraryService(local, new ProfileStub(), catalog, family, directory), destination);
         }
 
         public WorkspaceFixture Workspace { get; }

@@ -125,6 +125,55 @@ public sealed class CatalogServiceTests
     }
 
     [Fact]
+    public async Task EnrichAsync_ShouldStopAskingWhenNobodyAnswers()
+    {
+        using var fixture = new CacheFixture();
+        var time = new ManualTimeProvider();
+        await fixture.Cache.WriteAsync(new CachedCatalogEntry(30, "english", CatalogLookupStatus.Found,
+            DelegateSource.Found(30, "english").Item, time.GetUtcNow(), time.GetUtcNow().AddMinutes(-1)));
+        var source = new DelegateSource((_, _, _) => Task.FromResult(new MetadataResponse(CatalogLookupStatus.Unavailable, Retryable: true)));
+        using var service = new SteamCatalogService(fixture.Cache, source, FastOptions with { MaxConcurrency = 1 }, time);
+        var ids = Enumerable.Range(1, 30).Select(id => (uint)id).ToArray();
+
+        var results = await service.EnrichAsync(ids, mode: CatalogNetworkMode.Online);
+
+        source.Calls.Should().Be(12, "four apps in a row had their three attempts, and then it was clear");
+        results.Values.Where(result => result.ErrorCode == CatalogLookupResult.NotAsked).Select(result => result.AppId)
+            .Should().BeEquivalentTo(ids.Skip(4));
+        (results[29].Status, results[30].Status, results[30].IsStale).Should().Be((CatalogLookupStatus.Unavailable, CatalogLookupStatus.Found, true));
+
+        await service.EnrichAsync(ids, mode: CatalogNetworkMode.Online);
+        source.Calls.Should().Be(24, "the network may be back when somebody asks again");
+    }
+
+    [Fact]
+    public async Task EnrichAsync_ShouldKeepAskingWhileSomebodyAnswers()
+    {
+        using var fixture = new CacheFixture();
+        var source = new DelegateSource((id, language, _) => Task.FromResult(
+            id % 4 == 0 ? DelegateSource.Found(id, language) : new MetadataResponse(CatalogLookupStatus.Unavailable, Retryable: true)));
+        using var service = new SteamCatalogService(fixture.Cache, source, FastOptions with { MaxConcurrency = 1, MaxRetries = 0 });
+
+        var results = await service.EnrichAsync(Enumerable.Range(1, 40).Select(id => (uint)id), mode: CatalogNetworkMode.Online);
+
+        source.Calls.Should().Be(40);
+        results.Values.Count(result => result.Status == CatalogLookupStatus.Found).Should().Be(10);
+    }
+
+    [Fact]
+    public async Task EnrichAsync_ShouldKeepAskingWhenSteamAnswersThatItCannotTell()
+    {
+        using var fixture = new CacheFixture();
+        var source = new DelegateSource((_, _, _) => Task.FromResult(new MetadataResponse(CatalogLookupStatus.Unavailable, ErrorCode: "pics_name_missing")));
+        using var service = new SteamCatalogService(fixture.Cache, source, FastOptions);
+
+        var results = await service.EnrichAsync(Enumerable.Range(1, 40).Select(id => (uint)id), mode: CatalogNetworkMode.Online);
+
+        source.Calls.Should().Be(40);
+        results.Values.Should().OnlyContain(result => result.ErrorCode == "pics_name_missing");
+    }
+
+    [Fact]
     public async Task EnrichAsync_ShouldPreserveStalePositiveCacheOnServerFailure()
     {
         using var fixture = new CacheFixture();

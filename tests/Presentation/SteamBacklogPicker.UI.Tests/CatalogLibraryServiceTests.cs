@@ -590,6 +590,48 @@ public sealed class CatalogLibraryServiceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task GetLibraryAsync_ShouldCompleteTheListBeforeConfirmingWhatIsKnown()
+    {
+        using var fixture = new Fixture(new TimestampTimeProvider());
+        fixture.Local.Games = [Game(10), Game(20, "App 20"), Game(30), Game(40) with { ProductCategory = ProductCategory.Unknown }];
+        var steps = new ConcurrentQueue<(SyncStage Stage, int Done, int Total, string Asked, bool IsNamed)>();
+        fixture.Catalog.Fetch = (ids, language, mode, _) =>
+        {
+            if (mode == CatalogNetworkMode.Offline) return Task.FromResult(EmptyMetadata());
+            var status = fixture.Service.Status;
+            steps.Enqueue((status.Stage, status.NamesDone, status.NamesTotal, string.Join(' ', ids),
+                fixture.Latest.Games.Single(game => game.SteamAppId == 20).Title == "Name 20"));
+            return Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(ids.ToDictionary(id => id,
+                id => new CatalogLookupResult(id, CatalogLookupStatus.Found, new CatalogItem { AppId = id, Name = "Name " + id, Language = language, ProductType = "game" })));
+        };
+
+        await fixture.RefreshAsync();
+
+        steps.Should().Equal(
+            (SyncStage.Names, 0, 2, "20 40", false),
+            (SyncStage.Confirming, 0, 2, "10 30", true));
+        fixture.Service.Status.Stage.Should().Be(SyncStage.Ready);
+    }
+
+    [Fact]
+    public async Task GetLibraryAsync_ShouldAskNoMoreWhenSteamDoesNotAnswer()
+    {
+        using var fixture = new Fixture();
+        fixture.Local.Games = Enumerable.Range(1, 100).Select(id => Game((uint)id)).ToArray();
+        fixture.Catalog.Fetch = (ids, language, mode, _) => Task.FromResult<IReadOnlyDictionary<uint, CatalogLookupResult>>(ids.ToDictionary(id => id,
+            id => mode == CatalogNetworkMode.Online ? new CatalogLookupResult(id, CatalogLookupStatus.Unavailable, ErrorCode: CatalogLookupResult.NotAsked)
+                : new CatalogLookupResult(id, CatalogLookupStatus.Found, new CatalogItem { AppId = id, Name = "Old name " + id, Language = language, ProductType = "game" }, true, true)));
+
+        await fixture.RefreshAsync();
+
+        fixture.Catalog.Calls.Select(call => (call.Mode, call.Ids.Length)).Should().Equal(
+            (CatalogNetworkMode.Offline, 100), (CatalogNetworkMode.Online, 20),
+            (CatalogNetworkMode.Offline, 20), (CatalogNetworkMode.Offline, 20), (CatalogNetworkMode.Offline, 20), (CatalogNetworkMode.Offline, 20));
+        fixture.Latest.Games.Should().HaveCount(100).And.OnlyContain(game => game.Title.StartsWith("Old name "));
+        (fixture.Service.Status.Problem, fixture.Service.Status.Stage).Should().Be((SyncProblem.NamesUnavailable, SyncStage.Partial));
+    }
+
+    [Fact]
     public async Task GetLibraryAsync_ShouldEndWhenSomethingUnexpectedHappens()
     {
         using var fixture = new Fixture();

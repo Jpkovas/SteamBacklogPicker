@@ -163,40 +163,51 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
 
             if (run.NetworkEnabled)
             {
-                // Query every known ID so positive TTLs and locale changes work, prioritizing visible incomplete entries.
+                // Query every known ID so positive TTLs and locale changes work, but first the games that lack something:
+                // one app at a time, a large library takes minutes, and nobody should wait for what is already known.
                 // The catalog's fresh cache prevents unnecessary network calls for complete entries.
-                var ids = games.OrderByDescending(game => IsMissingName(game) || game.ProductCategory == ProductCategory.Unknown)
-                    .ThenByDescending(game => game.InstallState == InstallState.Installed)
-                    .Select(game => game.SteamAppId ?? 0).Where(id => id > 0).Distinct().ToArray();
-                var completed = 0;
+                var steps = games.Where(game => game.SteamAppId > 0)
+                    .OrderByDescending(game => game.InstallState == InstallState.Installed)
+                    .ToLookup(game => IsMissingName(game) || game.ProductCategory == ProductCategory.Unknown
+                        ? SyncStage.Names : SyncStage.Confirming, game => game.SteamAppId!.Value);
+                var mode = CatalogNetworkMode.Online;
                 var view = new MetadataProjection(games);
                 var localView = ReferenceEquals(games, sourceLocal) ? view : new MetadataProjection(sourceLocal);
                 var lastSnapshot = _time.GetTimestamp();
                 var lastProgress = lastSnapshot;
-                foreach (var batch in ids.Chunk(20))
+                foreach (var stage in new[] { SyncStage.Names, SyncStage.Confirming })
                 {
-                    EnsureContext(run, localAccount, account);
-                    if (completed == 0 || _time.GetElapsedTime(lastProgress) >= ProgressInterval)
+                    var ids = steps[stage].Distinct().ToArray();
+                    var completed = 0;
+                    foreach (var batch in ids.Chunk(20))
                     {
-                        UpdateStatus(run, status => status with
+                        EnsureContext(run, localAccount, account);
+                        // The names must be on screen before the next stage says that the list is complete.
+                        if (view.HasChanges && (completed == 0 || _time.GetElapsedTime(lastSnapshot) >= ProgressInterval))
                         {
-                            IsBusy = true, Stage = SyncStage.Names, NamesDone = completed, NamesTotal = ids.Length
-                        });
-                        lastProgress = _time.GetTimestamp();
-                    }
-                    var metadata = await _catalog.EnrichAsync(batch, run.SteamLanguage, CatalogNetworkMode.Online,
-                        cancellationToken: run.Token).ConfigureAwait(false);
-                    EnsureContext(run, localAccount, account);
-                    view.Apply(metadata, run.SteamLanguage);
-                    if (!ReferenceEquals(view, localView)) localView.Apply(metadata, run.SteamLanguage);
-                    if (metadata.Values.Any(result => result.Status == CatalogLookupStatus.Unavailable || result.IsStale))
-                        problem ??= SyncProblem.NamesUnavailable;
-                    completed += batch.Length;
-                    if (view.HasChanges && _time.GetElapsedTime(lastSnapshot) >= ProgressInterval)
-                    {
-                        games = view.Snapshot();
-                        Publish(games, account, run);
-                        lastSnapshot = _time.GetTimestamp();
+                            games = view.Snapshot();
+                            Publish(games, account, run);
+                            lastSnapshot = _time.GetTimestamp();
+                        }
+                        if (completed == 0 || _time.GetElapsedTime(lastProgress) >= ProgressInterval)
+                        {
+                            UpdateStatus(run, status => status with
+                            {
+                                IsBusy = true, Stage = stage, NamesDone = completed, NamesTotal = ids.Length
+                            });
+                            lastProgress = _time.GetTimestamp();
+                        }
+                        var metadata = await _catalog.EnrichAsync(batch, run.SteamLanguage, mode,
+                            cancellationToken: run.Token).ConfigureAwait(false);
+                        EnsureContext(run, localAccount, account);
+                        view.Apply(metadata, run.SteamLanguage);
+                        if (!ReferenceEquals(view, localView)) localView.Apply(metadata, run.SteamLanguage);
+                        if (metadata.Values.Any(result => result.Status == CatalogLookupStatus.Unavailable || result.IsStale))
+                            problem ??= SyncProblem.NamesUnavailable;
+                        // Steam seems to be away. What earlier answers told still counts for the rest.
+                        if (metadata.Values.Any(result => result.ErrorCode == CatalogLookupResult.NotAsked))
+                            mode = CatalogNetworkMode.Offline;
+                        completed += batch.Length;
                     }
                 }
                 EnsureContext(run, localAccount, account);
