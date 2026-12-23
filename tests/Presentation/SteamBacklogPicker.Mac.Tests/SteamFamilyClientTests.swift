@@ -107,8 +107,9 @@ final class SteamFamilyClientTests: XCTestCase {
     func testFailuresTellWhatHappenedAndNeverTheToken() async throws {
         let session = try await steam.session()
         let cases: [(FakeSteam.Answer, SteamFamilyClient.Failure)] = [
-            (.status(401), .refused), (.status(403), .refused), (.status(500), .answered(500)),
-            (.result(5), .refused), (.result(15), .refused), (.result(21), .refused), (.result(26), .refused), (.result(27), .refused),
+            (.status(401), .refused(401)), (.status(403), .refused(403)), (.status(500), .answered(500)),
+            (.result(5), .refused(5)), (.result(15), .refused(15)), (.result(21), .refused(21)), (.result(26), .refused(26)),
+            (.result(27), .refused(27)),
             (.result(2), .answered(2)), (.page("<html></html>"), .unreadable), (.says("[]"), .unreadable), (.silence, .unreachable)
         ]
         for (answer, failure) in cases {

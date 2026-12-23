@@ -92,9 +92,9 @@ actor SteamFamilySession {
             answers.write(family, for: account, at: now())
             denied.remove(account)
             return .current(family)
-        } catch SteamFamilyClient.Failure.refused {
+        } catch SteamFamilyClient.Failure.refused(let reason) {
             guard self.session == session else { return .denied(nil) }
-            lastFailure = .refused
+            lastFailure = .refused(reason)
             self.session = nil
             denied.insert(account)
             try? answers.delete(account)

@@ -20,8 +20,8 @@ struct SteamFamilyClient: Sendable {
     }
 
     enum Failure: Error, Equatable {
-        /// Steam no longer accepts the session.
-        case refused
+        /// Steam no longer accepts the session, for this reason.
+        case refused(Int)
         /// Steam answered, but not with what was asked.
         case answered(Int)
         case unreadable
@@ -246,10 +246,10 @@ struct SteamFamilyClient: Sendable {
             throw Failure.unreachable
         }
 
-        guard response.statusCode != 401, response.statusCode != 403 else { throw Failure.refused }
+        guard response.statusCode != 401, response.statusCode != 403 else { throw Failure.refused(response.statusCode) }
         guard (200..<300).contains(response.statusCode) else { throw Failure.answered(response.statusCode) }
         if let result = response.value(forHTTPHeaderField: "x-eresult").flatMap(Int.init), result != 1 {
-            throw Self.refusals.contains(result) ? Failure.refused : Failure.answered(result)
+            throw Self.refusals.contains(result) ? Failure.refused(result) : Failure.answered(result)
         }
         guard data.count <= Self.maximumBytes, let envelope = try? JSONDecoder().decode(Envelope<Body>.self, from: data) else {
             throw Failure.unreadable

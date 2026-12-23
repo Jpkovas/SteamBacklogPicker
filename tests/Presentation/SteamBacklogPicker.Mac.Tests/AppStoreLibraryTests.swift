@@ -206,7 +206,7 @@ final class AppStoreLibraryTests: XCTestCase {
         XCTAssertFalse(store.isConnected)
         XCTAssertEqual(store.sync.problem, .accessEnded)
         XCTAssertEqual(store.sync.message, .partial)
-        XCTAssertEqual(log.errorMessages, ["Steam synchronization: AccessEnded (refused)."])
+        XCTAssertEqual(log.errorMessages, ["Steam synchronization: AccessEnded (refused(401))."])
         XCTAssertEqual(store.library.map(\.title), ["Bought", "Installed 10"])
         XCTAssertFalse(store.library.contains { $0.ownershipType == .familyShared })
     }
