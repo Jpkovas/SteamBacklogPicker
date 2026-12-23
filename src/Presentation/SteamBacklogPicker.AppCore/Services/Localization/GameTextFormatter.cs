@@ -10,7 +10,7 @@ public sealed class GameTextFormatter
 {
     public const string Separator = " · ";
     private const int CardGenreLimit = 3;
-    private const int DaysPerMonth = 30;
+    private const double DaysPerMonth = 30;
     private const double DaysPerYear = 365.25;
 
     private readonly ILocalizationService _localization;
@@ -31,16 +31,21 @@ public sealed class GameTextFormatter
         return _localization.GetString("Time_Hours", playtime.TotalHours.ToString(playtime.TotalHours < 10 ? "0.#" : "N0", Culture));
     }
 
-    /// <summary>A rounded span such as "5 days", "3 months" or "2 years".</summary>
-    public string Span(TimeSpan span)
+    /// <summary>Time that already passed, such as "5 days", "3 months" or "2 years". An incomplete unit does not count.</summary>
+    public string Span(TimeSpan span) => Span(span, MidpointRounding.ToZero);
+
+    /// <summary>Time still to come. Leaving out the incomplete unit would promise the end too early.</summary>
+    public string Forecast(TimeSpan span) => Span(span, MidpointRounding.AwayFromZero);
+
+    private string Span(TimeSpan span, MidpointRounding rounding)
     {
         var days = Math.Max(1, (int)Math.Round(span.TotalDays));
         if (days == 1) return _localization.GetString("Time_Day", 1);
         // Each unit starts at two, which also keeps the plural right.
         if (days < 2 * DaysPerMonth) return _localization.GetString("Time_Days", days);
         return days < 2 * DaysPerYear
-            ? _localization.GetString("Time_Months", days / DaysPerMonth)
-            : _localization.GetString("Time_Years", ((int)(days / DaysPerYear)).ToString("N0", Culture));
+            ? _localization.GetString("Time_Months", Math.Round(days / DaysPerMonth, rounding))
+            : _localization.GetString("Time_Years", Math.Round(days / DaysPerYear, rounding).ToString("N0", Culture));
     }
 
     /// <summary>Compares calendar days, because a session last night happened "yesterday" even eight hours ago.</summary>
@@ -84,6 +89,17 @@ public sealed class GameTextFormatter
             _ => percentage.ToString("0", Culture) + "%",
         };
     }
+
+    /// <summary>The joke about the share of the library that was never opened.</summary>
+    public string Quip(double neverPlayedRatio) => _localization.GetString("Insights_Quip_" + neverPlayedRatio switch
+    {
+        <= 0 => "None",
+        < 0.25 => "Low",
+        // Half still belongs here, because the next one says "more than half".
+        <= 0.5 => "Medium",
+        < 0.75 => "High",
+        _ => "Extreme",
+    });
 
     /// <summary>Odds keep a decimal place, since a fair draw in a large library is well below 1%.</summary>
     public string Odds(double chance)

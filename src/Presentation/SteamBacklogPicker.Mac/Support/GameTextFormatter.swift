@@ -13,7 +13,7 @@ struct GameTextFormatter {
     static let separator = " · "
     private static let genreLimit = 3
     private static let secondsPerDay: TimeInterval = 86_400
-    private static let daysPerMonth = 30
+    private static let daysPerMonth = 30.0
     private static let daysPerYear = 365.25
 
     let language: AppLanguage
@@ -37,20 +37,29 @@ struct GameTextFormatter {
         return format("Time_Hours", hours < 10 ? tenths(hours) : whole(hours))
     }
 
-    /// A rounded span such as "5 days", "3 months" or "2 years".
+    /// Time that already passed, such as "5 days", "3 months" or "2 years". An incomplete unit does not count.
     func span(_ interval: TimeInterval) -> String {
+        span(interval, rounding: .towardZero)
+    }
+
+    /// Time still to come. Leaving out the incomplete unit would promise the end too early.
+    func forecast(_ interval: TimeInterval) -> String {
+        span(interval, rounding: .toNearestOrAwayFromZero)
+    }
+
+    private func span(_ interval: TimeInterval, rounding: FloatingPointRoundingRule) -> String {
         let days = max(1, Int((interval / Self.secondsPerDay).rounded(.toNearestOrEven)))
         if days == 1 {
             return format("Time_Day", String(days))
         }
         // Each unit starts at two, which also keeps the plural right.
-        if days < 2 * Self.daysPerMonth {
+        if Double(days) < 2 * Self.daysPerMonth {
             return format("Time_Days", String(days))
         }
         if Double(days) < 2 * Self.daysPerYear {
-            return format("Time_Months", String(days / Self.daysPerMonth))
+            return format("Time_Months", number(Int((Double(days) / Self.daysPerMonth).rounded(rounding))))
         }
-        return format("Time_Years", number(Int(Double(days) / Self.daysPerYear)))
+        return format("Time_Years", number(Int((Double(days) / Self.daysPerYear).rounded(rounding))))
     }
 
     /// Compares calendar days, because a session last night happened "yesterday" even eight hours ago.
@@ -104,6 +113,23 @@ struct GameTextFormatter {
             return "99%"
         }
         return "\(Int(percentage.rounded()))%"
+    }
+
+    /// The joke about the share of the library that was never opened.
+    func quip(neverPlayedRatio: Double) -> String {
+        switch neverPlayedRatio {
+        case ...0:
+            return text("Insights_Quip_None")
+        case ..<0.25:
+            return text("Insights_Quip_Low")
+        // Half still belongs here, because the next one says "more than half".
+        case ...0.5:
+            return text("Insights_Quip_Medium")
+        case ..<0.75:
+            return text("Insights_Quip_High")
+        default:
+            return text("Insights_Quip_Extreme")
+        }
     }
 
     /// Odds keep a decimal place, since a fair draw in a large library is well below 1%.

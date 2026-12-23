@@ -54,7 +54,7 @@ struct BacklogReport: Equatable {
     init(_ insights: BacklogInsights, followThrough: FollowThrough, formatter: GameTextFormatter) {
         hasActivityData = insights.trackedGames > 0
         headline = formatter.percentage(ofRatio: insights.neverPlayedRatio)
-        quip = formatter.text("Insights_Quip_" + Self.quipLevel(insights.neverPlayedRatio))
+        quip = formatter.quip(neverPlayedRatio: insights.neverPlayedRatio)
         tiles = [
             ReportTile(label: formatter.text("Insights_Games"), value: formatter.number(insights.totalGames)),
             ReportTile(label: formatter.text("Insights_NeverOpened"), value: formatter.number(insights.neverPlayed)),
@@ -109,7 +109,7 @@ struct BacklogReport: Equatable {
             if let duration = pile.duration {
                 projection = formatter.format(
                     "Insights_Projection", formatter.gameCount(pile.games), formatter.playtime(minutes: pile.assumedMinutesPerGame),
-                    formatter.playtime(minutes: insights.recentPlaytimeMinutes), formatter.span(duration)
+                    formatter.playtime(minutes: insights.recentPlaytimeMinutes), formatter.forecast(duration)
                 )
             } else {
                 projection = formatter.format("Insights_ProjectionNever", formatter.gameCount(pile.games))
@@ -127,20 +127,5 @@ struct BacklogReport: Equatable {
 
     private static func fraction(_ value: Int, of total: Int) -> Double {
         total == 0 ? 0 : Double(value) / Double(total)
-    }
-
-    private static func quipLevel(_ neverPlayedRatio: Double) -> String {
-        switch neverPlayedRatio {
-        case ...0:
-            return "None"
-        case ..<0.25:
-            return "Low"
-        case ..<0.5:
-            return "Medium"
-        case ..<0.75:
-            return "High"
-        default:
-            return "Extreme"
-        }
     }
 }

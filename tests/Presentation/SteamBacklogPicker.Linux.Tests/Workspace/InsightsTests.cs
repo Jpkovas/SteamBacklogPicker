@@ -48,7 +48,7 @@ public sealed class InsightsTests
         report.ForgottenGems.Should().ContainSingle(game => game.Title == "Gem" && game.Value == "98%");
         report.IdleGames.Select(game => game.Value).Should().Equal("60\u00A0GB", "20\u00A0GB");
         report.IdleHelp.Should().Be("Installed and never opened: 2 games, using 80\u00A0GB.");
-        report.Projection.Should().Be("Untouched pile: 3 games. Assuming 10 h per game and your pace over the last two weeks (5 h), you will be done in 2 months.");
+        report.Projection.Should().Be("Untouched pile: 3 games. Assuming 10 h per game and your pace over the last two weeks (5 h), you will be done in 3 months.");
         report.FollowThrough.Should().Be("Draw a few games and come back to be judged.");
         report.Untracked.Should().Be("No activity record: 1 game. Left out of the percentages.");
     }
@@ -89,7 +89,7 @@ public sealed class InsightsTests
         fixture.ViewModel.Insights.Should().BeSameAs(closed, "a closed page costs nothing");
         fixture.ViewModel.NavigateCommand.Execute("insights");
         fixture.ViewModel.Insights!.Headline.Should().Be("0%");
-        fixture.ViewModel.Insights.Projection.Should().StartWith("Nenhum jogo intocado.");
+        fixture.ViewModel.Insights.Projection.Should().StartWith("Pilha zerada.");
     }
 
     [Fact]

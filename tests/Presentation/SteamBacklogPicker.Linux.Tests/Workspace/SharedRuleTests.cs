@@ -127,8 +127,10 @@ public sealed class SharedRuleTests
     {
         "playtime" => formatter.Playtime(TimeSpan.FromMinutes(text.Value)),
         "span" => formatter.Span(TimeSpan.FromDays(text.Value)),
+        "forecast" => formatter.Forecast(TimeSpan.FromDays(text.Value)),
         "size" => formatter.Size((long)text.Value),
         "percentage" => formatter.Percentage(text.Value),
+        "quip" => formatter.Quip(text.Value),
         "odds" => formatter.Odds(text.Value),
         "number" => formatter.Number((int)text.Value),
         _ => throw new InvalidDataException($"Unknown text kind '{text.Kind}'."),

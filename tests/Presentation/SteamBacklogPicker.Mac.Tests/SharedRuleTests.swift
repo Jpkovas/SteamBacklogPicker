@@ -116,10 +116,14 @@ final class SharedRuleTests: XCTestCase {
             return formatter.playtime(minutes: Int(text.value))
         case "span":
             return formatter.span(text.value * 86_400)
+        case "forecast":
+            return formatter.forecast(text.value * 86_400)
         case "size":
             return formatter.size(Int64(text.value))
         case "percentage":
             return formatter.percentage(ofRatio: text.value)
+        case "quip":
+            return formatter.quip(neverPlayedRatio: text.value)
         case "odds":
             return formatter.odds(text.value)
         case "number":

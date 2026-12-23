@@ -116,7 +116,7 @@ final class BacklogRuleTests: XCTestCase {
         XCTAssertEqual(stopped.projection, BacklogProjection(games: 1, assumedMinutesPerGame: 600, duration: nil))
         XCTAssertTrue(text(stopped).hasSuffix("you will be done in never."), text(stopped))
         XCTAssertNil(finished.projection)
-        XCTAssertEqual(text(finished), "No untouched games. You may buy one more. Just one.")
+        XCTAssertEqual(text(finished), "The pile is empty. You may buy one more. Just one.")
     }
 
     func testReportKeepsExtremeProjectionsReadable() throws {
@@ -125,7 +125,7 @@ final class BacklogRuleTests: XCTestCase {
 
         let duration = try XCTUnwrap(BacklogAnalyzer.analyze(library).projection?.duration)
 
-        XCTAssertEqual(testFormatter(.english).span(duration), "999 years")
+        XCTAssertEqual(testFormatter(.english).forecast(duration), "999 years")
     }
 
     func testReportGroupsListTheGamesTheyCounted() {

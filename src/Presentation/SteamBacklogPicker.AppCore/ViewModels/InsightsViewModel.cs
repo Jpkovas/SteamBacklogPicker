@@ -36,10 +36,6 @@ public sealed record InsightGame(GameEntry Entry, string Value)
 /// <summary>The report about the library, ready to be shown. It is replaced as a whole, never edited.</summary>
 public sealed class InsightsViewModel
 {
-    private const double LowRatio = 0.25;
-    private const double HighRatio = 0.5;
-    private const double ExtremeRatio = 0.75;
-
     private readonly BacklogInsights _insights;
     private readonly ILocalizationService _localization;
     private readonly GameTextFormatter _text;
@@ -51,7 +47,7 @@ public sealed class InsightsViewModel
         _text = text;
 
         Headline = _text.Percentage(insights.NeverPlayedRatio);
-        Quip = localization.GetString("Insights_Quip_" + QuipLevel(insights.NeverPlayedRatio));
+        Quip = _text.Quip(insights.NeverPlayedRatio);
         Tiles = new[]
         {
             Tile("Insights_Games", _text.Number(insights.TotalGames)),
@@ -118,15 +114,6 @@ public sealed class InsightsViewModel
 
     private InsightTile Tile(string key, string value) => new(_localization.GetString(key), value);
 
-    private static string QuipLevel(double ratio) => ratio switch
-    {
-        <= 0 => "None",
-        < LowRatio => "Low",
-        < HighRatio => "Medium",
-        < ExtremeRatio => "High",
-        _ => "Extreme",
-    };
-
     private IReadOnlyList<InsightBar> CreatePlaytimeBars()
     {
         var largest = _insights.PlaytimeBands.Select(band => band.Count).DefaultIfEmpty().Max();
@@ -165,7 +152,7 @@ public sealed class InsightsViewModel
         if (_insights.Projection is not { } projection) return _localization.GetString("Insights_ProjectionDone");
         var pile = _localization.FormatGameCount(projection.Games);
         return projection.Duration is { } duration
-            ? _localization.GetString("Insights_Projection", pile, _text.Playtime(projection.AssumedPlaytimePerGame), _text.Playtime(projection.RecentPlaytime), _text.Span(duration))
+            ? _localization.GetString("Insights_Projection", pile, _text.Playtime(projection.AssumedPlaytimePerGame), _text.Playtime(projection.RecentPlaytime), _text.Forecast(duration))
             : _localization.GetString("Insights_ProjectionNever", pile);
     }
 }
