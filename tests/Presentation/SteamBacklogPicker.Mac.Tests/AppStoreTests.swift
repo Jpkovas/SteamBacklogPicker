@@ -14,6 +14,7 @@ final class AppStoreTests: XCTestCase {
             testGame(4, "Also untouched", minutes: 0)
         ])
         store.preferences.drawMode = .neverPlayed
+        store.setAvoidRepeats(false)
 
         var titles = Set<String>()
         for value in [0.0, 0.49, 0.5, 0.999] {
@@ -34,6 +35,7 @@ final class AppStoreTests: XCTestCase {
             testGame(2, "Untouched gem", minutes: 0, metadata: GameMetadata(reviewPercentage: 97))
         ])
         store.preferences.drawMode = .curated
+        store.setAvoidRepeats(false)
         let weights = store.library.map { DrawPlanner.weight(.curated, $0, now: testNow) }
         let firstShare = weights[0] / (weights[0] + weights[1])
 
@@ -315,7 +317,37 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(report.headline, "50%")
         XCTAssertEqual(report.tiles.map(\.value), ["2", "1", "1 h", "0 min"])
         XCTAssertEqual(report.followThrough, "Of the latest games drawn, you played 1 of 2.")
-        XCTAssertEqual(store.games(of: .playtime(.neverPlayed)).map(\.title), ["Ignored"])
+    }
+
+    func testReportNumbersOpenTheGamesTheyCounted() {
+        let store = makeStore([
+            testGame(2, "Alpha", minutes: 0, metadata: GameMetadata(genreIds: [1, 3])),
+            testGame(3, "Mid", minutes: 90, metadata: GameMetadata(genreIds: [3])),
+            testGame(4, "Unknown", metadata: GameMetadata(genreIds: [1])),
+            testGame(5, "Album", minutes: 0, category: .soundtrack, metadata: GameMetadata(genreIds: [1])),
+            testGame(1, "zebra", minutes: 0, metadata: GameMetadata(genreIds: [1]))
+        ])
+        // Nothing that the player chose before may hide a game that the report counted.
+        store.preferences.filters.requireInstalled = true
+        store.query = LibraryQuery(search: "mid", owner: .family)
+        store.classify(store.library[0], as: .completed)
+        store.page = .insights
+
+        store.openGroup(.playtime(.neverPlayed))
+
+        XCTAssertEqual(store.page, .library)
+        XCTAssertEqual(store.visibleGames.map(\.title), ["Alpha", "zebra"])
+        store.openGroup(.genre(1))
+        XCTAssertEqual(store.visibleGames.map(\.title), ["Alpha", "Unknown", "zebra"])
+        let insights = BacklogAnalyzer.analyze(store.library)
+        for band in insights.playtimeBands {
+            store.openGroup(.playtime(band.band))
+            XCTAssertEqual(store.visibleGames.count, band.games, band.band.rawValue)
+        }
+        for genre in insights.genres {
+            store.openGroup(.genre(genre.genreId))
+            XCTAssertEqual(store.visibleGames.count, genre.games, "\(genre.genreId)")
+        }
     }
 
     // MARK: Helpers

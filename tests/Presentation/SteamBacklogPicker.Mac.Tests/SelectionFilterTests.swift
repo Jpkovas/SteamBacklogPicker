@@ -178,7 +178,7 @@ final class SelectionFilterTests: XCTestCase {
         let store = makeStore(initialLanguage: .english)
 
         XCTAssertEqual(store.installStateText(makeGame(appId: 10, installState: .installed)), "Installed")
-        XCTAssertEqual(store.installStateText(makeGame(appId: 20, installState: .available)), "Available to install")
+        XCTAssertEqual(store.installStateText(makeGame(appId: 20, installState: .available)), "Not installed")
         XCTAssertEqual(
             store.installStateText(makeGame(appId: 30, installState: .available, ownershipType: .familyShared)),
             "Available via family sharing"
@@ -752,6 +752,7 @@ final class SelectionFilterTests: XCTestCase {
             initialPreferences: preferences
         )
         store.library = seededSequenceGames()
+        store.setAvoidRepeats(false)
 
         var selectedAppIds: [UInt32] = []
         for _ in 0..<10 {
@@ -770,6 +771,7 @@ final class SelectionFilterTests: XCTestCase {
         preferences.recentGameExclusionCount = 0
         let firstStore = makeStore(initialPreferences: preferences)
         firstStore.library = seededSequenceGames()
+        firstStore.setAvoidRepeats(false)
 
         var firstBatch: [UInt32] = []
         for _ in 0..<6 {
@@ -779,6 +781,7 @@ final class SelectionFilterTests: XCTestCase {
 
         let resumedStore = makeStore(initialPreferences: firstStore.preferences)
         resumedStore.library = seededSequenceGames()
+        resumedStore.setAvoidRepeats(false)
 
         var resumedBatch: [UInt32] = []
         for _ in 0..<4 {

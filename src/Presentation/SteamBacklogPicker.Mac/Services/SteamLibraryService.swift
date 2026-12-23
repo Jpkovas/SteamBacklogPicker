@@ -8,7 +8,7 @@ struct SteamLibraryService {
 
     private let fileManager: FileManager
     private let steamDirectoryOverride: URL?
-    private let appNameResolver: SteamAppNameResolving
+    let appNameResolver: SteamAppNameResolving
     private let now: () -> Date
     private let parser = VDFParser()
 
@@ -24,9 +24,10 @@ struct SteamLibraryService {
         self.now = now
     }
 
-    func loadLibrary() throws -> [GameEntry] {
+    /// Everything that the files on this computer tell, with the names that the store gave earlier.
+    func readLocal() -> LibrarySnapshot {
         guard let steamDirectory = findSteamDirectory() else {
-            return []
+            return LibrarySnapshot()
         }
 
         let libraries = findLibraryFolders(steamDirectory: steamDirectory)
@@ -48,39 +49,54 @@ struct SteamLibraryService {
         }
 
         applyDynamicCollections(metadata.collectionDefinitions, entries: &entries)
-        describeFromStore(&entries, metadata: metadata)
 
-        return entries.values.sorted(by: compareLibraryEntries)
+        let profile = metadata.currentUserId.flatMap(SteamAccount.normalized) ?? SteamAccount.local
+        var library = LibrarySnapshot(
+            profile: profile,
+            account: profile,
+            games: Array(entries.values),
+            unnamed: Set(entries.keys.filter { entries[$0]?.title == "App \($0)" }),
+            untyped: Set(entries.keys.filter { metadata.app($0)?.type == nil })
+        )
+        library.describe(appNameResolver.recallApps(library.unnamed.union(library.untyped)))
+        library.sort()
+        return library
     }
 
-    private func compareLibraryEntries(_ left: GameEntry, _ right: GameEntry) -> Bool {
-        let titleComparison = left.title.localizedCaseInsensitiveCompare(right.title)
-        if titleComparison != .orderedSame {
-            return titleComparison == .orderedAscending
-        }
+    /// Completes games that only the family has with the store data and the pictures that the Steam client keeps here.
+    func describeBorrowed(_ appIds: Set<UInt32>, in library: inout LibrarySnapshot) {
+        guard !appIds.isEmpty else { return }
+        let steamDirectory = findSteamDirectory()
+        let store = steamDirectory.map { SteamAppInfoParser().parseAppMetadata(from: Self.appInfo(in: $0), limitedTo: appIds) } ?? [:]
 
-        let storefrontComparison = storefrontRank(left.storefront) - storefrontRank(right.storefront)
-        if storefrontComparison != 0 {
-            return storefrontComparison < 0
+        for index in library.games.indices {
+            guard let appId = library.games[index].steamAppId, appIds.contains(appId) else { continue }
+            var game = library.games[index]
+            game.coverURLs = steamDirectory.map { findHeroImages(appId: appId, steamDirectory: $0, library: $0) }
+                ?? Self.remotePictures(of: appId)
+            game.coverURL = game.coverURLs.first
+            if let info = store[appId] {
+                var app = SteamAppMetadata(appId: appId, name: nil, type: nil, isFamilyShared: false)
+                app.apply(info)
+                game.storeCategoryIds = app.storeCategoryIds
+                game.deckCompatibility = app.deckCompatibility
+                game.supportedPlatforms = app.supportedPlatforms
+                game.metadata = app.store
+                if let name = app.name, library.unnamed.remove(appId) != nil {
+                    game.title = name
+                }
+                if let type = app.type, library.untyped.remove(appId) != nil {
+                    game.productCategory = .fromSteamType(type)
+                }
+            }
+            library.games[index] = game
         }
-
-        let leftStoreId = left.steamAppId.map(String.init) ?? left.title.lowercased()
-        let rightStoreId = right.steamAppId.map(String.init) ?? right.title.lowercased()
-        let storeIdComparison = leftStoreId.localizedCaseInsensitiveCompare(rightStoreId)
-        if storeIdComparison != .orderedSame {
-            return storeIdComparison == .orderedAscending
-        }
-
-        return (left.steamAppId ?? 0) < (right.steamAppId ?? 0)
+        library.describe(appNameResolver.recallApps(appIds.intersection(library.unnamed.union(library.untyped))))
+        library.sort()
     }
 
-    private func storefrontRank(_ storefront: Storefront) -> Int {
-        switch storefront {
-        case .unknown:
-            return 0
-        case .steam:
-            return 1
-        }
+    private static func appInfo(in steamDirectory: URL) -> URL {
+        steamDirectory.appendingPathComponent("appcache/appinfo.vdf")
     }
 
     private func findSteamDirectory() -> URL? {
@@ -198,7 +214,7 @@ struct SteamLibraryService {
             title: title,
             ownershipType: ownership,
             installState: installState,
-            productCategory: appMetadata?.category ?? .game,
+            productCategory: appMetadata?.category ?? .unknown,
             sizeOnDisk: sizeOnDisk,
             lastPlayed: lastPlayed,
             tags: tags,
@@ -263,19 +279,16 @@ struct SteamLibraryService {
             }
         }
 
-        let remoteCandidates = [
+        return urls + Self.remotePictures(of: appId)
+    }
+
+    private static func remotePictures(of appId: UInt32) -> [URL] {
+        [
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/capsule_616x353.jpg",
             "https://steamdb.info/static/cdn/steam/apps/\(appId)/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/library_600x900.jpg"
-        ]
-        for value in remoteCandidates {
-            if let url = URL(string: value), seen.insert(url).inserted {
-                urls.append(url)
-            }
-        }
-
-        return urls
+        ].compactMap(URL.init(string:))
     }
 
     /// The folder of the app and the ones inside it, newest first. Newer pictures have one each, named after their version.
@@ -371,25 +384,6 @@ struct SteamLibraryService {
                 return true
             default:
                 return false
-            }
-        }
-    }
-
-    /// Asks the store about the apps that this computer knows only by their number or cannot tell apart from a game.
-    private func describeFromStore(_ entries: inout [UInt32: GameEntry], metadata: SteamMetadata) {
-        let incomplete = entries.filter { appId, entry in
-            entry.title == "App \(appId)" || metadata.app(appId)?.type == nil
-        }
-        guard !incomplete.isEmpty else {
-            return
-        }
-
-        for (appId, app) in appNameResolver.describeApps(Set(incomplete.keys)) {
-            if entries[appId]?.title == "App \(appId)" {
-                entries[appId]?.title = app.name
-            }
-            if metadata.app(appId)?.type == nil {
-                entries[appId]?.productCategory = .fromSteamType(app.type)
             }
         }
     }
@@ -625,7 +619,7 @@ private extension SteamLibraryService {
 
     func mergeAppInfo(steamDirectory: URL, manifestAppIds: Set<UInt32>, metadata: inout SteamMetadata) {
         metadata.appInfo = SteamAppInfoParser().parseAppMetadata(
-            from: steamDirectory.appendingPathComponent("appcache/appinfo.vdf"),
+            from: Self.appInfo(in: steamDirectory),
             limitedTo: manifestAppIds.union(metadata.apps.keys)
         )
         for (appId, info) in metadata.appInfo {

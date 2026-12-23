@@ -95,6 +95,24 @@ struct GameEntry: Codable, Identifiable, Equatable {
         )
     }
 
+    /// An app that the account may play and that is not on this computer. The store or the family still has to describe it.
+    static func available(_ appId: UInt32, playtimeMinutes: Int?) -> GameEntry {
+        GameEntry(
+            storefront: .steam,
+            steamAppId: appId,
+            title: "App \(appId)",
+            ownershipType: .unknown,
+            installState: .available,
+            productCategory: .unknown,
+            sizeOnDisk: nil,
+            lastPlayed: nil,
+            tags: [],
+            deckCompatibility: .unknown,
+            coverURL: nil,
+            playtimeMinutes: playtimeMinutes
+        )
+    }
+
     var artworkURLs: [URL] {
         if !coverURLs.isEmpty {
             return coverURLs
@@ -124,7 +142,8 @@ extension ProductCategory {
         case .some:
             return .other
         case .none:
-            return .game
+            // Filters and the report count it as a game. The export says what is really known.
+            return .unknown
         }
     }
 }

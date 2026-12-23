@@ -38,7 +38,7 @@ enum PlayState {
 }
 
 /// Playtime ranges of the backlog report. The raw value completes the name of the matching text.
-enum PlaytimeBand: String, CaseIterable {
+enum PlaytimeBand: String, Codable, CaseIterable {
     case neverPlayed = "NeverPlayed"
     case underOneHour = "UnderOneHour"
     case oneToFiveHours = "OneToFiveHours"

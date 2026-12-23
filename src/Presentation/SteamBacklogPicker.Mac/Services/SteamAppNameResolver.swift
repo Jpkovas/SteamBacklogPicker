@@ -8,6 +8,21 @@ struct SteamAppDescription: Equatable {
 
 protocol SteamAppNameResolving {
     func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription]
+    /// What earlier answers told, no matter how old. Asks nobody.
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription]
+}
+
+extension SteamAppNameResolving {
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] { [:] }
+}
+
+/// Steam's services number the types that the store data on this computer spells out.
+enum SteamAppType {
+    private static let names = [1: "game", 2: "application", 4: "tool", 8: "demo", 32: "dlc", 2048: "video", 8192: "music", 16384: "series"]
+
+    static func name(_ number: Int) -> String {
+        names[number] ?? "other"
+    }
 }
 
 struct SteamAppNameResolver: SteamAppNameResolving {
@@ -69,6 +84,18 @@ struct SteamAppNameResolver: SteamAppNameResolving {
             cache[cacheKey(appId)] = CacheEntry(name: app.name, type: app.type, language: language, fetchedAt: timestamp)
         }
         if !fetched.isEmpty { saveCache(cache) }
+        return result
+    }
+
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+        guard !appIds.isEmpty else { return [:] }
+        let cache = loadCache()
+        var result: [UInt32: SteamAppDescription] = [:]
+        for appId in appIds {
+            if let entry = cache[cacheKey(appId)], entry.language == language {
+                result[appId] = SteamAppDescription(name: entry.name, type: entry.type)
+            }
+        }
         return result
     }
 
@@ -138,9 +165,8 @@ struct SteamAppNameResolver: SteamAppNameResolving {
     }
 
     private func batchQuery(_ appIds: ArraySlice<UInt32>) -> StoreQuery? {
-        // This service numbers the languages and the types that the store spells out.
+        // This service numbers the languages that the store spells out.
         let languageNumber = language == "brazilian" ? 22 : 0
-        let types = [1: "game", 2: "application", 4: "tool", 8: "demo", 32: "dlc", 2048: "video", 8192: "music", 16384: "series"]
         var components = URLComponents(string: "https://api.steampowered.com/ICommunityService/GetApps/v1/")
         components?.queryItems = [URLQueryItem(
             name: "input_json",
@@ -150,7 +176,7 @@ struct SteamAppNameResolver: SteamAppNameResolving {
             StoreQuery(appIds: Array(appIds), url: url) { data in
                 guard let answer = try? JSONDecoder().decode(BatchAnswer.self, from: data) else { return nil }
                 return answer.response.apps.map { app in
-                    (app.appid, app.name, app.app_type.map { types[$0] ?? "other" })
+                    (app.appid, app.name, app.app_type.map(SteamAppType.name))
                 }
             }
         }

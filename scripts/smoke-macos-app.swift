@@ -174,6 +174,18 @@ func press(_ key: CGKeyCode, _ flags: CGEventFlags = [], isHeld: Bool = false) {
     idle(for: 0.4)
 }
 
+func type(_ text: String) {
+    bringToFront()
+    for character in text.utf16 {
+        for isDown in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: isDown)
+            event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: [character])
+            event?.postToPid(process.processIdentifier)
+        }
+    }
+    idle(for: 0.4)
+}
+
 /// Prints what a screen reader finds in the window.
 func describe() {
     func line(_ element: AXUIElement, depth: Int) {
@@ -211,8 +223,10 @@ process.environment = ProcessInfo.processInfo.environment.merging(["STEAM_PATH":
 try process.run()
 print("Screen recording: \(CGPreflightScreenCaptureAccess())")
 
-let digit2: CGKeyCode = 19, digit3: CGKeyCode = 20, letterD: CGKeyCode = 2, letterZ: CGKeyCode = 6
-let leftArrow: CGKeyCode = 123, rightArrow: CGKeyCode = 124, delete: CGKeyCode = 51
+let digit2: CGKeyCode = 19, digit3: CGKeyCode = 20, digit4: CGKeyCode = 21, digit5: CGKeyCode = 23, digit6: CGKeyCode = 22
+let letterD: CGKeyCode = 2, letterF: CGKeyCode = 3, letterZ: CGKeyCode = 6
+let leftArrow: CGKeyCode = 123, rightArrow: CGKeyCode = 124, downArrow: CGKeyCode = 125
+let returnKey: CGKeyCode = 36, delete: CGKeyCode = 51, escape: CGKeyCode = 53
 let arrowFlags: CGEventFlags = [.maskNumericPad, .maskSecondaryFn]
 
 sleep(4)
@@ -222,8 +236,11 @@ print("In front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "no
 listen(to: app)
 photograph("start")
 _ = waitFor("Filters_DrawButton", enabled: true)
-photograph("discover-empty")
+photograph("suggestion")
 describe()
+if attribute(kAXFocusedAttribute, of: waitFor("Search")) as? Bool == true {
+    problems.append("The search field took the focus before anyone asked for it.")
+}
 
 click("Draw_Mode_NeverPlayed")
 press(letterD, .maskCommand)
@@ -262,8 +279,35 @@ photograph("duel-result")
 describe()
 
 press(digit3, .maskCommand)
+check("Library_Count", is: "12 de 12 jogos", after: "Command and 3")
+photograph("library")
+describe()
+press(downArrow, arrowFlags)
+press(downArrow, arrowFlags)
+press(returnKey)
+check("GameDetails_SelectedTitle", is: "Cinder Rally", after: "two arrows and Return in the library")
+
+press(letterF, .maskCommand)
+type("lantern")
+check("Library_Count", is: "1 de 12 jogos", after: "a search")
+photograph("library-search")
+press(escape)
+check("Library_Count", is: "12 de 12 jogos", after: "Escape")
+
+press(digit4, .maskCommand)
+_ = waitFor("Insights_Headline")
 idle(for: 1)
 photograph("insights")
 describe()
-_ = waitFor("Insights_Headline")
+
+press(digit5, .maskCommand)
+_ = waitFor("History_Row_0")
+photograph("history")
+describe()
+
+press(digit6, .maskCommand)
+_ = waitFor("Settings_ExportCsv", enabled: true)
+_ = waitFor("Settings_Connect", enabled: true)
+photograph("settings")
+describe()
 finish()

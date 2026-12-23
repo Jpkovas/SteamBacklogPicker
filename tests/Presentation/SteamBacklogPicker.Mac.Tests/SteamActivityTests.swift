@@ -190,7 +190,7 @@ final class SteamActivityTests: XCTestCase {
     }
 
     private func loadGames() throws -> [UInt32: GameEntry] {
-        let games = try SteamLibraryService(steamDirectory: steam, appNameResolver: NoNames(), now: { testNow }).loadLibrary()
+        let games = SteamLibraryService(steamDirectory: steam, appNameResolver: NoNames(), now: { testNow }).loadLibrary()
         return Dictionary(uniqueKeysWithValues: games.compactMap { game in game.steamAppId.map { ($0, game) } })
     }
 

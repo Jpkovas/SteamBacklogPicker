@@ -3,7 +3,10 @@
 enum AppPage: String, CaseIterable, Identifiable {
     case discover
     case duel
+    case library
     case insights
+    case history
+    case settings
 
     var id: String { rawValue }
 }

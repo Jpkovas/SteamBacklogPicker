@@ -30,7 +30,7 @@ extension AppStore {
         let contenders = WeightedChoice.sample(
             candidates,
             count: DuelBracket.size(for: candidates.count),
-            weight: { DrawPlanner.weight(mode, $0, now: now) },
+            weight: { DrawPlanner.weight(mode, $0, status: status(of: $0), now: now) },
             random: randomDouble
         )
         guard let bracket = DuelBracket(contenders: contenders) else { return }

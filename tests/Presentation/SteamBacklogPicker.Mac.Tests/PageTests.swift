@@ -9,12 +9,21 @@ final class PageTests: XCTestCase {
     private enum Scene: String, CaseIterable {
         case empty
         case drawing
+        case suspense
         case drawn
+        case advancedFilters
+        case noMatches
         case duelIntro
         case duel
         case duelResult
+        case library
+        case search
         case insights
         case noActivity
+        case history
+        case noHistory
+        case settings
+        case login
     }
 
     /// Acts like the window of the active application, on a screen that is always large enough.
@@ -93,6 +102,37 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(store.duel, opening.choosing(.left))
     }
 
+    func testLibraryOpensTheRowThatTheArrowsChose() async throws {
+        let store = await makeStore(.library, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        try await press("\u{F701}", keyCode: 125, in: window)
+        try await press("\u{F701}", keyCode: 125, in: window)
+        try await press("\r", keyCode: 36, in: window)
+
+        XCTAssertEqual(store.page, .discover)
+        XCTAssertEqual(store.selectedGame, store.visibleGames[1])
+    }
+
+    func testSearchIsReadyToTypeAndEscapeClearsIt() async throws {
+        let store = await makeStore(.empty, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        store.search()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try await press("7", keyCode: 26, in: window)
+        XCTAssertEqual(store.page, .library)
+        XCTAssertEqual(store.query.search, "7")
+        XCTAssertEqual(store.visibleGames.map(\.title), ["Game 7"])
+
+        try await press("\u{1B}", keyCode: 53, in: window)
+        XCTAssertEqual(store.query.search, "")
+    }
+
     func testArtworkGivesUpAfterEveryPictureFails() async throws {
         let folder = try makeCoverFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -116,7 +156,11 @@ final class PageTests: XCTestCase {
     }
 
     func testSymbolsExist() {
-        for symbol in DrawMode.allCases.map(\.symbolName) + ["flag.2.crossed.fill", "gamecontroller"] {
+        let controls = [
+            "arrow.clockwise", "checkmark", "chevron.down", "chevron.up", "chevron.up.chevron.down", "magnifyingglass", "play.fill",
+            "shuffle", "xmark.circle.fill"
+        ]
+        for symbol in DrawMode.allCases.map(\.symbolName) + controls + ["flag.2.crossed.fill", "gamecontroller"] {
             XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "macOS has no symbol named \(symbol).")
         }
     }
@@ -153,9 +197,19 @@ final class PageTests: XCTestCase {
             break
         case .drawing:
             store.isDrawing = true
+        case .suspense:
+            store.isDrawing = true
+            store.suspenseTitle = library[library.count / 2].title
         case .drawn:
             store.preferences.drawMode = .curated
             await store.drawGame()
+        case .advancedFilters:
+            store.showsAdvancedFilters = true
+            store.preferences.filters.playtime = .neverPlayed
+            store.preferences.filters.requireControllerSupport = true
+            store.previewSuggestion()
+        case .noMatches:
+            store.query.search = "zzz"
         case .duelIntro:
             store.page = .duel
         case .duel:
@@ -168,6 +222,14 @@ final class PageTests: XCTestCase {
             while store.isDuelRunning {
                 store.chooseContender(.left)
             }
+        case .library:
+            for (game, status) in zip(library, [BacklogStatus.wantToPlay, .none, .playing, .completed]) {
+                store.classify(game, as: status)
+            }
+            store.page = .library
+        case .search:
+            store.query.search = "verdigris"
+            store.page = .library
         case .insights:
             store.page = .insights
         case .noActivity:
@@ -178,6 +240,19 @@ final class PageTests: XCTestCase {
                 return unknown
             }
             store.page = .insights
+        case .history:
+            await store.drawGame()
+            store.page = .history
+        case .noHistory:
+            store.clearHistory()
+            store.page = .history
+        case .settings:
+            store.page = .settings
+        case .login:
+            store.sync.isConnecting = true
+            store.sync.message = .waitingForApproval
+            store.sync.challenge = URL(string: "https://s.team/q/1/1234567890123456789")
+            store.page = .settings
         }
         return store
     }

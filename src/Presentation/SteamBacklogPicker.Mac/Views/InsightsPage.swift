@@ -41,25 +41,25 @@ private struct InsightsReport: View {
                 }
 
                 row {
-                    card(title: "Insights_PlaytimeTitle", help: store.text("Insights_PlaytimeHelp")) {
+                    TitledCard(title: "Insights_PlaytimeTitle", help: store.text("Insights_PlaytimeHelp")) {
                         bars(report.playtimeBars)
                     }
                     if !report.genreBars.isEmpty {
-                        card(title: "Insights_GenresTitle", help: store.text("Insights_GenresHelp")) {
+                        TitledCard(title: "Insights_GenresTitle", help: store.text("Insights_GenresHelp")) {
                             bars(report.genreBars)
                         }
                     }
                 }
 
                 row {
-                    card(title: "Insights_MostPlayedTitle", help: report.mostPlayedHelp) { games(report.mostPlayed) }
-                    card(title: "Insights_GemsTitle", help: report.forgottenGemsHelp) { games(report.forgottenGems) }
-                    card(title: "Insights_IdleTitle", help: report.idleHelp) { games(report.idleGames) }
+                    TitledCard(title: "Insights_MostPlayedTitle", help: report.mostPlayedHelp) { games(report.mostPlayed) }
+                    TitledCard(title: "Insights_GemsTitle", help: report.forgottenGemsHelp) { games(report.forgottenGems) }
+                    TitledCard(title: "Insights_IdleTitle", help: report.idleHelp) { games(report.idleGames) }
                 }
 
                 row {
-                    card(title: "Insights_ProjectionTitle", help: report.projection) { EmptyView() }
-                    card(title: "Insights_FollowTitle", help: report.followThrough) { EmptyView() }
+                    TitledCard(title: "Insights_ProjectionTitle", help: report.projection) { EmptyView() }
+                    TitledCard(title: "Insights_FollowTitle", help: report.followThrough) { EmptyView() }
                 }
 
                 if let untracked = report.untracked {
@@ -118,25 +118,6 @@ private struct InsightsReport: View {
         }
     }
 
-    private func card<Content: View>(title: String, help: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(store.text(title))
-                .font(.system(size: 17, weight: .semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text(help)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            content()
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .cardSurface()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(title)
-    }
-
     private func bars(_ bars: [ReportBar]) -> some View {
         VStack(spacing: 0) {
             ForEach(bars) { bar in
@@ -164,7 +145,7 @@ private struct InsightsReport: View {
     }
 }
 
-/// A bar that lists the games it counts.
+/// A bar that opens the library with the games it counts.
 private struct ReportBarRow: View {
     private static let labelWidth: CGFloat = 122
     private static let valueWidth: CGFloat = 48
@@ -172,12 +153,11 @@ private struct ReportBarRow: View {
     private static let smallestBar: CGFloat = 2
 
     @EnvironmentObject private var store: AppStore
-    @State private var isShowingGames = false
     let bar: ReportBar
 
     var body: some View {
         Button {
-            isShowingGames = true
+            store.openGroup(bar.group)
         } label: {
             HStack(spacing: 10) {
                 Text(bar.label)
@@ -211,53 +191,10 @@ private struct ReportBarRow: View {
         .disabled(bar.fraction == 0)
         .help(bar.detail)
         .accessibilityLabel(bar.detail)
-        .popover(isPresented: $isShowingGames, arrowEdge: .trailing) {
-            GameList(title: bar.detail, games: store.games(of: bar.group), formatter: store.formatter) { game in
-                isShowingGames = false
-                store.openGame(game)
-            }
-        }
     }
 
     private func length(in available: CGFloat) -> CGFloat {
         bar.fraction <= 0 ? 0 : max(Self.smallestBar, (available - Self.valueWidth) * bar.fraction)
-    }
-}
-
-private struct GameList: View {
-    let title: String
-    let games: [GameEntry]
-    let formatter: GameTextFormatter
-    let open: (GameEntry) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
-            Divider()
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(games) { game in
-                        Button {
-                            open(game)
-                        } label: {
-                            GameRow(title: game.title, value: playtime(of: game))
-                        }
-                        .buttonStyle(RowButtonStyle())
-                    }
-                }
-                .padding(6)
-            }
-            .frame(maxHeight: 320)
-        }
-        .frame(width: 340)
-    }
-
-    private func playtime(of game: GameEntry) -> String {
-        guard let minutes = game.playtimeMinutes, minutes > 0 else { return "" }
-        return formatter.playtime(minutes: minutes)
     }
 }
 

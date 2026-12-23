@@ -42,3 +42,12 @@ struct BacklogDraw: Equatable {
     let title: String
     let selectedAt: Date
 }
+
+extension BacklogDraw {
+    /// Draws from versions that did not tell accounts apart. Nil for a game that is not on Steam.
+    init?(_ entry: SelectionHistoryEntry) {
+        let parts = entry.gameId.split(separator: ":")
+        guard parts.count == 2, parts[0] == "steam", let appId = UInt32(parts[1]) else { return nil }
+        self.init(appId: appId, title: entry.title, selectedAt: entry.selectedAt)
+    }
+}
