@@ -10,6 +10,12 @@ APP_PATH="$OUTPUT_DIR/SteamBacklogPicker.app"
 [[ ! -e "$APP_PATH" ]] || { echo "Use a clean output directory." >&2; exit 1; }
 mkdir -p "$APP_PATH/Contents/MacOS"
 cp "$BIN_DIR/SteamBacklogPickerMac" "$APP_PATH/Contents/MacOS/SteamBacklogPickerMac"
+# The debugging symbols name the folders of the Mac that built the app.
+strip -S "$APP_PATH/Contents/MacOS/SteamBacklogPickerMac"
+if grep -qF "$(pwd -P)/" "$APP_PATH/Contents/MacOS/SteamBacklogPickerMac"; then
+  echo "The app still names the folder where it was built." >&2
+  exit 1
+fi
 cat > "$APP_PATH/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -35,5 +41,5 @@ else
 fi
 codesign --verify --strict "$APP_PATH"
 ARCHIVE_NAME="SteamBacklogPicker-${VERSION}-macos-$(uname -m)-development.zip"
-ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$OUTPUT_DIR/$ARCHIVE_NAME"
+ditto -c -k --norsrc --noextattr --keepParent "$APP_PATH" "$OUTPUT_DIR/$ARCHIVE_NAME"
 (cd "$OUTPUT_DIR" && shasum -a 256 "$ARCHIVE_NAME" > "$ARCHIVE_NAME.sha256")
