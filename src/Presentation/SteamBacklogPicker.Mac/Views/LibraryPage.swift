@@ -92,6 +92,7 @@ private struct LibraryRow: View {
             .accessibilityIdentifier("Library_Row_\(game.id)")
 
             StatusMenu(game: game)
+                .legibleOnSelection()
                 .frame(width: 124, alignment: .trailing)
         }
         .padding(.vertical, 4)

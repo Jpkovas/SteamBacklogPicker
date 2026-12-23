@@ -27,9 +27,30 @@ private struct CardSurfaceModifier: ViewModifier {
     }
 }
 
+/// The buttons of the system keep their dark letters on the blue of a chosen row. Their dark look has light ones.
+@available(macOS 14, *)
+private struct LegibleOnSelectionModifier: ViewModifier {
+    @Environment(\.backgroundProminence) private var prominence
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content.environment(\.colorScheme, prominence == .increased ? .dark : colorScheme)
+    }
+}
+
 extension View {
     func cardSurface() -> some View {
         modifier(CardSurfaceModifier())
+    }
+
+    /// For a button inside the row of a list.
+    @ViewBuilder
+    func legibleOnSelection() -> some View {
+        if #available(macOS 14, *) {
+            modifier(LegibleOnSelectionModifier())
+        } else {
+            self
+        }
     }
 }
 
