@@ -1,4 +1,5 @@
 // Opens the packaged app with a small invented library, plays with every page and photographs what it finds.
+// It also exports the library, to the folder that the save panel suggests, and removes the files at once.
 // Use: swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>
 import AppKit
 import ApplicationServices
@@ -92,10 +93,10 @@ func children(of element: AXUIElement) -> [AXUIElement] {
     attribute(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
 }
 
-func find(_ identifier: String) -> AXUIElement? {
+func find(where matches: (AXUIElement) -> Bool) -> AXUIElement? {
     var pending = attribute(kAXWindowsAttribute, of: AXUIElementCreateApplication(process.processIdentifier)) as? [AXUIElement] ?? []
     while let element = pending.popLast() {
-        if attribute(kAXIdentifierAttribute, of: element) as? String == identifier {
+        if matches(element) {
             return element
         }
         pending += children(of: element)
@@ -103,16 +104,24 @@ func find(_ identifier: String) -> AXUIElement? {
     return nil
 }
 
-func waitFor(_ identifier: String, enabled: Bool = false) -> AXUIElement {
+func find(_ identifier: String) -> AXUIElement? {
+    find { attribute(kAXIdentifierAttribute, of: $0) as? String == identifier }
+}
+
+func waitFor(_ name: String, enabled: Bool = false, _ find: () -> AXUIElement?) -> AXUIElement {
     for _ in 0..<60 {
-        if let element = find(identifier), !enabled || attribute(kAXEnabledAttribute, of: element) as? Bool == true {
+        if let element = find(), !enabled || attribute(kAXEnabledAttribute, of: element) as? Bool == true {
             return element
         }
-        guard process.isRunning else { finish("The app closed while showing \(identifier).") }
+        guard process.isRunning else { finish("The app closed while showing \(name).") }
         idle(for: 0.25)
     }
     describe()
-    finish("\(identifier) did not show up.")
+    finish("\(name) did not show up.")
+}
+
+func waitFor(_ identifier: String, enabled: Bool = false) -> AXUIElement {
+    waitFor(identifier, enabled: enabled) { find(identifier) }
 }
 
 /// Keys and announcements need the app in front, and somebody may be using this computer.
@@ -195,6 +204,42 @@ func describe() {
         children(of: element).forEach { line($0, depth: depth + 1) }
     }
     (attribute(kAXWindowsAttribute, of: AXUIElementCreateApplication(process.processIdentifier)) as? [AXUIElement] ?? []).forEach { line($0, depth: 0) }
+}
+
+/// The panel belongs to the system, so nobody promises its identifiers, nor the language of its titles.
+func saveInPanel() {
+    let save = waitFor("The save panel", enabled: true) {
+        find("OKButton") ?? find { attribute(kAXRoleAttribute, of: $0) as? String == kAXButtonRole
+            && ["Salvar", "Save"].contains(attribute(kAXTitleAttribute, of: $0) as? String) }
+    }
+    photograph("save-panel")
+    AXUIElementPerformAction(save, kAXPressAction as CFString)
+}
+
+/// Exports the library, reads the file that the app says it wrote, and removes it.
+func checkExport(_ button: String, gamesIn content: (Data) throws -> Int?) {
+    click(button)
+    saveInPanel()
+    let message = "12 jogos exportados para "
+    for _ in 0..<40 where !value(of: "StatusMessage").hasPrefix(message) {
+        idle(for: 0.25)
+    }
+    let status = value(of: "StatusMessage")
+    print("After \(button): \(status)")
+    guard status.hasPrefix(message) else {
+        problems.append("\(button) ended with \"\(status)\".")
+        return
+    }
+    let file = URL(fileURLWithPath: String(status.dropFirst(message.count)))
+    defer { try? FileManager.default.removeItem(at: file) }
+    do {
+        let games = try content(Data(contentsOf: file))
+        if games != 12 {
+            problems.append("\(button) wrote \(games.map(String.init) ?? "no") games.")
+        }
+    } catch {
+        problems.append("The file of \(button) cannot be read: \(error.localizedDescription)")
+    }
 }
 
 func photograph(_ name: String) {
@@ -310,4 +355,7 @@ _ = waitFor("Settings_ExportCsv", enabled: true)
 _ = waitFor("Settings_Connect", enabled: true)
 photograph("settings")
 describe()
+checkExport("Settings_ExportJson") { ((try JSONSerialization.jsonObject(with: $0) as? [String: Any])?["games"] as? [Any])?.count }
+// The first line names the columns, and the last one also ends.
+checkExport("Settings_ExportCsv") { String(decoding: $0, as: UTF8.self).components(separatedBy: "\r\n").count - 2 }
 finish()
