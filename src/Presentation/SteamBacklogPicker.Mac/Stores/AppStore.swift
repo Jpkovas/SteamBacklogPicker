@@ -147,7 +147,8 @@ final class AppStore: ObservableObject {
 
     var collectionOptions: [String] {
         var values: [String] = []
-        for tag in Set(library.lazy.flatMap(\.tags)) {
+        var seen = Set<String>()
+        for tag in library.lazy.flatMap(\.tags) where seen.insert(tag).inserted {
             appendCollectionOption(tag, to: &values)
         }
         if let requiredCollection = preferences.filters.requiredCollection,

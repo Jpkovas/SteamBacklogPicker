@@ -482,6 +482,16 @@ final class SelectionFilterTests: XCTestCase {
         XCTAssertEqual(store.eligibleGames().map(\.title), ["Loaded Game"])
     }
 
+    func testCollectionOptionsKeepTheFirstSpellingFound() {
+        let store = makeStore()
+        let names = (10..<30).map { "Shelf \($0)" }
+        store.library = names.enumerated().map { index, name in
+            makeGame(appId: UInt32(index + 1), installState: .available, tags: [name, name.uppercased(), name.lowercased()])
+        }
+
+        XCTAssertEqual(store.collectionOptions, ["No collection"] + names)
+    }
+
     func testCollectionOptionsDeduplicateCaseInsensitiveAndTrimNames() {
         var preferences = SelectionPreferences()
         preferences.filters.requiredCollection = " favorites "
