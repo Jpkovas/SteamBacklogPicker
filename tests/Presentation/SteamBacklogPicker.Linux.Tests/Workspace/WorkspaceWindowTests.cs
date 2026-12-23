@@ -20,33 +20,18 @@ using SteamBacklogPicker.Linux.Views;
 using SteamBacklogPicker.UI.Services.Library;
 using SteamBacklogPicker.UI.ViewModels;
 using Xunit;
-using static SteamBacklogPicker.Linux.Tests.Workspace.WorkspaceFixture;
+using WorkspaceTestUtilities;
+using static WorkspaceTestUtilities.WorkspaceFixture;
 
 namespace SteamBacklogPicker.Linux.Tests.Workspace;
 
 /// <summary>The real window over the real workspace, driven with the mouse and the keyboard.</summary>
 public sealed class WorkspaceWindowTests
 {
-    private const int Strategy = 2;
-    private const int Rpg = 3;
-    private const int Adventure = 25;
-
-    private static GameEntry[] Library() => new[]
-    {
-        Game(10, "Alder", minutes: 0, reviews: 96, genres: new[] { Adventure }, developer: "Two Moths", size: 5_000_000_000, state: InstallState.Installed),
-        Game(20, "Birch", minutes: 900, idleDays: 3, reviews: 84, genres: new[] { Rpg }, developer: "Undertow"),
-        Game(30, "Cedar", minutes: 30, idleDays: 200, reviews: 71, genres: new[] { Strategy, Adventure }),
-        Game(40, "Dogwood", minutes: 0, reviews: 91, genres: new[] { Strategy }),
-        Game(50, "Elm", minutes: 6_100, idleDays: 700, genres: new[] { Rpg }),
-        Game(60, "Fir", minutes: 0, genres: new[] { Adventure }),
-        Game(70, "Ginkgo", minutes: 45, idleDays: 1, reviews: 60),
-        Game(80, "Hazel", minutes: 0, reviews: 88, genres: new[] { Adventure }),
-    };
-
     [AvaloniaFact]
     public async Task ModeChips_ShouldSelectAModeAndStaySelected()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         var chips = app.Window.FindControl<DrawModePicker>("DrawModePicker")!.GetVisualDescendants().OfType<RadioButton>().ToArray();
         chips.Should().HaveCount(Enum.GetValues<DrawMode>().Length);
         var chip = chips.Single(option => ((DrawModeViewModel)option.DataContext!).Mode == DrawMode.NeverPlayed);
@@ -66,7 +51,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task Duel_ShouldBePlayableWithTheKeyboard()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Press(Key.D2, PhysicalKey.Digit2, RawInputModifiers.Control);
         var page = app.Page<DuelPage>("DuelPage");
         page.IsEffectivelyVisible.Should().BeTrue();
@@ -95,7 +80,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task Duel_ShouldBePlayableWithTheMouseAndLeadToTheGame()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Execute("DuelNavigation");
         var page = app.Page<DuelPage>("DuelPage");
         app.Click(page.FindControl<Button>("StartButton")!);
@@ -116,7 +101,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task InsightBars_ShouldOpenTheGamesTheyCount()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Execute("InsightsNavigation");
         var bars = app.Page<InsightsPage>("InsightsPage").FindControl<ItemsControl>("PlaytimeBars")!;
         var row = bars.GetVisualDescendants().OfType<Button>().First();
@@ -135,7 +120,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task RowMenu_ShouldClassifyAGameWithoutLeavingTheLibrary()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Execute("LibraryNavigation");
         var selected = app.ViewModel.SelectedGame.Title;
         Button StatusButton() => app.Window.FindControl<ListBox>("LibraryList")!.GetVisualDescendants().OfType<Button>()
@@ -160,7 +145,7 @@ public sealed class WorkspaceWindowTests
     [InlineData(Key.F10, PhysicalKey.F10, RawInputModifiers.Shift)]
     public async Task Library_ShouldBeUsableWithTheKeyboardAlone(Key menuKey, PhysicalKey menuPhysicalKey, RawInputModifiers menuModifiers)
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Execute("LibraryNavigation");
         app.Window.FindControl<ComboBox>("SortBox")!.Focus();
         app.Press(Key.Tab, PhysicalKey.Tab);
@@ -179,6 +164,9 @@ public sealed class WorkspaceWindowTests
         app.Press(Key.Enter, PhysicalKey.Enter);
         app.ViewModel.VisibleGames.Should().NotContain(card => card.Title == "Birch", "completed games leave the default filter");
         app.FocusedRow().Should().Be("Cedar", "the next game takes the place of the one that left");
+        app.Press(Key.Tab, PhysicalKey.Tab);
+        app.Window.FindControl<Button>("UndoStatusButton")!.IsFocused.Should().BeTrue("one Tab leaves the list, no matter how long it is");
+        app.Window.FindControl<ListBox>("LibraryList")!.ContainerFromIndex(1)!.Focus();
 
         app.Press(Key.Enter, PhysicalKey.Enter);
         app.ViewModel.IsDiscoverPage.Should().BeTrue();
@@ -188,7 +176,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task RightClick_ShouldOpenTheMenuOfTheRowUnderThePointer()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Execute("LibraryNavigation");
         var row = app.Window.FindControl<ListBox>("LibraryList")!.ContainerFromIndex(2)!;
 
@@ -203,7 +191,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task History_ShouldOpenAGameWithTheKeyboard()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         await app.Workspace.DrawAsync();
         var drawn = app.ViewModel.SelectedGame.Title;
         app.ViewModel.SelectGameCommand.Execute(app.ViewModel.VisibleGames.First(card => card.Title != drawn));
@@ -219,7 +207,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task ClosedLists_ShouldFollowTheLanguage()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Execute("LibraryNavigation");
         var status = app.Window.FindControl<ComboBox>("BacklogFilterBox")!;
         var sort = app.Window.FindControl<ComboBox>("SortBox")!;
@@ -239,7 +227,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task Reveal_ShouldTakeThePlaceOfTheGameUntilTheDrawEnds()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.ViewModel.IsMotionAllowed = true;
         var stage = app.Window.FindControl<Control>("RevealStage")!;
         stage.IsEffectivelyVisible.Should().BeFalse();
@@ -286,7 +274,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task Buttons_ShouldCenterTheirLabels()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         foreach (var name in new[] { "DrawButton", "BacklogMenuButton", "DiscoverNavigation" })
         {
             var button = app.Window.FindControl<Button>(name)!;
@@ -299,7 +287,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task EveryPage_ShouldFitTheSmallestWindowAndNameItsControls()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         await app.Workspace.DrawAsync();
         foreach (var page in new[] { "discover", "duel", "library", "insights", "history", "settings" })
         {
@@ -333,7 +321,7 @@ public sealed class WorkspaceWindowTests
     [AvaloniaFact]
     public async Task Settings_ShouldOfferDrawOptionsAndListTheShortcuts()
     {
-        using var app = await WindowFixture.OpenAsync(Library());
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
         app.Execute("SettingsNavigation");
         app.Click(app.Window.FindControl<CheckBox>("AvoidRepeatsBox")!);
         app.ViewModel.AvoidRepeats.Should().BeFalse();

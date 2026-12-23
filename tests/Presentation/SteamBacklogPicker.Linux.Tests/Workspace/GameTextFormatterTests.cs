@@ -7,7 +7,8 @@ using FluentAssertions;
 using SteamBacklogPicker.UI.Services.Localization;
 using SteamBacklogPicker.UI.Services.Store;
 using Xunit;
-using static SteamBacklogPicker.Linux.Tests.Workspace.WorkspaceFixture;
+using WorkspaceTestUtilities;
+using static WorkspaceTestUtilities.WorkspaceFixture;
 
 namespace SteamBacklogPicker.Linux.Tests.Workspace;
 
@@ -68,9 +69,9 @@ public sealed class GameTextFormatterTests
     }
 
     [Theory]
-    [InlineData(700L * 1024 * 1024, "700 MB")]
-    [InlineData(1536L * 1024 * 1024, "1,5 GB")]
-    [InlineData(1536L * 1024 * 1024 * 1024, "1.536 GB")]
+    [InlineData(700L * 1024 * 1024, "700\u00A0MB")]
+    [InlineData(1536L * 1024 * 1024, "1,5\u00A0GB")]
+    [InlineData(1536L * 1024 * 1024 * 1024, "1.536\u00A0GB")]
     public void Size_ShouldPreferGigabytes(long bytes, string expected)
         => Formatter("pt-BR").Size(bytes).Should().Be(expected);
 

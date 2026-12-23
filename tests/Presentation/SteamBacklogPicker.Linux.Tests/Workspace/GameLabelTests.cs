@@ -5,7 +5,8 @@ using Domain;
 using FluentAssertions;
 using SteamBacklogPicker.UI.Services.Library;
 using Xunit;
-using static SteamBacklogPicker.Linux.Tests.Workspace.WorkspaceFixture;
+using WorkspaceTestUtilities;
+using static WorkspaceTestUtilities.WorkspaceFixture;
 
 namespace SteamBacklogPicker.Linux.Tests.Workspace;
 

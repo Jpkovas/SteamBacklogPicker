@@ -428,11 +428,11 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel>
+                <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding StatusMessage}" FontSize="12" AutomationProperties.LiveSetting="Polite" Classes="body" />
-                    <TextBlock Text="{Binding LastRefreshError}" Foreground="#FFBDAC" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding LastRefreshError}" Foreground="#FFBDAC" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasLastRefreshError}" />
                 </StackPanel>
-                <Button Content="{DynamicResource Workspace_Undo}" Command="{Binding UndoBacklogCommand}" Grid.Column="1" Padding="12,6" Classes="secondary" IsVisible="{Binding CanUndoBacklog}" />
+                <Button x:Name="UndoStatusButton" Content="{DynamicResource Workspace_Undo}" Command="{Binding UndoBacklogCommand}" Grid.Column="1" Padding="12,6" Classes="secondary" IsVisible="{Binding CanUndoBacklog}" />
             </Grid>
         </Grid>
     </Grid>

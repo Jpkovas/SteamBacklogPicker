@@ -26,7 +26,7 @@
                         </Panel>
                         <StackPanel Grid.Row="1" Margin="20,16,20,18" Spacing="6">
                             <TextBlock Text="{Binding DuelLeft.Title}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding DuelLeft.Highlight}" Classes="body" Foreground="#BBD6FF" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            <TextBlock Text="{Binding DuelLeft.Reason}" Classes="body" Foreground="#BBD6FF" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <TextBlock Text="{Binding DuelLeft.Activity}" IsVisible="{Binding DuelLeft.HasActivity}" Classes="body" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <TextBlock Text="{Binding DuelLeft.Description}" IsVisible="{Binding DuelLeft.HasDescription}" Classes="body" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <Border Background="#2867D6" CornerRadius="8" Padding="16,9" Margin="0,8,0,0">
@@ -47,7 +47,7 @@
                         </Panel>
                         <StackPanel Grid.Row="1" Margin="20,16,20,18" Spacing="6">
                             <TextBlock Text="{Binding DuelRight.Title}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding DuelRight.Highlight}" Classes="body" Foreground="#BBD6FF" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            <TextBlock Text="{Binding DuelRight.Reason}" Classes="body" Foreground="#BBD6FF" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <TextBlock Text="{Binding DuelRight.Activity}" IsVisible="{Binding DuelRight.HasActivity}" Classes="body" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <TextBlock Text="{Binding DuelRight.Description}" IsVisible="{Binding DuelRight.HasDescription}" Classes="body" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <Border Background="#2867D6" CornerRadius="8" Padding="16,9" Margin="0,8,0,0">

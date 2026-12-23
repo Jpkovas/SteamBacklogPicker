@@ -48,6 +48,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Integration", "Integration"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamCatalog.Tests", "tests\Integration\SteamCatalog.Tests\SteamCatalog.Tests.csproj", "{7D7F14D0-9456-40AA-97C3-05EFF5A62E6A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WorkspaceTestUtilities", "tests\TestUtilities\WorkspaceTestUtilities\WorkspaceTestUtilities.csproj", "{2F47A1EE-4CC6-4F82-8581-86E5C02F3310}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -126,6 +128,10 @@ Global
 		{7D7F14D0-9456-40AA-97C3-05EFF5A62E6A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7D7F14D0-9456-40AA-97C3-05EFF5A62E6A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7D7F14D0-9456-40AA-97C3-05EFF5A62E6A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2F47A1EE-4CC6-4F82-8581-86E5C02F3310}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2F47A1EE-4CC6-4F82-8581-86E5C02F3310}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2F47A1EE-4CC6-4F82-8581-86E5C02F3310}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2F47A1EE-4CC6-4F82-8581-86E5C02F3310}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

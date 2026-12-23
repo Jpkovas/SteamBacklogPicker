@@ -2,7 +2,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Xunit;
-using static SteamBacklogPicker.Linux.Tests.Workspace.WorkspaceFixture;
+using WorkspaceTestUtilities;
+using static WorkspaceTestUtilities.WorkspaceFixture;
 
 namespace SteamBacklogPicker.Linux.Tests.Workspace;
 

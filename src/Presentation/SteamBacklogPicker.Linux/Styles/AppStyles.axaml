@@ -295,12 +295,14 @@
     </Style>
     <Style Selector="Button.gameCard">
         <Setter Property="Height" Value="NaN" />
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="ClipToBounds" Value="True" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Top" />
     </Style>
     <!-- Quiet until the game has a status, or a whole library of them would shout. -->
     <Style Selector="Button.gameCard.status">
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />

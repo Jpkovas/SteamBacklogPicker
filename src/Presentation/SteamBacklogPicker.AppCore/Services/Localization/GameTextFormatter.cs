@@ -59,8 +59,8 @@ public sealed class GameTextFormatter
     {
         var gigabytes = bytes / (1024d * 1024 * 1024);
         return gigabytes >= 1
-            ? gigabytes.ToString(gigabytes < 100 ? "0.#" : "N0", Culture) + " GB"
-            : (bytes / (1024d * 1024)).ToString("N0", Culture) + " MB";
+            ? gigabytes.ToString(gigabytes < 100 ? "0.#" : "N0", Culture) + "\u00A0GB"
+            : (bytes / (1024d * 1024)).ToString("N0", Culture) + "\u00A0MB";
     }
 
     /// <summary>In the local time zone, with day and month in the order of the interface language.</summary>

@@ -9,7 +9,8 @@ using SteamBacklogPicker.UI.Services.Localization;
 using SteamBacklogPicker.UI.Services.Store;
 using SteamBacklogPicker.UI.ViewModels;
 using Xunit;
-using static SteamBacklogPicker.Linux.Tests.Workspace.WorkspaceFixture;
+using WorkspaceTestUtilities;
+using static WorkspaceTestUtilities.WorkspaceFixture;
 
 namespace SteamBacklogPicker.Linux.Tests.Workspace;
 

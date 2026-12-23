@@ -16,11 +16,15 @@ using SteamBacklogPicker.UI.Services.Notifications;
 using SteamBacklogPicker.UI.Services.Preferences;
 using SteamBacklogPicker.UI.ViewModels;
 
-namespace SteamBacklogPicker.Linux.Tests.Workspace;
+namespace WorkspaceTestUtilities;
 
 /// <summary>The shared workspace with real services, a fixed clock and no screen.</summary>
-internal sealed class WorkspaceFixture : IDisposable
+public sealed class WorkspaceFixture : IDisposable
 {
+    public const int Strategy = 2;
+    public const int Rpg = 3;
+    public const int Adventure = 25;
+
     public static readonly DateTimeOffset Now = new(2026, 12, 20, 15, 0, 0, TimeSpan.Zero);
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "sbp-workspace-" + Guid.NewGuid().ToString("N"));
@@ -95,6 +99,19 @@ internal sealed class WorkspaceFixture : IDisposable
         },
     };
 
+    /// <summary>Eight games that together cover every state the pages can show.</summary>
+    public static GameEntry[] SampleLibrary() => new[]
+    {
+        Game(10, "Alder", minutes: 0, reviews: 96, genres: new[] { Adventure }, developer: "Two Moths", size: 5_000_000_000, state: InstallState.Installed),
+        Game(20, "Birch", minutes: 900, idleDays: 3, reviews: 84, genres: new[] { Rpg }, developer: "Undertow"),
+        Game(30, "Cedar", minutes: 30, idleDays: 200, reviews: 71, genres: new[] { Strategy, Adventure }),
+        Game(40, "Dogwood", minutes: 0, reviews: 91, genres: new[] { Strategy }),
+        Game(50, "Elm", minutes: 6_100, idleDays: 700, genres: new[] { Rpg }),
+        Game(60, "Fir", minutes: 0, genres: new[] { Adventure }),
+        Game(70, "Ginkgo", minutes: 45, idleDays: 1, reviews: 60),
+        Game(80, "Hazel", minutes: 0, reviews: 88, genres: new[] { Adventure }),
+    };
+
     public LibraryCardViewModel Card(uint id) => ViewModel.VisibleGames.Single(card => card.AppId == id);
 
     public string[] Titles() => ViewModel.VisibleGames.Select(card => card.Title).ToArray();
@@ -144,14 +161,14 @@ internal sealed class WorkspaceFixture : IDisposable
         Directory.Delete(_directory, recursive: true);
     }
 
-    internal sealed class FakeLibrary : IGameLibraryService
+    public sealed class FakeLibrary : IGameLibraryService
     {
         public IReadOnlyList<GameEntry> Games { get; set; } = Array.Empty<GameEntry>();
 
         public Task<IReadOnlyList<GameEntry>> GetLibraryAsync(CancellationToken cancellationToken = default) => Task.FromResult(Games);
     }
 
-    internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    public sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Current { get; set; } = now;
 
@@ -160,7 +177,7 @@ internal sealed class WorkspaceFixture : IDisposable
         public override DateTimeOffset GetUtcNow() => Current;
     }
 
-    internal sealed class RecordedToasts : IToastNotificationService
+    public sealed class RecordedToasts : IToastNotificationService
     {
         public List<string> Titles { get; } = new();
 

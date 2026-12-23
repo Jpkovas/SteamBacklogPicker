@@ -130,7 +130,8 @@ public sealed partial class MainViewModel
     }
     public bool HasAdvancedFilterCount => AdvancedFilterCount > 0;
     public bool IsRefreshing { get => _isRefreshing; private set { SetProperty(ref _isRefreshing, value); OnPropertyChanged(nameof(HasNoMatches)); } }
-    public string? LastRefreshError { get => _lastRefreshError; private set => SetProperty(ref _lastRefreshError, value); }
+    public string? LastRefreshError { get => _lastRefreshError; private set { SetProperty(ref _lastRefreshError, value); OnPropertyChanged(nameof(HasLastRefreshError)); } }
+    public bool HasLastRefreshError => !string.IsNullOrEmpty(LastRefreshError);
     public bool IsConnecting { get => _isConnecting; private set { SetProperty(ref _isConnecting, value); OnPropertyChanged(nameof(IsSyncBusy)); } }
     public bool HasSynchronization => _synchronization is not null;
     public bool IsConnected => _synchronization?.Status.IsConnected == true;

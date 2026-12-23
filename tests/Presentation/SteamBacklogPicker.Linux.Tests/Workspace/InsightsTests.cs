@@ -6,7 +6,8 @@ using FluentAssertions;
 using SteamBacklogPicker.UI.Services.Library;
 using SteamBacklogPicker.UI.ViewModels;
 using Xunit;
-using static SteamBacklogPicker.Linux.Tests.Workspace.WorkspaceFixture;
+using WorkspaceTestUtilities;
+using static WorkspaceTestUtilities.WorkspaceFixture;
 
 namespace SteamBacklogPicker.Linux.Tests.Workspace;
 
@@ -45,8 +46,8 @@ public sealed class InsightsTests
         report.GenreBars[0].Detail.Should().Be("Action: 3 games. Never opened: 1. Playtime: 100 h.");
         report.MostPlayed.Should().ContainSingle(game => game.Title == "Favorite" && game.Value == "100 h");
         report.ForgottenGems.Should().ContainSingle(game => game.Title == "Gem" && game.Value == "98%");
-        report.IdleGames.Select(game => game.Value).Should().Equal("60 GB", "20 GB");
-        report.IdleHelp.Should().Be("Installed and never opened: 2 games, using 80 GB.");
+        report.IdleGames.Select(game => game.Value).Should().Equal("60\u00A0GB", "20\u00A0GB");
+        report.IdleHelp.Should().Be("Installed and never opened: 2 games, using 80\u00A0GB.");
         report.Projection.Should().Be("Untouched pile: 3 games. Assuming 10 h per game and your pace over the last two weeks (5 h), you will be done in 2 months.");
         report.FollowThrough.Should().Be("Draw a few games and come back to be judged.");
         report.Untracked.Should().Be("No activity record: 1 game. Left out of the percentages.");
