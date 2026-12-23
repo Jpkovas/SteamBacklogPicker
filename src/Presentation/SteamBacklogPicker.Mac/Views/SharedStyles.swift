@@ -27,27 +27,16 @@ private struct CardSurfaceModifier: ViewModifier {
     }
 }
 
-/// The buttons of the system keep their dark letters on the blue of a chosen row. Their dark look has light ones.
-@available(macOS 14, *)
-private struct LegibleOnSelectionModifier: ViewModifier {
-    @Environment(\.backgroundProminence) private var prominence
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-        content.environment(\.colorScheme, prominence == .increased ? .dark : colorScheme)
-    }
-}
-
 extension View {
     func cardSurface() -> some View {
         modifier(CardSurfaceModifier())
     }
 
-    /// For a button inside the row of a list.
+    /// For a menu inside the row of a list.
     @ViewBuilder
-    func legibleOnSelection() -> some View {
+    func menuInRow() -> some View {
         if #available(macOS 14, *) {
-            modifier(LegibleOnSelectionModifier())
+            menuStyle(.button).menuIndicator(.hidden).buttonStyle(RowMenuButtonStyle())
         } else {
             self
         }
@@ -135,6 +124,38 @@ struct RowButtonStyle: ButtonStyle {
         private var highlight: Double {
             guard isEnabled else { return 0 }
             return configuration.isPressed ? 0.14 : isHovering ? 0.07 : 0
+        }
+    }
+}
+
+/// The button of a menu inside a row. The system draws its own too pale to read on the blue of a chosen row.
+@available(macOS 14, *)
+private struct RowMenuButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Look(configuration: configuration)
+    }
+
+    private struct Look: View {
+        let configuration: Configuration
+        @Environment(\.backgroundProminence) private var prominence
+
+        var body: some View {
+            let isOnChosenRow = prominence == .increased
+
+            HStack(spacing: 6) {
+                configuration.label
+                    .font(.system(size: 13))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .foregroundStyle(isOnChosenRow ? Color.white : Color.primary)
+            // White letters only gain contrast when what is behind them gets darker.
+            .background(isOnChosenRow ? Color.black.opacity(0.2) : Color.primary.opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
         }
     }
 }

@@ -77,7 +77,7 @@ private struct LibraryRow: View {
                         if !description.isEmpty {
                             Text(description)
                                 .font(.system(size: 11))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .lineLimit(1)
@@ -92,7 +92,8 @@ private struct LibraryRow: View {
             .accessibilityIdentifier("Library_Row_\(game.id)")
 
             StatusMenu(game: game)
-                .legibleOnSelection()
+                .menuInRow()
+                .accessibilityIdentifier("Library_Status_\(game.id)")
                 .frame(width: 124, alignment: .trailing)
         }
         .padding(.vertical, 4)

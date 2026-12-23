@@ -57,7 +57,7 @@ private struct SuggestionCard: View {
                         .foregroundStyle(.secondary)
                     // Keeps cards with and without it at the same height.
                     Text(description.isEmpty ? " " : description)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
                 .font(.system(size: 11))
                 .lineLimit(1)

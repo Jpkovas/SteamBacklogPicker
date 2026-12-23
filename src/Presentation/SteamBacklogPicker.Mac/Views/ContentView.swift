@@ -784,7 +784,7 @@ private struct GameArtworkView: View {
                 .foregroundStyle(.secondary)
             Text(game == nil ? drawPrompt : noCoverSubtitle)
                 .font(.system(size: 14))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
         }
