@@ -21,6 +21,7 @@ public sealed class FamilySessionTests
 
         await service.GetFamilySnapshotAsync(11, mode: CatalogNetworkMode.Online);
         var offline = await service.GetFamilySnapshotAsync(11);
+        var otherLanguage = await service.GetFamilySnapshotAsync(11, "brazilian");
         transport.Fetch = (id, language, _) => Task.FromResult(new FamilySnapshot
         {
             SteamId = id, Language = language, Status = FamilySnapshotStatus.Error, ErrorCode = "network_failure"
@@ -28,6 +29,8 @@ public sealed class FamilySessionTests
         var failure = await service.GetFamilySnapshotAsync(11, mode: CatalogNetworkMode.Online);
 
         offline.Apps.Select(app => app.AppId).Should().BeEquivalentTo(empty ? Array.Empty<uint>() : [20u]);
+        otherLanguage.Language.Should().Be("brazilian");
+        otherLanguage.Apps.Select(app => app.AppId).Should().BeEquivalentTo(offline.Apps.Select(app => app.AppId));
         failure.Apps.Select(app => app.AppId).Should().BeEquivalentTo(offline.Apps.Select(app => app.AppId));
         failure.IsStale.Should().BeTrue();
         (await fixture.Cache.ReadFamilyAsync(11, "english"))!.Apps.Single().AppId.Should().Be(10,
