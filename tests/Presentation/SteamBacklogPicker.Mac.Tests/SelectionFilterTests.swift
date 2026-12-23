@@ -428,7 +428,8 @@ final class SelectionFilterTests: XCTestCase {
         }
 
         XCTAssertFalse(store.canDraw)
-        XCTAssertTrue(store.library.isEmpty)
+        XCTAssertFalse(store.canExport)
+        XCTAssertEqual(store.library.map(\.title), ["Stale Game"], "The games stay on screen meanwhile.")
 
         await store.drawGame()
         XCTAssertNil(store.selectedGame)
@@ -440,6 +441,36 @@ final class SelectionFilterTests: XCTestCase {
 
         XCTAssertEqual(store.library.map(\.title), ["Fresh Game"])
         XCTAssertTrue(store.canDraw)
+    }
+
+    func testDrawSurvivesARefreshThatStartsMeanwhile() async {
+        let gate = RefreshGate()
+        let games = [
+            makeGame(appId: 10, title: "First", installState: .available),
+            makeGame(appId: 20, title: "Second", installState: .available)
+        ]
+        let store = makeStore(
+            loadLibrary: {
+                gate.recordCallAndWait()
+                return games
+            },
+            randomDouble: { 0 },
+            initialLanguage: .english
+        )
+        store.library = games
+        store.isMotionAllowed = { true }
+
+        let draw = Task { await store.drawGame() }
+        await waitUntil { store.suspenseTitle != nil }
+        let refresh = Task { await store.refreshLibrary() }
+        await waitUntil { store.isRefreshing }
+        await draw.value
+
+        XCTAssertTrue(store.isRefreshing)
+        XCTAssertEqual(store.selectedGame?.title, "First", "The game went to the history, so it has to show up.")
+        gate.release()
+        await refresh.value
+        XCTAssertEqual(store.selectedGame?.title, "First", "It is still in the library.")
     }
 
     func testRefreshLibraryClearsMissingCollectionFilter() async {

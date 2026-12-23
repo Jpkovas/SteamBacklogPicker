@@ -5,8 +5,8 @@ struct InsightsPage: View {
     @EnvironmentObject private var store: AppStore
 
     var body: some View {
-        if store.isRefreshing {
-            // The library is empty while it loads, and an empty report would be a lie.
+        if store.library.isEmpty, store.isRefreshing {
+            // An empty report would be a lie while the games are still on their way.
             ProgressView(store.text("Status_LoadingLibrary"))
         } else {
             let report = store.makeReport()

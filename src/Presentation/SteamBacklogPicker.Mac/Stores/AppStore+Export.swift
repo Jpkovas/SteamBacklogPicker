@@ -4,7 +4,7 @@ import Foundation
 extension AppStore {
     /// Until the synchronization ends, the file could miss the family without telling anyone.
     var canExport: Bool {
-        !library.isEmpty && !isExporting && !sync.isBusy
+        !library.isEmpty && !isExporting && !isSynchronizing
     }
 
     func exportLibrary(as format: LibraryExportFormat) async {

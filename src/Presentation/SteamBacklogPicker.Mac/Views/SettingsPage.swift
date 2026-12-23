@@ -102,7 +102,7 @@ private struct ExportCard: View {
             .controlSize(.large)
             .disabled(!store.canExport)
             .padding(.top, 12)
-            if store.sync.isBusy {
+            if store.isSynchronizing {
                 Text(store.text("Workspace_ExportWaits"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)

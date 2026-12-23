@@ -158,7 +158,7 @@ private struct StatusBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Group {
-                if store.isRefreshing || store.sync.isBusy {
+                if store.isSynchronizing {
                     ProgressView()
                         .controlSize(.small)
                 } else {

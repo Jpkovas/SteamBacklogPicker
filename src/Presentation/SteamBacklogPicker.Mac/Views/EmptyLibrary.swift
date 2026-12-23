@@ -5,17 +5,16 @@ struct EmptyLibrary: View {
     @EnvironmentObject private var store: AppStore
 
     var body: some View {
-        if store.isRefreshing {
-            // The library is empty while it loads.
-            ProgressView(store.text("Status_LoadingLibrary"))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if store.library.isEmpty {
-            message("Workspace_NoLibrary", action: "Workspace_Sync") {
-                Task { await store.refreshLibrary() }
-            }
-        } else {
+        if !store.library.isEmpty {
             message("Workspace_NoMatches", action: "Workspace_ClearFilters") {
                 store.clearFilters()
+            }
+        } else if store.isRefreshing {
+            ProgressView(store.text("Status_LoadingLibrary"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            message("Workspace_NoLibrary", action: "Workspace_Sync") {
+                Task { await store.refreshLibrary() }
             }
         }
     }

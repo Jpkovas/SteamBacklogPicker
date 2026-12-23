@@ -30,6 +30,7 @@ Correções de defeitos anteriores a esta versão:
 - No Windows e no Linux, se uma sincronização terminasse no instante do sorteio, o jogo ia para o histórico e a tela não mostrava nenhum.
 - No Linux, o aviso do jogo sorteado trazia só o nome do jogo, sem dizer do que se tratava. Agora é igual ao dos outros dois, no idioma da interface.
 - No macOS, o aviso do jogo sorteado nunca aparecia, porque ninguém pedia a permissão ao sistema.
+- No macOS, sincronizar esvaziava a tela até a leitura terminar. Agora os jogos continuam nela, como nos outros dois.
 - No macOS, a última tentativa de achar uma capa ia para um site que não é da Steam. Agora só a Steam é consultada.
 
 Notas de distribuição em `docs/releases/v0.8.0.md`.

@@ -6,6 +6,11 @@ extension AppStore {
         !isRefreshing
     }
 
+    /// Whether the games on screen can still change by themselves.
+    var isSynchronizing: Bool {
+        isRefreshing || sync.isBusy
+    }
+
     var isConnected: Bool {
         sync.connectedAccount != nil
     }
@@ -33,14 +38,12 @@ extension AppStore {
         }
     }
 
+    /// The games stay on screen until the new ones are here. A draw or a duel may be showing them.
     private func readLibrary() async {
         stopCompleting()
         diagnosticLogger.info("Refreshing Steam library.")
         setStatus(.loadingLibrary)
         sync.message = .reading
-        let previous = (library: library, selection: selectedGame)
-        selectedGame = nil
-        library = []
 
         do {
             let snapshot = try await readLocal()
@@ -50,21 +53,16 @@ extension AppStore {
             diagnosticLogger.info("Loaded \(library.count) Steam library entries.")
             sync.message = .localLoaded
             clearMissingCollectionFilterIfNeeded()
-            selectedGame = previous.selection.flatMap { selection in library.first { $0.id == selection.id } }
             updateEligibilitySummary()
             previewSuggestion()
             completeLibrary()
         } catch is CancellationError {
             // Window/task cancellation is not a failed library and must not clear saved filters.
             diagnosticLogger.info("Steam library refresh cancelled.")
-            library = previous.library
-            selectedGame = previous.selection
             sync.message = .canceled
             updateEligibilitySummary()
         } catch {
             diagnosticLogger.error("Steam library refresh failed: \(error.localizedDescription)")
-            library = previous.library
-            selectedGame = previous.selection
             sync.message = .localOnly
             if library.isEmpty {
                 preferences.filters.requiredCollection = nil
@@ -102,6 +100,10 @@ extension AppStore {
         let known = Set(library.map(\.id))
         drawnCycle.formIntersection(known)
         searchIndex.retain(known)
+        // The open game shows what is new about it, or closes when it is gone.
+        if let selection = selectedGame {
+            selectedGame = library.first { $0.id == selection.id }
+        }
     }
 
     /// Nothing that one account decided or drew may show up in another one.
@@ -144,9 +146,6 @@ extension AppStore {
         switch update {
         case let .library(snapshot):
             accept(snapshot)
-            if let selection = selectedGame {
-                selectedGame = library.first { $0.id == selection.id }
-            }
             keepSelectionEligible()
             if showsEligibleCount {
                 showEligibleCount()
