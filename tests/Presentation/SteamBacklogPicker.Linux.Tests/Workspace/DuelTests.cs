@@ -106,6 +106,23 @@ public sealed class DuelTests
     }
 
     [Fact]
+    public async Task DuelResult_ShouldUseTheCurrentDataOfTheChampion()
+    {
+        using var fixture = await OpenAsync(Library(2));
+        var vm = fixture.ViewModel;
+        vm.StartDuelCommand.Execute(null);
+        // Names and installations can arrive while the player is still deciding.
+        await fixture.RefreshAsync(Library(2).Select(game => game with { Title = game.Title + " Remastered", InstallState = InstallState.Installed }).ToArray());
+
+        vm.ChooseDuelCommand.Execute("left");
+
+        vm.SelectedGame.Title.Should().Be(vm.DuelChampion!.Title).And.EndWith("Remastered");
+        vm.SelectedGame.CanLaunch.Should().BeTrue();
+        vm.StatusMessage.Should().EndWith("Remastered");
+        vm.History.Should().ContainSingle(row => row.Title.EndsWith("Remastered"));
+    }
+
+    [Fact]
     public async Task DuelResult_ShouldEndWithThePageWhileARunningDuelWaits()
     {
         using var fixture = await OpenAsync(Library(4));

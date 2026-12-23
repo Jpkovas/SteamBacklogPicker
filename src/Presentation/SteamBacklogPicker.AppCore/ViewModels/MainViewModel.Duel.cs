@@ -84,7 +84,7 @@ public sealed partial class MainViewModel
         _duelHistory.Push(duel);
         var next = duel.Choose(side);
         ShowDuel(next);
-        if (next.Champion is { } champion) CrownChampion(champion);
+        if (next.Champion is { } champion) CrownChampion(CurrentDataOf(champion));
     }
 
     private void CrownChampion(GameEntry champion)
@@ -138,9 +138,10 @@ public sealed partial class MainViewModel
         QuitDuelCommand.RaiseCanExecuteChanged();
     }
 
-    /// <summary>The bracket keeps the games it was created with. The card shows their current data.</summary>
-    private LibraryCardViewModel? DuelCardFor(GameEntry? game)
-        => game is null ? null : CardFor(_gamesById.GetValueOrDefault(game.Id, game));
+    private LibraryCardViewModel? DuelCardFor(GameEntry? game) => game is null ? null : CardFor(CurrentDataOf(game));
+
+    /// <summary>The bracket keeps the games it was created with, and the library can change in the meantime.</summary>
+    private GameEntry CurrentDataOf(GameEntry game) => _gamesById.GetValueOrDefault(game.Id, game);
 
     private void NotifyDuelPoolChanged()
     {
