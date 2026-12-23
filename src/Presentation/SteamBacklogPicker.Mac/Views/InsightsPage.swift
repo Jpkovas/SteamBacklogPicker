@@ -269,6 +269,7 @@ private struct GameRow: View {
         HStack(spacing: 12) {
             Text(title)
                 .lineLimit(1)
+                .help(title)
             Spacer(minLength: 0)
             Text(value)
                 .font(.system(size: 12))
@@ -277,7 +278,6 @@ private struct GameRow: View {
                 .fixedSize()
         }
         .font(.system(size: 13))
-        .help(title)
     }
 }
 

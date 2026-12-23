@@ -307,7 +307,6 @@ private struct DuelResult: View {
         .padding(28)
         .cardSurface()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { ScreenReader.announce(store.statusMessage) }
     }
 }
 

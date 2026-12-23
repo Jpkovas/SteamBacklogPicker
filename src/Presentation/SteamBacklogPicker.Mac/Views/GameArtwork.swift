@@ -6,7 +6,7 @@ enum ArtworkMetrics {
     static let headerRatio: CGFloat = 460 / 215
 }
 
-/// The first picture that loads, or the placeholder when none does.
+/// The first picture that loads, or the placeholder when none does. Screen readers skip the picture, because the title is always near it.
 struct GameArtwork<Placeholder: View>: View {
     let urls: [URL]
     @ViewBuilder let placeholder: () -> Placeholder
@@ -17,6 +17,7 @@ struct GameArtwork<Placeholder: View>: View {
             ArtworkCandidate(url: urls[currentIndex], onFailure: showNextCandidate)
                 // A view reports its failure when it appears, so each candidate has to be a new view.
                 .id(currentIndex)
+                .accessibilityHidden(true)
         } else {
             placeholder()
         }

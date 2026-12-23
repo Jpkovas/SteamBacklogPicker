@@ -39,6 +39,7 @@ struct ContentView: View {
                 endPoint: .bottomTrailing
             )
         )
+        .onChange(of: store.statusMessage) { ScreenReader.announce($0) }
     }
 
     /// The report ignores the filters, and a duel that started already has its games.
@@ -324,6 +325,14 @@ private struct CollectionMenu: View {
 private struct GameDetailView: View {
     @EnvironmentObject private var store: AppStore
 
+    private var title: String {
+        store.selectedGame?.title ?? store.text("GameDetails_NoSelectionTitle")
+    }
+
+    private var installationState: String {
+        store.selectedGame.map(store.installStateText) ?? store.text("GameDetails_InstallState_Unknown")
+    }
+
     var body: some View {
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 0) {
@@ -332,12 +341,13 @@ private struct GameDetailView: View {
                         Text(store.text("GameDetails_NextGameTitle"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
-                        Text(store.selectedGame?.title ?? store.text("GameDetails_NoSelectionTitle"))
+                        Text(title)
                             .font(.system(size: 34, weight: .bold))
                             .lineLimit(2)
                             .minimumScaleFactor(0.7)
                             .accessibilityIdentifier("GameDetails_SelectedTitle")
                             .accessibilityLabel(store.text("GameDetails_SelectedTitleAutomation"))
+                            .accessibilityValue(title)
                         if let summary = store.drawSummary {
                             Text(summary)
                                 .font(.system(size: 13))
@@ -375,12 +385,13 @@ private struct GameDetailView: View {
                 .padding(.top, 18)
 
                 HStack(spacing: 16) {
-                    Text(store.selectedGame.map(store.installStateText) ?? store.text("GameDetails_InstallState_Unknown"))
+                    Text(installationState)
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("GameDetails_InstallationStatus")
                         .accessibilityLabel(store.text("GameDetails_InstallationAutomation"))
+                        .accessibilityValue(installationState)
 
                     Spacer()
 
