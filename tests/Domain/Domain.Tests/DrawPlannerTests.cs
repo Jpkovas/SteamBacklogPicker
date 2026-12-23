@@ -105,7 +105,47 @@ public sealed class DrawPlannerTests
             DrawReasonKind.WantToPlay, DrawReasonKind.LongUntouched, DrawReasonKind.BarelyPlayed, DrawReasonKind.Acclaimed);
         reasons[1].Duration.Should().Be(TimeSpan.FromDays(800));
         reasons[2].Duration.Should().Be(TimeSpan.FromMinutes(90));
-        reasons[3].Percentage.Should().Be(96);
+        reasons[3].Score.Should().Be(96);
+    }
+
+    [Fact]
+    public void Explain_ShouldNotPassOffACriticsScoreAsPlayerReviews()
+    {
+        var game = new GameEntry { Metadata = new GameMetadata { ReviewPercentage = 55, ReviewScore = 5, MetacriticScore = 91 } };
+
+        DrawPlanner.Explain(new DrawCandidate(game), Now).Should().Equal(new DrawReason(DrawReasonKind.CriticsChoice, 91));
+    }
+
+    [Fact]
+    public void DailyPicks_ShouldStayStableDuringTheDayAndRotateAfterwards()
+    {
+        var library = Enumerable.Range(1, 200).Select(id => new DrawCandidate(new GameEntry { Id = GameIdentifier.ForSteam((uint)id), Title = $"Game {id}" })).ToArray();
+
+        var morning = DailyPicks.Choose(library, Now, 4);
+        var evening = DailyPicks.Choose(library.Reverse(), Now.AddHours(9), 4);
+        var tomorrow = DailyPicks.Choose(library, Now.AddDays(1), 4);
+
+        evening.Should().Equal(morning, "neither the hour nor the library order matters");
+        tomorrow.Should().NotEqual(morning);
+        DailyPicks.Choose(library.Except(morning.Take(1)), Now, 4).Take(3).Should().Equal(morning.Skip(1), "the remaining picks keep their place");
+        Enumerable.Range(0, 60).SelectMany(day => DailyPicks.Choose(library, Now.AddDays(day), 4)).Distinct().Should().HaveCountGreaterThan(120, "equal games should all get their turn");
+    }
+
+    [Fact]
+    public void DailyPicks_ShouldPreferGamesThatFitThePlayer()
+    {
+        var plain = Enumerable.Range(1, 300).Select(id => new DrawCandidate(new GameEntry { Id = GameIdentifier.ForSteam((uint)id) }));
+        var gems = Enumerable.Range(1001, 12).Select(id => new DrawCandidate(new GameEntry
+        {
+            Id = GameIdentifier.ForSteam((uint)id), Playtime = TimeSpan.Zero, Metadata = new GameMetadata { ReviewPercentage = 96, ReviewScore = 9 }
+        }, WantToPlay: true)).ToArray();
+        var library = plain.Concat(gems).ToArray();
+
+        var picks = Enumerable.Range(0, 30).SelectMany(day => DailyPicks.Choose(library, Now.AddDays(day), 4)).ToArray();
+
+        picks.Count(gems.Contains).Should().BeGreaterThan(100, "twelve wanted gems should dominate 300 unknown games");
+        DailyPicks.Choose(Array.Empty<DrawCandidate>(), Now, 4).Should().BeEmpty();
+        DailyPicks.Choose(library, Now, 0).Should().BeEmpty();
     }
 
     [Fact]

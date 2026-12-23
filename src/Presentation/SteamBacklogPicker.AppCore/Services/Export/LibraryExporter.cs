@@ -9,23 +9,30 @@ using System.Threading;
 using System.Threading.Tasks;
 using Domain;
 using SteamBacklogPicker.UI.Services.Library;
+using SteamBacklogPicker.UI.Services.Store;
 
 namespace SteamBacklogPicker.UI.Services.Export;
 
 /// <summary>
 /// Serializes the full known library (owned, family-shared, installed or not) in a stable,
-/// machine-friendly shape. Column and property names are part of the export contract.
+/// machine-friendly shape. Column and property names are part of the export contract, so new ones
+/// only go at the end. Genre and tag names are always in English, whatever the interface language.
 /// </summary>
 public static class LibraryExporter
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     public static readonly IReadOnlyList<string> CsvColumns = new[]
     {
         "steam_app_id", "store", "store_id", "title", "ownership", "install_state", "category",
         "backlog_status", "size_on_disk_bytes", "last_played_utc", "deck_compatibility",
         "platforms", "collections", "store_category_ids",
+        "playtime_minutes", "playtime_two_weeks_minutes", "achievements_unlocked", "achievements_total",
+        "genres", "tags", "review_percentage", "metacritic_score", "release_date", "developer",
+        "controller_support", "languages",
     };
+
+    private const string NameLanguage = "en";
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -57,6 +64,7 @@ public static class LibraryExporter
         foreach (var game in games)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var metadata = game.Metadata;
             var fields = new[]
             {
                 game.SteamAppId?.ToString(CultureInfo.InvariantCulture) ?? "",
@@ -73,6 +81,18 @@ public static class LibraryExporter
                 string.Join('|', Platforms(game)),
                 string.Join('|', Collections(game)),
                 string.Join('|', (game.StoreCategoryIds ?? Array.Empty<int>()).Select(id => id.ToString(CultureInfo.InvariantCulture))),
+                Text(Minutes(game.Playtime)),
+                Text(Minutes(game.RecentPlaytime)),
+                Text(game.Achievements?.Unlocked),
+                Text(game.Achievements?.Total),
+                string.Join('|', Genres(game)),
+                string.Join('|', StoreTags(game)),
+                Text(metadata.ReviewPercentage),
+                Text(metadata.MetacriticScore),
+                ReleaseDate(game) ?? "",
+                metadata.Developer ?? "",
+                metadata.ControllerSupport.ToString(),
+                string.Join('|', metadata.Languages),
             };
             await writer.WriteLineAsync(string.Join(',', fields.Select(EscapeCsv))).ConfigureAwait(false);
         }
@@ -116,6 +136,19 @@ public static class LibraryExporter
             json.WriteStartArray("storeCategoryIds");
             foreach (var id in game.StoreCategoryIds ?? Array.Empty<int>()) json.WriteNumberValue(id);
             json.WriteEndArray();
+            var metadata = game.Metadata;
+            WriteNumber(json, "playtimeMinutes", Minutes(game.Playtime));
+            WriteNumber(json, "playtimeTwoWeeksMinutes", Minutes(game.RecentPlaytime));
+            WriteNumber(json, "achievementsUnlocked", game.Achievements?.Unlocked);
+            WriteNumber(json, "achievementsTotal", game.Achievements?.Total);
+            WriteStringArray(json, "genres", Genres(game));
+            WriteStringArray(json, "tags", StoreTags(game));
+            WriteNumber(json, "reviewPercentage", metadata.ReviewPercentage);
+            WriteNumber(json, "metacriticScore", metadata.MetacriticScore);
+            json.WriteString("releaseDate", ReleaseDate(game));
+            json.WriteString("developer", metadata.Developer);
+            json.WriteString("controllerSupport", metadata.ControllerSupport.ToString());
+            WriteStringArray(json, "languages", metadata.Languages);
             json.WriteEndObject();
         }
 
@@ -130,6 +163,26 @@ public static class LibraryExporter
         foreach (var value in values) json.WriteStringValue(value);
         json.WriteEndArray();
     }
+
+    private static void WriteNumber(Utf8JsonWriter json, string name, int? value)
+    {
+        if (value is { } number) json.WriteNumber(name, number);
+        else json.WriteNull(name);
+    }
+
+    private static string Text(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
+
+    private static int? Minutes(TimeSpan? playtime) => playtime is { } value ? (int)value.TotalMinutes : null;
+
+    private static string? ReleaseDate(GameEntry game)
+        => game.Metadata.ReleaseDate?.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    // An identifier newer than this version still says more than a missing value.
+    private static IEnumerable<string> Genres(GameEntry game)
+        => game.Metadata.GenreIds.Select(id => StoreVocabulary.Default.GenreName(id, NameLanguage) ?? Text(id));
+
+    private static IEnumerable<string> StoreTags(GameEntry game)
+        => game.Metadata.StoreTagIds.Select(id => StoreVocabulary.Default.TagName(id, NameLanguage) ?? Text(id));
 
     private static IEnumerable<string> Platforms(GameEntry game)
         => (game.SupportedPlatforms ?? Array.Empty<SteamPlatform>()).Select(platform => platform.ToString());

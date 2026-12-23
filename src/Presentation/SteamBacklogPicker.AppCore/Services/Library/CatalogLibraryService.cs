@@ -3,6 +3,7 @@ using System.Text.Json;
 using Domain;
 using SteamCatalog;
 using SteamClientAdapter;
+using SteamBacklogPicker.UI.Services.Localization;
 
 namespace SteamBacklogPicker.UI.Services.Library;
 
@@ -482,7 +483,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             previous = _activeRun;
-            run = new SynchronizationRun(++_generation, token, _language, SteamLanguage(_language), _networkEnabled);
+            run = new SynchronizationRun(++_generation, token, _language, SteamLanguages.FromInterface(_language), _networkEnabled);
             _activeRun = run;
             _status = _status with { Generation = _generation, IsBusy = false, QrChallengeUrl = null };
         }
@@ -578,12 +579,6 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
     }
     private string EffectiveAccount(string? localAccount = null)
         => _family.CurrentIdentity?.SteamId.ToString(CultureInfo.InvariantCulture) ?? localAccount ?? ReadLocalAccount();
-    private static string SteamLanguage(string language) => language.ToLowerInvariant() switch
-    {
-        "pt" or "pt-br" or "brazilian" => "brazilian", "pt-pt" or "portuguese" => "portuguese",
-        "es" or "es-es" or "spanish" => "spanish", "de" or "de-de" or "german" => "german",
-        "fr" or "fr-fr" or "french" => "french", _ => "english"
-    };
     private static string Text(string language, string pt, string en)
         => language.StartsWith("pt", StringComparison.OrdinalIgnoreCase) || language == "brazilian" ? pt : en;
     private static ProductCategory Category(string? value, ProductCategory fallback) => value?.ToLowerInvariant() switch

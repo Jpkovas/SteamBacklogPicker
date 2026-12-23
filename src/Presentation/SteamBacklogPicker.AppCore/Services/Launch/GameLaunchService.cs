@@ -52,7 +52,11 @@ public sealed class GameLaunchService : IGameLaunchService
             ? GameLaunchAction.Supported($"steam://install/{appId.Value}")
             : GameLaunchAction.Unsupported(_localizationService.GetString(SteamAlreadyInstalledKey));
 
-        return new GameLaunchOptions(launchAction, installAction);
+        return new GameLaunchOptions(
+            launchAction,
+            installAction,
+            GameLaunchAction.Supported($"steam://store/{appId.Value}"),
+            GameLaunchAction.Supported($"steam://nav/games/details/{appId.Value}"));
     }
 
     private GameLaunchOptions BuildUnknownOptions()

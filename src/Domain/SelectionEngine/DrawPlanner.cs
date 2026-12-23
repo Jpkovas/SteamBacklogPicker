@@ -14,10 +14,13 @@ public enum DrawReasonKind
     Acclaimed = 6,
     WellReviewed = 7,
     QuickSession = 8,
+    /// <summary>Acclaimed by the press rather than by the players.</summary>
+    CriticsChoice = 9,
 }
 
 /// <summary>A fact that explains a pick. The presentation layer turns it into words.</summary>
-public sealed record class DrawReason(DrawReasonKind Kind, int? Percentage = null, TimeSpan? Duration = null);
+/// <param name="Score">Share of positive reviews, or the Metacritic score for <see cref="DrawReasonKind.CriticsChoice"/>.</param>
+public sealed record class DrawReason(DrawReasonKind Kind, int? Score = null, TimeSpan? Duration = null);
 
 /// <summary>
 /// Decides who enters a draw, how much each game weighs and why it makes sense.
@@ -165,7 +168,8 @@ public static class DrawPlanner
                 reasons.Add(new DrawReason(DrawReasonKind.BarelyPlayed, Duration: playtime));
         }
 
-        if (IsAcclaimed(game)) reasons.Add(new DrawReason(DrawReasonKind.Acclaimed, game.Metadata.ReviewPercentage ?? game.Metadata.MetacriticScore));
+        if (IsAcclaimedByPlayers(game.Metadata)) reasons.Add(new DrawReason(DrawReasonKind.Acclaimed, game.Metadata.ReviewPercentage));
+        else if (IsAcclaimedByCritics(game.Metadata)) reasons.Add(new DrawReason(DrawReasonKind.CriticsChoice, game.Metadata.MetacriticScore));
         else if (game.Metadata.ReviewPercentage is >= WellReviewedPercentage and var share)
             reasons.Add(new DrawReason(DrawReasonKind.WellReviewed, share));
         if (FitsQuickSession(game)) reasons.Add(new DrawReason(DrawReasonKind.QuickSession));
@@ -175,12 +179,7 @@ public static class DrawPlanner
     public static bool IsAcclaimed(GameEntry game)
     {
         ArgumentNullException.ThrowIfNull(game);
-        var metadata = game.Metadata;
-        if (metadata.MetacriticScore >= AcclaimedMetacriticScore) return true;
-        if (metadata.ReviewScore is { } score)
-            return score >= OverwhelminglyPositiveReviewScore
-                || (score >= VeryPositiveReviewScore && metadata.ReviewPercentage >= AcclaimedReviewPercentage);
-        return metadata.ReviewPercentage >= AcclaimedReviewPercentage;
+        return IsAcclaimedByPlayers(game.Metadata) || IsAcclaimedByCritics(game.Metadata);
     }
 
     /// <summary>A guess from store genres and tags, since Steam does not publish session length.</summary>
@@ -191,6 +190,16 @@ public static class DrawPlanner
         if (tags.Any(LongCommitmentTags.Contains)) return false;
         return tags.Any(QuickSessionTags.Contains)
             || game.Metadata.GenreIds.Any(genre => genre is CasualGenreId or RacingGenreId or SportsGenreId);
+    }
+
+    private static bool IsAcclaimedByCritics(GameMetadata metadata) => metadata.MetacriticScore >= AcclaimedMetacriticScore;
+
+    private static bool IsAcclaimedByPlayers(GameMetadata metadata)
+    {
+        if (metadata.ReviewScore is { } score)
+            return score >= OverwhelminglyPositiveReviewScore
+                || (score >= VeryPositiveReviewScore && metadata.ReviewPercentage >= AcclaimedReviewPercentage);
+        return metadata.ReviewPercentage >= AcclaimedReviewPercentage;
     }
 
     private static bool IsSecondChance(DrawCandidate candidate, DateTimeOffset now)

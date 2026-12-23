@@ -47,6 +47,9 @@ public sealed class DuelBracket
 
     public GameEntry? Champion => IsFinished ? _contenders[0] : null;
 
+    /// <summary>Everyone who can still win.</summary>
+    public IEnumerable<GameEntry> Contenders => _winners.Concat(_contenders.Skip(_winners.Count * 2));
+
     public GameEntry? Left => IsFinished ? null : _contenders[_winners.Count * 2];
 
     public GameEntry? Right => IsFinished ? null : _contenders[(_winners.Count * 2) + 1];

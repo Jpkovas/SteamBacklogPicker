@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Domain;
+using Domain.Selection;
+using FluentAssertions;
+using SteamBacklogPicker.UI.Services.GameArt;
+using SteamBacklogPicker.UI.Services.Launch;
+using SteamBacklogPicker.UI.Services.Library;
+using SteamBacklogPicker.UI.Services.Localization;
+using SteamBacklogPicker.UI.Services.Notifications;
+using SteamBacklogPicker.UI.Services.Preferences;
+using SteamBacklogPicker.UI.ViewModels;
+
+namespace SteamBacklogPicker.Linux.Tests.Workspace;
+
+/// <summary>The shared workspace with real services, a fixed clock and no screen.</summary>
+internal sealed class WorkspaceFixture : IDisposable
+{
+    public static readonly DateTimeOffset Now = new(2026, 12, 20, 15, 0, 0, TimeSpan.Zero);
+
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "sbp-workspace-" + Guid.NewGuid().ToString("N"));
+
+    public WorkspaceFixture(params GameEntry[] games) : this(games, "en-US", null)
+    {
+    }
+
+    public WorkspaceFixture(IReadOnlyList<GameEntry> games, string language, UserPreferencesStore? preferences)
+    {
+        Directory.CreateDirectory(_directory);
+        Library = new FakeLibrary { Games = games };
+        Engine = new SelectionEngine(Path.Combine(_directory, "settings.json"), () => Now);
+        Preferences = preferences ?? new UserPreferencesStore();
+        Localization.SetLanguage(language);
+        ViewModel = new MainViewModel(Engine, Library, new NoArtwork(), Toasts, Localization, new GameLaunchService(Localization),
+            info => { StartedUris.Add(info.FileName); return null; }, Backlog, userPreferences: Preferences, timeProvider: Clock);
+    }
+
+    public FakeLibrary Library { get; }
+
+    public SelectionEngine Engine { get; }
+
+    public BacklogStore Backlog { get; } = new();
+
+    public UserPreferencesStore Preferences { get; }
+
+    public LocalizationService Localization { get; } = new();
+
+    public FixedClock Clock { get; } = new(Now);
+
+    public RecordedToasts Toasts { get; } = new();
+
+    public List<string> StartedUris { get; } = new();
+
+    public MainViewModel ViewModel { get; }
+
+    public static async Task<WorkspaceFixture> OpenAsync(params GameEntry[] games)
+    {
+        var fixture = new WorkspaceFixture(games);
+        await fixture.ViewModel.InitializeAsync();
+        return fixture;
+    }
+
+    public static GameEntry Game(
+        uint id,
+        string title,
+        int? minutes = null,
+        int? idleDays = null,
+        int? reviews = null,
+        int[]? genres = null,
+        int[]? tags = null,
+        string? developer = null,
+        long? size = null,
+        InstallState state = InstallState.Available,
+        ProductCategory category = ProductCategory.Game) => new()
+    {
+        Id = GameIdentifier.ForSteam(id),
+        Title = title,
+        OwnershipType = OwnershipType.Owned,
+        InstallState = state,
+        ProductCategory = category,
+        SizeOnDisk = size,
+        Playtime = minutes is { } played ? TimeSpan.FromMinutes(played) : null,
+        LastPlayed = idleDays is { } days ? Now.AddDays(-days) : null,
+        Metadata = new GameMetadata
+        {
+            GenreIds = genres ?? Array.Empty<int>(),
+            StoreTagIds = tags ?? Array.Empty<int>(),
+            ReviewPercentage = reviews,
+            Developer = developer,
+        },
+    };
+
+    public LibraryCardViewModel Card(uint id) => ViewModel.VisibleGames.Single(card => card.AppId == id);
+
+    public string[] Titles() => ViewModel.VisibleGames.Select(card => card.Title).ToArray();
+
+    public DrawModeViewModel Mode(DrawMode mode) => ViewModel.DrawModes.Single(option => option.Mode == mode);
+
+    public async Task DrawAsync()
+    {
+        ViewModel.DrawCommand.CanExecute(null).Should().BeTrue();
+        ViewModel.DrawCommand.Execute(null);
+        await WaitUntilAsync(() => !ViewModel.IsDrawing);
+    }
+
+    /// <summary>Replaces the library and waits for the whole update, not just for the first notification.</summary>
+    public async Task RefreshAsync(params GameEntry[] games)
+    {
+        Library.Games = games;
+        ViewModel.RefreshCommand.Execute(null);
+        await WaitUntilAsync(() => !ViewModel.IsRefreshing);
+    }
+
+    public async Task ChangeLanguageAsync(string language)
+    {
+        // A new language also reloads the library, because Steam names games per language.
+        ViewModel.ChangeLanguageCommand.Execute(language);
+        await WaitUntilAsync(() => !ViewModel.IsRefreshing);
+    }
+
+    public static async Task WaitUntilAsync(Func<bool> completed)
+    {
+        var timeout = Stopwatch.StartNew();
+        while (!completed() && timeout.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(5);
+        completed().Should().BeTrue("the operation should finish within the test deadline");
+    }
+
+    /// <summary>Puts a directory where the engine keeps its file, so every later save fails.</summary>
+    public void BlockSettingsFile()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        File.Delete(path);
+        Directory.CreateDirectory(Path.Combine(path, "occupied"));
+    }
+
+    public void Dispose()
+    {
+        ViewModel.Dispose();
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    internal sealed class FakeLibrary : IGameLibraryService
+    {
+        public IReadOnlyList<GameEntry> Games { get; set; } = Array.Empty<GameEntry>();
+
+        public Task<IReadOnlyList<GameEntry>> GetLibraryAsync(CancellationToken cancellationToken = default) => Task.FromResult(Games);
+    }
+
+    internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Current { get; set; } = now;
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+        public override DateTimeOffset GetUtcNow() => Current;
+    }
+
+    internal sealed class RecordedToasts : IToastNotificationService
+    {
+        public List<string> Titles { get; } = new();
+
+        public void ShowGameSelected(GameEntry game, string? coverImagePath) => Titles.Add(game.Title);
+    }
+
+    private sealed class NoArtwork : IGameArtLocator
+    {
+        public string? FindHeroImage(GameEntry game) => null;
+    }
+}

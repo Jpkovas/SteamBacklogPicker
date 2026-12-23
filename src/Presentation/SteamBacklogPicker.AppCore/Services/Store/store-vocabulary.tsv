@@ -1,0 +1,442 @@
+# Names of Steam store genres and community tags: kind, identifier, English, Brazilian Portuguese.
+genre	1	Action	Ação
+genre	2	Strategy	Estratégia
+genre	3	RPG	RPG
+genre	4	Casual	Casual
+genre	9	Racing	Corrida
+genre	18	Sports	Esportes
+genre	23	Indie	Indie
+genre	25	Adventure	Aventura
+genre	28	Simulation	Simulação
+genre	29	Massively Multiplayer	Multijogador Massivo
+genre	37	Free To Play	Gratuitos para Jogar
+genre	70	Early Access	Acesso Antecipado
+tag	9	Strategy	Estratégia
+tag	19	Action	Ação
+tag	21	Adventure	Aventura
+tag	84	Design & Illustration	Design e Ilustração
+tag	87	Utilities	Utilitários
+tag	113	Free to Play	Gratuito para Jogar
+tag	122	RPG	RPG
+tag	128	Massively Multiplayer	Multijogador Massivo
+tag	492	Indie	Indie
+tag	493	Early Access	Acesso Antecipado
+tag	597	Casual	Casual
+tag	599	Simulation	Simulação
+tag	699	Racing	Corrida
+tag	701	Sports	Esportes
+tag	784	Video Production	Produção de Vídeo
+tag	809	Photo Editing	Edição de Fotos
+tag	872	Animation & Modeling	Animação e Modelagem
+tag	1027	Audio Production	Produção de Áudio
+tag	1036	Education	Educativo
+tag	1445	Software Training	Software de Treinamento
+tag	1616	Trains	Trens
+tag	1621	Music	Música
+tag	1625	Platformer	Plataforma
+tag	1628	Metroidvania	Metroidvania
+tag	1637	Dogs	Cachorros
+tag	1643	Building	Construção
+tag	1644	Driving	Direção
+tag	1645	Tower Defense	Defesa de Torres
+tag	1646	Hack and Slash	Hack and Slash
+tag	1647	Western	Velho Oeste
+tag	1651	Satire	Sátira
+tag	1654	Relaxing	Relaxante
+tag	1659	Zombies	Zumbis
+tag	1662	Survival	Sobrevivência
+tag	1663	FPS	Tiro em Primeira Pessoa (FPS)
+tag	1664	Puzzle	Quebra-Cabeça
+tag	1665	Match 3	Combinar 3
+tag	1666	Card Game	Cartas
+tag	1667	Horror	Terror
+tag	1669	Moddable	Compatível com Mods
+tag	1670	4X	4X
+tag	1671	Superhero	Super-Heróis
+tag	1673	Aliens	Alienígenas
+tag	1674	Typing	Digitação
+tag	1676	RTS	Estratégia em Tempo Real (RTS)
+tag	1677	Turn-Based	Em Turnos
+tag	1678	War	Guerra
+tag	1680	Heist	Assalto
+tag	1681	Pirates	Piratas
+tag	1684	Fantasy	Fantasia
+tag	1685	Co-op	Cooperativo
+tag	1687	Stealth	Furtivo
+tag	1688	Ninja	Ninja
+tag	1693	Classic	Clássico
+tag	1695	Open World	Mundo Aberto
+tag	1697	Third Person	Terceira Pessoa
+tag	1698	Point & Click	Apontar e Clicar
+tag	1702	Crafting	Fabricação
+tag	1708	Tactical	Tático
+tag	1710	Surreal	Surrealista
+tag	1714	Psychedelic	Psicodélico
+tag	1716	Roguelike	Roguelike
+tag	1717	Hex Grid	Grade Hexagonal
+tag	1718	MOBA	MOBA
+tag	1719	Comedy	Comédia
+tag	1720	Dungeon Crawler	Explorador de Calabouços
+tag	1721	Psychological Horror	Terror Psicológico
+tag	1723	Action RTS	Estratégia em Tempo Real com Ação
+tag	1730	Sokoban	Sokoban
+tag	1732	Voxel	Voxel
+tag	1734	Fast-Paced	Ritmo Rápido
+tag	1738	Hidden Object	Objetos Ocultos
+tag	1741	Turn-Based Strategy	Estratégia em Turnos
+tag	1742	Story Rich	Boa Trama
+tag	1743	Fighting	Luta
+tag	1746	Basketball	Basquete
+tag	1751	Comic Book	História em Quadrinhos
+tag	1752	Rhythm	Ritmo
+tag	1753	Skateboarding	Skate
+tag	1754	MMORPG	MMORPG
+tag	1755	Space	Espacial
+tag	1756	Great Soundtrack	Trilha Sonora Boa
+tag	1759	Perma Death	Morte Permanente
+tag	1770	Board Game	Jogo de Tabuleiro
+tag	1773	Arcade	Arcade
+tag	1774	Shooter	Tiro
+tag	1775	PvP	Jogador x Jogador (PvP)
+tag	1776	Espionage	Espionagem
+tag	1777	Steampunk	Steampunk
+tag	3796	Based On A Novel	Baseado em um Romance
+tag	3798	Side Scroller	Câmera Lateral
+tag	3799	Visual Novel	Romance Visual
+tag	3810	Sandbox	Faça o que Quiser
+tag	3813	Real Time Tactics	Tática em Tempo Real
+tag	3814	Third-Person Shooter	Tiro em Terceira Pessoa
+tag	3834	Exploration	Exploração
+tag	3835	Post-apocalyptic	Pós-Apocalíptico
+tag	3839	First-Person	Primeira Pessoa
+tag	3841	Local Co-Op	Cooperativo Local
+tag	3843	Online Co-Op	Cooperativo On-line
+tag	3854	Lore-Rich	Enredo Rico
+tag	3859	Multiplayer	Multijogador
+tag	3871	2D	2D
+tag	3877	Precision Platformer	Plataforma de Precisão
+tag	3878	Competitive	Competitivo
+tag	3916	Old School	Velha-Guarda
+tag	3920	Cooking	Culinária
+tag	3934	Immersive	Imersivo
+tag	3942	Sci-fi	Ficção Científica
+tag	3952	Gothic	Gótico
+tag	3955	Character Action Game	Jogo de Ação Focado em Personagem
+tag	3959	Roguelite	Roguelite
+tag	3964	Pixel Graphics	Gráficos Pixelados
+tag	3965	Epic	Épico
+tag	3968	Physics	Física
+tag	3978	Survival Horror	Terror de Sobrevivência
+tag	3987	Historical	Histórico
+tag	3993	Combat	Combate
+tag	4004	Retro	Retrô
+tag	4026	Difficult	Impiedoso
+tag	4036	Parkour	Parkour
+tag	4046	Dragons	Dragões
+tag	4057	Magic	Mágica
+tag	4064	Thriller	Thriller
+tag	4085	Anime	Anime
+tag	4094	Minimalist	Minimalista
+tag	4102	Combat Racing	Corrida com Combate
+tag	4106	Action-Adventure	Ação / Aventura
+tag	4115	Cyberpunk	Cyberpunk
+tag	4136	Funny	Engraçado
+tag	4137	Transhumanism	Transumanismo
+tag	4145	Cinematic	Cinematográfico
+tag	4150	World War II	Segunda Guerra Mundial
+tag	4155	Class-Based	Baseado em Classes
+tag	4158	Beat 'em up	Porradaria
+tag	4161	Real-Time	Tempo Real
+tag	4166	Atmospheric	Atmosférico
+tag	4168	Military	Militar
+tag	4172	Medieval	Medieval
+tag	4175	Realistic	Realístico
+tag	4182	Singleplayer	Um Jogador
+tag	4184	Chess	Xadrez
+tag	4190	Addictive	Viciante
+tag	4191	3D	3D
+tag	4195	Cartoony	Cartunizado
+tag	4202	Trading	Troca
+tag	4231	Action RPG	RPG de Ação
+tag	4234	Short	Curta-Metragem
+tag	4236	Loot	Saques
+tag	4242	Episodic	Episódico
+tag	4252	Stylized	Estilizado
+tag	4255	Shoot 'Em Up	Mandando Bala
+tag	4291	Spaceships	Naves Espaciais
+tag	4295	Futuristic	Futurista
+tag	4305	Colorful	Colorido
+tag	4325	Turn-Based Combat	Combate em Turnos
+tag	4328	City Builder	Construção de Cidades
+tag	4342	Dark	Sombrio
+tag	4345	Gore	Violência Detalhada
+tag	4364	Grand Strategy	Grande Estratégia
+tag	4400	Abstract	Abstrato
+tag	4434	JRPG	JRPG
+tag	4474	CRPG	CRPG
+tag	4486	Choose Your Own Adventure	Escolha a sua Aventura
+tag	4508	Co-op Campaign	Campanha Cooperativa
+tag	4520	Farming	Rural
+tag	4535	Dwarves	Anões
+tag	4559	Quick-Time Events	Eventos Rápidos
+tag	4562	Cartoon	Desenho Animado
+tag	4598	Alternate History	História Alternativa
+tag	4604	Dark Fantasy	Fantasia Sombria
+tag	4608	Swordplay	Espada
+tag	4637	Top-Down Shooter	SHMUP com Visão Superior
+tag	4667	Violent	Violento
+tag	4684	Wargame	Jogo de Guerra
+tag	4695	Economy	Economia
+tag	4711	Replay Value	Alta Rejogabilidade
+tag	4726	Cute	Fofo
+tag	4736	2D Fighter	Luta 2D
+tag	4747	Character Customization	Personalização de Personagem
+tag	4758	Twin Stick Shooter	Controle com Alavanca Dupla
+tag	4777	Spectacle fighter	Luta Espetacular
+tag	4791	Top-Down	Visão Superior
+tag	4821	Mechs	Mechas
+tag	4835	6DOF	Seis Graus de Liberdade
+tag	4840	4 Player Local	Local para 4 Jogadores
+tag	4845	Capitalism	Capitalismo
+tag	4852	Billiards	Sinuca
+tag	4878	Parody	Paródia
+tag	4885	Bullet Hell	Inferno de Balas
+tag	4947	Romance	Romance
+tag	4975	2.5D	2,5D
+tag	4994	Naval Combat	Combate Naval
+tag	5030	Dystopian	Distópico
+tag	5055	eSports	eSports
+tag	5125	Procedural Generation	Geração Procedural
+tag	5154	Score Attack	Pontos, Pontos, Pontos!
+tag	5160	Dinosaurs	Dinossauros
+tag	5179	Cold War	Guerra Fria
+tag	5186	Psychological	Psicológico
+tag	5230	Sequel	Sequência
+tag	5300	God Game	Jogo de Divindade
+tag	5348	Mod	Mod
+tag	5350	Family Friendly	Para Toda a Família
+tag	5363	Destruction	Destruição
+tag	5372	Conspiracy	Conspiração
+tag	5379	2D Platformer	Plataforma 2D
+tag	5382	World War I	Primeira Guerra Mundial
+tag	5390	Time Attack	Corrida Contra o Tempo
+tag	5395	3D Platformer	Plataforma 3D
+tag	5407	Benchmark	Teste de Desempenho
+tag	5411	Beautiful	Bonito
+tag	5432	Programming	Programação
+tag	5502	Hacking	Hacker
+tag	5537	Puzzle Platformer	Plataforma com Quebra-Cabeça
+tag	5547	Arena Shooter	Tiro em Arena
+tag	5608	Emotional	Comovente
+tag	5613	Detective	Detetive
+tag	5652	Collectathon	Colete Tudo
+tag	5673	Modern	Moderno
+tag	5708	Remake	Remake
+tag	5711	Team-Based	Baseado em Equipes
+tag	5716	Mystery	Mistério
+tag	5727	Baseball	Beisebol
+tag	5752	Robots	Robôs
+tag	5765	Gun Customization	Personalização de Armas
+tag	5794	Science	Ciência
+tag	5796	Bullet Time	Parar o Tempo
+tag	5851	Isometric	Isométrico
+tag	5900	Walking Simulator	Simulador de Caminhada
+tag	5914	Tennis	Tênis
+tag	5923	Dark Humor	Humor Ácido
+tag	5941	Reboot	Remontagem
+tag	5981	Mining	Mineração
+tag	6041	Horses	Cavalos
+tag	6052	Noir	Noir
+tag	6054	Elves	Elfos
+tag	6129	Logic	Lógica
+tag	6214	Birds	Aves
+tag	6276	Inventory Management	Gerenciamento de Inventário
+tag	6310	Diplomacy	Diplomacia
+tag	6378	Crime	Crime
+tag	6426	Choices Matter	Você Decide
+tag	6506	3D Fighter	Luta 3D
+tag	6621	Pinball	Pinball
+tag	6625	Time Manipulation	Manipulação de Tempo
+tag	6650	Nudity	Nudez
+tag	6691	1990's	Anos 90
+tag	6702	Mars	Marte
+tag	6730	PvE	Jogador X Ambiente (PvE)
+tag	6815	Hand-drawn	Desenhado à Mão
+tag	6835	Poker	Pôquer
+tag	6869	Nonlinear	Não Linear
+tag	6910	Naval	Naval
+tag	6915	Martial Arts	Artes Marciais
+tag	6948	Rome	Roma
+tag	6971	Multiple Endings	Vários Finais
+tag	7038	Golf	Golfe
+tag	7107	Real-Time with Pause	Tempo Real com Pausa
+tag	7108	Party	Em Grupos
+tag	7178	Party Game	Reúna a Galera
+tag	7208	Female Protagonist	Protagonista Mulher
+tag	7250	Linear	Linear
+tag	7309	Skiing	Esqui
+tag	7328	Bowling	Boliche
+tag	7332	Base Building	Construção de Bases
+tag	7368	Local Multiplayer	Multijogador Local
+tag	7423	Sniper	Franco-Atirador
+tag	7432	Lovecraftian	Lovecraftiano
+tag	7481	Controller	Controle
+tag	7556	Dice	Dados
+tag	7569	Grid-Based Movement	Movimento em Grade
+tag	7622	Offroad	Estrada de Terra
+tag	7702	Narrative	Narrativa
+tag	7743	1980s	Anos 80
+tag	7926	Artificial Intelligence	Inteligência Artificial
+tag	7948	Soundtrack	Trilha Sonora
+tag	8013	Software	Software
+tag	8075	TrackIR	TrackIR
+tag	8093	Minigames	Minijogos
+tag	8122	Level Editor	Editor de Níveis
+tag	8253	Music-Based Procedural Generation	Musical Procedural
+tag	8369	Investigation	Investigação
+tag	8666	Runner	Corredor
+tag	8945	Resource Management	Gerenciamento de Recursos
+tag	9130	Hentai	Hentai
+tag	9157	Underwater	Subaquático
+tag	9204	Immersive Sim	Simulador Imersivo
+tag	9271	Trading Card Game	Jogo de Cartas
+tag	9541	Demons	Demônios
+tag	9551	Dating Sim	Simulador de Encontros
+tag	9564	Hunting	Caça
+tag	9592	Dynamic Narration	Narração Dinâmica
+tag	9626	Animals	Animais
+tag	9803	Snow	Neve
+tag	10235	Life Sim	Simulador de Vida Real
+tag	10383	Transportation	Transportes
+tag	10397	Memes	Memes
+tag	10437	Trivia	Perguntas e Respostas
+tag	10617	Samurai	Samurai
+tag	10679	Time Travel	Viagem no Tempo
+tag	10695	Party-Based RPG	RPG de Grupos
+tag	10808	Supernatural	Sobrenatural
+tag	10816	Split Screen	Tela Dividida
+tag	11014	Interactive Fiction	Ficção Interativa
+tag	11095	Boss Rush	Duelo contra Chefões
+tag	11104	Vehicular Combat	Combate com Veículos
+tag	11123	Mouse Only	Só Mouse
+tag	11333	Villain Protagonist	Protagonista Vilão
+tag	11634	Vikings	Vikings
+tag	12057	Tutorial	Tutorial
+tag	12095	Sexual Content	Conteúdo Sexual
+tag	12190	Boxing	Boxe
+tag	12472	Management	Gerenciamento
+tag	12686	Vampires	Vampiros
+tag	13070	Solitaire	Solitário
+tag	13276	Tanks	Tanques
+tag	13382	Archery	Arco e Flecha
+tag	13577	Sailing	Navegação
+tag	13782	Experimental	Experimental
+tag	13906	Game Development	Desenvolvimento de Jogos
+tag	14139	Turn-Based Tactics	Tática por Turnos
+tag	14720	Nostalgia	Nostalgia
+tag	14906	Intentionally Awkward Controls	Controles Intencionalmente Bizarros
+tag	15045	Flight	Voo
+tag	15277	Philosophical	Filosófico
+tag	15564	Fishing	Pesca
+tag	15868	Motocross	Motocross
+tag	15954	Silent Protagonist	Protagonista Mudo
+tag	16094	Mythology	Mitologia
+tag	16250	Gambling	Jogos de Azar
+tag	16598	Space Sim	Simulador Espacial
+tag	16689	Time Management	Gerenciamento de Tempo
+tag	17015	Werewolves	Lobisomens
+tag	17305	Strategy RPG	RPG de Estratégia
+tag	17337	Lemmings	Lemmings
+tag	17389	Tabletop	Jogo de Mesa
+tag	17770	Asynchronous Multiplayer	Multijogador Assíncrono
+tag	17894	Cats	Gatos
+tag	18594	FMV	FMV
+tag	19568	Cycling	Ciclismo
+tag	19780	Submarine	Submarino
+tag	19995	Dark Comedy	Humor Pesado
+tag	20486	Wolves	Lobos
+tag	21006	Underground	Subterrâneo
+tag	21635	Language Learning	Aprendizado de Idiomas
+tag	21725	Tactical RPG	RPG Tático
+tag	21978	VR	RV
+tag	22602	Agriculture	Agricultura
+tag	22955	Mini Golf	Minigolfe
+tag	23491	Cleaning	Limpeza
+tag	24003	Word Game	Jogo de Palavras
+tag	25085	Touch-Friendly	Controle por Toque
+tag	25959	Wuxia	Wuxia
+tag	26921	Political Sim	Simulador Político
+tag	27758	Voice Control	Controle por Voz
+tag	28444	Snowboarding	Snowboard
+tag	29482	Souls-like	Soulslike
+tag	30358	Nature	Natureza
+tag	31275	Text-Based	Baseado em Texto
+tag	31579	Otome	Otome
+tag	32322	Deckbuilding	Montagem de Decks
+tag	33572	Mahjong	Mahjong
+tag	35079	Job Simulator	Simulador de Emprego
+tag	37376	Falling Blocks	Blocos que Caem
+tag	42089	Jump Scare	Jump Scare
+tag	42152	Dialogue Heavy	Rico em Diálogos
+tag	42804	Action Roguelike	Roguelike de Ação
+tag	44868	LGBTQ+	LGBTQIA+
+tag	46348	Zoo	Zoológico
+tag	47827	Wrestling	Luta Livre
+tag	49213	Rugby	Rugby
+tag	52406	Cult	Cultos
+tag	56690	On-Rails Shooter	Tiro sobre Trilhos
+tag	61357	Electronic Music	Música Eletrônica
+tag	71389	Spelling	Soletração
+tag	87918	Farming Sim	Simulador Rural
+tag	91114	Shop Keeper	Gerenciamento de Lojas
+tag	96359	Skating	Patinação (e Skate)
+tag	97070	Assassins	Assassinos
+tag	97376	Cozy	Aconchegante
+tag	117648	8-bit Music	Música Estilo 8 Bits
+tag	123332	Bikes	Bicicletas (e Motocicletas)
+tag	129761	ATV	ATV
+tag	150626	Gaming	Jogos
+tag	158638	Cricket	Críquete
+tag	176981	Battle Royale	Battle Royale
+tag	180368	Faith	Fé
+tag	189941	Instrumental Music	Música Instrumental
+tag	198631	Mystery Dungeon	Calabouço Misterioso
+tag	198913	Motorbike	Motocicletas
+tag	220585	Colony Sim	Simulador de Colônias
+tag	252854	BMX	BMX
+tag	255534	Automation	Automação
+tag	323922	Musou	Musou
+tag	324176	Hockey	Hóquei
+tag	337964	Rock Music	Rock
+tag	353880	Looter Shooter	Tiro com Saques
+tag	454187	Traditional Roguelike	Roguelike Tradicional
+tag	507423	Foxes	Raposas
+tag	552282	Wholesome	Do Bem
+tag	560542	Incremental	Incremental
+tag	603297	Hardware	Hardware
+tag	615955	Idler	Progressão Ociosa
+tag	620519	Hero Shooter	Tiro de Heróis
+tag	723991	Bullet Heaven	Paraíso de Balas
+tag	745697	Social Deduction	Dedução Social
+tag	760247	Xianxia	Xianxia
+tag	769306	Escape Room	Fuja da Sala
+tag	776177	360 Video	Vídeo em 360°
+tag	791774	Card Battler	Batalha com Cartas
+tag	847164	Volleyball	Vôlei
+tag	856791	Asymmetric VR	RV Assimétrico
+tag	889937	Decorating	Decoração
+tag	916648	Creature Collector	Coleção de Criaturas
+tag	1023537	Boomer Shooter	Tiro de Tiozão
+tag	1084988	Auto Battler	Batalha Automática
+tag	1091588	Roguelike Deckbuilder	Montagem de Decks Roguelike
+tag	1100686	Outbreak Sim	Simulador de Epidemias
+tag	1100687	Automobile Sim	Simulador Automobilístico
+tag	1100688	Medical Sim	Simulador Médico
+tag	1100689	Open World Survival Craft	Sobrevivência em Mundo Aberto
+tag	1199779	Extraction Shooter	Tiro de Extração
+tag	1220528	Hobby Sim	Simulador de Passatempo
+tag	1239876	Organizing	Organização
+tag	1254546	Football (Soccer)	Futebol
+tag	1254552	Football (American)	Futebol Americano
+tag	1320952	Desktop Companion	Companheiro de Área de Trabalho
+tag	1352486	Capybaras	Capivaras
