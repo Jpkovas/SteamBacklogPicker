@@ -74,6 +74,18 @@ final class SteamAppNameResolverTests: XCTestCase {
         XCTAssertEqual(makeResolver(cacheTTL: 60, now: { initial.addingTimeInterval(61) }).describeApps([10]).apps[10]?.name, "Renamed")
     }
 
+    func testExpiredNamesAreKeptUntilTheStoreSendsNewerOnes() {
+        let initial = Date(timeIntervalSince1970: 1_700_000_000)
+        StoreStub.reset { [self] url in (200, batch(appIds(in: url).map { ($0, "Game \($0)") })) }
+        _ = makeResolver(cacheTTL: 60, now: { initial }).describeApps([10, 20])
+
+        // A later synchronization asks in groups, and the app may be closed before it reaches the last one.
+        let later = makeResolver(cacheTTL: 60, now: { initial.addingTimeInterval(61) })
+        _ = later.describeApps([10])
+
+        XCTAssertEqual(later.recallApps([20]), [20: SteamAppDescription(name: "Game 20", type: "game")])
+    }
+
     func testCachedNamesOfEarlierVersionsSurviveUntilTheStoreSendsTheirType() throws {
         try #"{"english:10":{"name":"Old Name","language":"english","fetchedAt":\#(Date().timeIntervalSinceReferenceDate - 60)}}"#
             .write(to: cache, atomically: true, encoding: .utf8)

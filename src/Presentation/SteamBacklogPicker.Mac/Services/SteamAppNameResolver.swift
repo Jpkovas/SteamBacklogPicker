@@ -73,15 +73,11 @@ struct SteamAppNameResolver: SteamAppNameResolving {
     func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
         guard !appIds.isEmpty, !isCancelled() else { return SteamAppAnswers(isComplete: appIds.isEmpty) }
         let timestamp = now()
-        var cache = loadCache().filter { _, entry in
+        // Old entries stay in the file until newer ones replace them: this group may be the only one that gets an answer.
+        var cache = loadCache()
+        var result = find(appIds, in: cache) { entry in
             let age = timestamp.timeIntervalSince(entry.fetchedAt)
             return age >= 0 && age < cacheTTL
-        }
-        var result: [UInt32: SteamAppDescription] = [:]
-        for appId in appIds {
-            if let entry = cache[cacheKey(appId)], entry.language == language {
-                result[appId] = SteamAppDescription(name: entry.name, type: entry.type)
-            }
         }
         let incomplete = appIds.filter { result[$0]?.type == nil }
         guard !incomplete.isEmpty else { return SteamAppAnswers(apps: result) }
@@ -95,11 +91,15 @@ struct SteamAppNameResolver: SteamAppNameResolving {
     }
 
     func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
-        guard !appIds.isEmpty else { return [:] }
-        let cache = loadCache()
+        appIds.isEmpty ? [:] : find(appIds, in: loadCache()) { _ in true }
+    }
+
+    private func find(
+        _ appIds: Set<UInt32>, in cache: [String: CacheEntry], where isUsable: (CacheEntry) -> Bool
+    ) -> [UInt32: SteamAppDescription] {
         var result: [UInt32: SteamAppDescription] = [:]
         for appId in appIds {
-            if let entry = cache[cacheKey(appId)], entry.language == language {
+            if let entry = cache[cacheKey(appId)], entry.language == language, isUsable(entry) {
                 result[appId] = SteamAppDescription(name: entry.name, type: entry.type)
             }
         }

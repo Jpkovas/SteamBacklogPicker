@@ -32,6 +32,7 @@ Correções de defeitos anteriores a esta versão:
 - No macOS, o aviso do jogo sorteado nunca aparecia, porque ninguém pedia a permissão ao sistema.
 - No macOS, a frase que aparece no lugar da capa, antes do primeiro sorteio ou quando falta a imagem, era quase da cor do fundo.
 - No macOS, sincronizar esvaziava a tela até a leitura terminar. Agora os jogos continuam nela, como nos outros dois.
+- No macOS, um nome buscado na loja era descartado depois de sete dias, mesmo sem outro para pôr no lugar, e o jogo voltava a se chamar `App 620`. Agora ele fica até chegar um novo.
 - No macOS, a última tentativa de achar uma capa ia para um site que não é da Steam. Agora só a Steam é consultada.
 - No macOS, os filtros tinham uma caixa "Steam" em "Lojas". Com uma loja só, desmarcá-la servia apenas para esvaziar a tela. Windows e Linux já a tinham tirado na 0.5.0, e agora ela sai também daqui.
 
