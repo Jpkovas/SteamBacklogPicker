@@ -48,7 +48,7 @@ struct SteamLibraryService {
         }
 
         applyDynamicCollections(metadata.collectionDefinitions, entries: &entries)
-        resolveMissingNames(entries: &entries)
+        describeFromStore(&entries, metadata: metadata)
 
         return entries.values.sorted(by: compareLibraryEntries)
     }
@@ -375,21 +375,22 @@ struct SteamLibraryService {
         }
     }
 
-    private func resolveMissingNames(entries: inout [UInt32: GameEntry]) {
-        let missingIds = Set(entries.compactMap { appId, entry in
-            entry.title == "App \(appId)" ? appId : nil
-        })
-        guard !missingIds.isEmpty else {
+    /// Asks the store about the apps that this computer knows only by their number or cannot tell apart from a game.
+    private func describeFromStore(_ entries: inout [UInt32: GameEntry], metadata: SteamMetadata) {
+        let incomplete = entries.filter { appId, entry in
+            entry.title == "App \(appId)" || metadata.app(appId)?.type == nil
+        }
+        guard !incomplete.isEmpty else {
             return
         }
 
-        let resolvedNames = appNameResolver.resolveNames(for: missingIds)
-        for (appId, name) in resolvedNames {
-            guard var entry = entries[appId], entry.title == "App \(appId)" else {
-                continue
+        for (appId, app) in appNameResolver.describeApps(Set(incomplete.keys)) {
+            if entries[appId]?.title == "App \(appId)" {
+                entries[appId]?.title = app.name
             }
-            entry.title = name
-            entries[appId] = entry
+            if metadata.app(appId)?.type == nil {
+                entries[appId]?.productCategory = .fromSteamType(app.type)
+            }
         }
     }
 }

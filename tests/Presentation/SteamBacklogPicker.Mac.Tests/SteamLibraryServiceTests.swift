@@ -183,6 +183,28 @@ final class SteamLibraryServiceTests: XCTestCase {
         }
     }
 
+    func testStoreCompletesOnlyWhatThisComputerDoesNotKnow() throws {
+        let steam = temporaryDirectory.appendingPathComponent("Steam", isDirectory: true)
+        try createMinimalSteamFixture(at: steam)
+        try write(#""AppState" { "appid" "200" "name" "Installed Runtime" "StateFlags" "4" }"#, to: steam.appendingPathComponent("steamapps/appmanifest_200.acf"))
+        try write(#""UserLocalConfigStore" { "apps" { "210" { } "220" { "name" "Local Name" "AppType" "game" } } }"#,
+                  to: steam.appendingPathComponent("userdata/76561198000000000/config/localconfig.vdf"))
+        let store = FixtureAppNameResolver(
+            names: [200: "Store Name", 210: "Paint Box", 220: "Store Name"],
+            types: [200: "tool", 210: "application", 220: "dlc"]
+        )
+
+        let games = try load(steam, resolver: store)
+
+        XCTAssertEqual(games.mapValues(\.title), [200: "Installed Runtime", 210: "Paint Box", 220: "Local Name"])
+        XCTAssertEqual(games.mapValues(\.productCategory), [200: .tool, 210: .software, 220: .game])
+    }
+
+    private func load(_ steam: URL, resolver: SteamAppNameResolving = FixtureAppNameResolver(names: [:])) throws -> [UInt32: GameEntry] {
+        let games = try SteamLibraryService(steamDirectory: steam, appNameResolver: resolver).loadLibrary()
+        return Dictionary(uniqueKeysWithValues: games.compactMap { game in game.steamAppId.map { ($0, game) } })
+    }
+
     private func createSteamFixture(at steam: URL) throws {
         try write(
             #"""
@@ -591,10 +613,11 @@ final class SteamLibraryServiceTests: XCTestCase {
 
 private struct FixtureAppNameResolver: SteamAppNameResolving {
     var names: [UInt32: String]
+    var types: [UInt32: String] = [:]
 
-    func resolveNames(for appIds: Set<UInt32>) -> [UInt32: String] {
+    func describeApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
         Dictionary(uniqueKeysWithValues: appIds.compactMap { appId in
-            names[appId].map { (appId, $0) }
+            names[appId].map { (appId, SteamAppDescription(name: $0, type: types[appId])) }
         })
     }
 }
