@@ -71,6 +71,14 @@ final class SteamFamilyClientTests: XCTestCase {
         }
     }
 
+    func testApprovalWithoutAWayInIsNotAWait() async {
+        steam.on(.pollLogin, .says(#"{"refresh_token":"never used","account_name":"somebody","had_remote_interaction":true}"#))
+        await expect(.unreadable, "Steam approved and kept the token.") { client in
+            var login = try await client.beginLogin()
+            _ = try await client.poll(&login)
+        }
+    }
+
     func testFamilyAsksForEverythingWithTheTokenOfTheLogin() async throws {
         _ = try await steam.client.family(of: steam.session(), language: "brazilian")
 

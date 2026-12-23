@@ -99,6 +99,7 @@ struct SteamFamilyClient: Sendable {
             let new_client_id: SteamNumber?
             let new_challenge_url: String?
             let access_token: String?
+            let refresh_token: String?
         }
         let answer: Answer = try await post(
             "IAuthenticationService/PollAuthSessionStatus/v1",
@@ -110,7 +111,11 @@ struct SteamFamilyClient: Sendable {
         if let challenge = answer.new_challenge_url.flatMap(Self.challenge) {
             login.challenge = challenge
         }
-        guard let token = answer.access_token, !token.isEmpty else { return nil }
+        guard let token = answer.access_token, !token.isEmpty else {
+            // An approval that Steam sends without a way in must not look like a code that nobody approved.
+            guard answer.refresh_token?.isEmpty ?? true else { throw Failure.unreadable }
+            return nil
+        }
         guard let account = SteamAccount.holder(ofToken: token) else { throw Failure.unreadable }
         return Session(account: account, accessToken: token)
     }
