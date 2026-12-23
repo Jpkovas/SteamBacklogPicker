@@ -5,22 +5,24 @@ struct SteamAppInfoParser {
     private static let maximumFileBytes = 512 * 1024 * 1024
     private static let maximumPayloadBytes = 16 * 1024 * 1024
 
-    func parseAppMetadata(from url: URL) -> [UInt32: SteamAppInfoMetadata] {
+    /// The file describes every app the Steam client has ever seen. `appIds` skips the ones nobody asked about.
+    func parseAppMetadata(from url: URL, limitedTo appIds: Set<UInt32>? = nil) -> [UInt32: SteamAppInfoMetadata] {
         guard url.isFileURL, let file = try? FileHandle(forReadingFrom: url) else { return [:] }
         defer { try? file.close() }
         guard let length = try? file.seekToEnd(), length <= UInt64(Self.maximumFileBytes) else { return [:] }
         do { try file.seek(toOffset: 0) } catch { return [:] }
         guard let data = try? file.read(upToCount: Int(length) + 1),
               data.count <= Self.maximumFileBytes else { return [:] }
-        do { return try parse(data) } catch { return [:] }
+        do { return try parse(data, limitedTo: appIds) } catch { return [:] }
     }
 
-    private func parse(_ data: Data) throws -> [UInt32: SteamAppInfoMetadata] {
+    private func parse(_ data: Data, limitedTo appIds: Set<UInt32>?) throws -> [UInt32: SteamAppInfoMetadata] {
         var reader = AppInfoReader(data: data)
         let rawMagic = try reader.uint32()
         let version = UInt8(rawMagic & 0xFF)
         guard rawMagic >> 8 == 0x075644, (39...42).contains(version) else { throw AppInfoError.malformed }
         _ = try reader.uint32()
+        // Keys are compared in lowercase, because their casing changes between client versions.
         var stringTable: [String] = []
         var entriesEnd = data.count
         if version >= 41 {
@@ -32,10 +34,9 @@ struct SteamAppInfoParser {
             var tableReader = AppInfoReader(data: data, position: entriesEnd)
             let count = Int(try tableReader.uint32())
             guard count <= 1_000_000, count <= tableReader.remaining else { throw AppInfoError.limitExceeded }
-            for _ in 0..<count { stringTable.append(try tableReader.string()) }
+            for _ in 0..<count { stringTable.append(try tableReader.string().lowercased()) }
         }
         var result: [UInt32: SteamAppInfoMetadata] = [:]
-        var decodedBytes = 0
         while reader.position < entriesEnd {
             guard entriesEnd - reader.position >= 4 else { break }
             let appId = try reader.uint32()
@@ -47,16 +48,14 @@ struct SteamAppInfoParser {
             let end = reader.position + size
             let metadataLength = version >= 40 ? 60 : 40
             defer { reader.position = end }
-            guard size >= metadataLength, size - metadataLength <= Self.maximumPayloadBytes else { continue }
+            guard appIds?.contains(appId) != false,
+                  size >= metadataLength, size - metadataLength <= Self.maximumPayloadBytes else { continue }
             let payload = Data(data[(reader.position + metadataLength)..<end])
             do {
-                let decoded = try decodePayload(payload)
-                guard decoded.count <= 256 * 1024 * 1024 - decodedBytes else { break }
-                decodedBytes += decoded.count
-                var payloadReader = AppInfoReader(data: decoded)
+                var payloadReader = AppInfoReader(data: try decodePayload(payload))
                 var nodes = 0
-                let root = try parseObject(&payloadReader, stringTable: version >= 41 ? stringTable : nil, depth: 0, nodes: &nodes)
-                if let parsed = metadata(from: root, appId: appId) { result[appId] = parsed }
+                let common = try parseCommon(&payloadReader, stringTable: version >= 41 ? stringTable : nil, depth: 0, nodes: &nodes)
+                if let common, let parsed = metadata(from: common, appId: appId) { result[appId] = parsed }
             } catch {
                 // Reject only this corrupt entry; retain other valid cached metadata.
             }
@@ -99,21 +98,57 @@ struct SteamAppInfoParser {
         return ~crc
     }
 
-    private func metadata(from root: AppInfoNode, appId: UInt32) -> SteamAppInfoMetadata? {
-        let common = root.path("appinfo", "common") ?? root.children["common"] ?? root.firstDescendant(named: "common")
-        let name = common?.children["name"]?.value
-        let type = common?.children["type"]?.value
+    private func metadata(from common: AppInfoNode, appId: UInt32) -> SteamAppInfoMetadata? {
+        let name = common.children["name"]?.value
+        let type = common.children["type"]?.value
         let categories = extractCategoryIds(from: common)
         let deck = extractDeckCompatibility(from: common)
         let platforms = extractSupportedPlatforms(from: common)
-        let family = extractFamilySharingFlag(from: root) ?? false
-        guard name != nil || type != nil || !categories.isEmpty || deck != .unknown || !platforms.isEmpty || family else { return nil }
+        let family = extractFamilySharingFlag(from: common) ?? false
+        let store = extractStoreData(from: common)
+        guard name != nil || type != nil || !categories.isEmpty || deck != .unknown || !platforms.isEmpty || family
+                || store != GameMetadata() else { return nil }
         return SteamAppInfoMetadata(appId: appId, name: name, type: type, storeCategoryIds: categories,
-                                    deckCompatibility: deck, supportedPlatforms: platforms, isFamilyShared: family)
+                                    deckCompatibility: deck, supportedPlatforms: platforms, isFamilyShared: family, store: store)
     }
 
-    private func extractCategoryIds(from common: AppInfoNode?) -> [Int] {
-        guard let category = common?.children["category"] else {
+    private func extractStoreData(from common: AppInfoNode) -> GameMetadata {
+        let reviewScore = common.integer("review_score", in: 1...9)
+        let reviewPercentage = common.integer("review_percentage", in: 0...100)
+        let releaseDate = ["original_release_date", "steam_release_date"].lazy
+            .compactMap { common.children[$0]?.value.flatMap(Int64.init) }
+            .compactMap(Date.init(steamTimestamp:))
+            .first
+        return GameMetadata(
+            genreIds: extractOrderedIds(from: common, "genres", first: common.integer("primary_genre", in: 1...Int(Int32.max))),
+            storeTagIds: extractOrderedIds(from: common, "store_tags"),
+            // Apps without reviews carry a zero. Showing "0% positive" for them would be slander.
+            reviewPercentage: reviewPercentage == 0 && reviewScore == nil ? nil : reviewPercentage,
+            reviewScore: reviewScore,
+            metacriticScore: common.integer("metacritic_score", in: 1...100),
+            releaseDate: releaseDate,
+            controllerSupport: common.children["controller_support"]?.value
+                .flatMap { ControllerSupport(rawValue: $0.lowercased()) } ?? .unknown,
+            developer: extractDeveloper(from: common)
+        )
+    }
+
+    private func extractOrderedIds(from common: AppInfoNode, _ name: String, first: Int? = nil) -> [Int] {
+        let ids = [first].compactMap { $0 }
+            + (common.children[name]?.childrenInOrder ?? []).compactMap { $0.value.flatMap(Int.init) }.filter { $0 > 0 }
+        var seen = Set<Int>()
+        return ids.filter { seen.insert($0).inserted }
+    }
+
+    private func extractDeveloper(from common: AppInfoNode) -> String? {
+        (common.children["associations"]?.childrenInOrder ?? []).lazy
+            .filter { $0.children["type"]?.value?.lowercased() == "developer" }
+            .compactMap { $0.children["name"]?.value?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+
+    private func extractCategoryIds(from common: AppInfoNode) -> [Int] {
+        guard let category = common.children["category"] else {
             return []
         }
 
@@ -130,8 +165,8 @@ struct SteamAppInfoParser {
         .sorted()
     }
 
-    private func extractDeckCompatibility(from common: AppInfoNode?) -> SteamDeckCompatibility {
-        guard let deck = common?.children["steam_deck_compatibility"] else {
+    private func extractDeckCompatibility(from common: AppInfoNode) -> SteamDeckCompatibility {
+        guard let deck = common.children["steam_deck_compatibility"] else {
             return .unknown
         }
 
@@ -148,8 +183,8 @@ struct SteamAppInfoParser {
         }
     }
 
-    private func extractSupportedPlatforms(from common: AppInfoNode?) -> Set<SteamPlatform> {
-        guard let value = common?.children["oslist"]?.value else {
+    private func extractSupportedPlatforms(from common: AppInfoNode) -> Set<SteamPlatform> {
+        guard let value = common.children["oslist"]?.value else {
             return []
         }
 
@@ -193,46 +228,72 @@ struct SteamAppInfoParser {
         return filtered
     }
 
-    private func parseObject(_ reader: inout AppInfoReader, stringTable: [String]?, depth: Int, nodes: inout Int) throws -> AppInfoNode {
-        guard depth < 64 else { throw AppInfoError.limitExceeded }
-        var node = AppInfoNode()
-        while reader.remaining > 0 {
-            let type = try reader.byte()
-            if type == 0x08 || type == 0x0B { return node }
-            nodes += 1
-            guard nodes <= 100_000 else { throw AppInfoError.limitExceeded }
-            let key: String
-            if let stringTable {
-                let index = Int(try reader.uint32())
-                guard stringTable.indices.contains(index) else { throw AppInfoError.malformed }
-                key = stringTable[index].lowercased()
-            } else {
-                key = try reader.string().lowercased()
+    /// Reads up to the end of the "common" section, at the root or inside "appinfo". The rest is abandoned unread.
+    private func parseCommon(_ reader: inout AppInfoReader, stringTable: [String]?, depth: Int, nodes: inout Int) throws -> AppInfoNode? {
+        while let (type, key) = try readKey(&reader, stringTable: stringTable, depth: depth, nodes: &nodes) {
+            if type == 0x00, key == "common" {
+                return try parseObject(&reader, stringTable: stringTable, depth: depth + 1, nodes: &nodes)
             }
-            switch type {
-            case 0x00:
-                node.children[key] = try parseObject(&reader, stringTable: stringTable, depth: depth + 1, nodes: &nodes)
-            case 0x01:
-                node.children[key] = AppInfoNode(value: try reader.string())
-            case 0x02, 0x0C:
-                node.children[key] = AppInfoNode(value: String(try reader.uint32()))
-            case 0x03, 0x04, 0x06:
-                try reader.skip(4)
-            case 0x05:
-                node.children[key] = AppInfoNode(value: try reader.wideString())
-            case 0x07, 0x0A:
-                try reader.skip(8)
-            case 0x0D:
-                let length = Int(try reader.uint32())
-                try reader.skip(length)
-            case 0x14:
-                node.children[key] = AppInfoNode(value: try reader.byte() == 0 ? "0" : "1")
-            default:
-                throw AppInfoError.malformed
+            if type == 0x00, key == "appinfo", depth == 0 {
+                if let common = try parseCommon(&reader, stringTable: stringTable, depth: depth + 1, nodes: &nodes) { return common }
+                continue
+            }
+            _ = try parseValue(of: type, &reader, stringTable: stringTable, depth: depth, nodes: &nodes)
+        }
+        return nil
+    }
+
+    private func parseObject(_ reader: inout AppInfoReader, stringTable: [String]?, depth: Int, nodes: inout Int) throws -> AppInfoNode {
+        var node = AppInfoNode()
+        while let (type, key) = try readKey(&reader, stringTable: stringTable, depth: depth, nodes: &nodes) {
+            if let value = try parseValue(of: type, &reader, stringTable: stringTable, depth: depth, nodes: &nodes) {
+                node.children[key] = value
             }
         }
-        guard depth == 0 else { throw AppInfoError.malformed }
         return node
+    }
+
+    /// Nil at the end of the object.
+    private func readKey(_ reader: inout AppInfoReader, stringTable: [String]?, depth: Int, nodes: inout Int) throws -> (type: UInt8, key: String)? {
+        guard depth < 64 else { throw AppInfoError.limitExceeded }
+        guard reader.remaining > 0 else {
+            guard depth == 0 else { throw AppInfoError.malformed }
+            return nil
+        }
+        let type = try reader.byte()
+        if type == 0x08 || type == 0x0B { return nil }
+        nodes += 1
+        guard nodes <= 100_000 else { throw AppInfoError.limitExceeded }
+        guard let stringTable else { return (type, try reader.string().lowercased()) }
+        let index = Int(try reader.uint32())
+        guard stringTable.indices.contains(index) else { throw AppInfoError.malformed }
+        return (type, stringTable[index])
+    }
+
+    /// Nil for values that no reader needs.
+    private func parseValue(of type: UInt8, _ reader: inout AppInfoReader, stringTable: [String]?, depth: Int, nodes: inout Int) throws -> AppInfoNode? {
+        switch type {
+        case 0x00:
+            return try parseObject(&reader, stringTable: stringTable, depth: depth + 1, nodes: &nodes)
+        case 0x01:
+            return AppInfoNode(value: try reader.string())
+        case 0x02, 0x0C:
+            return AppInfoNode(value: String(try reader.uint32()))
+        case 0x03, 0x04, 0x06:
+            try reader.skip(4)
+        case 0x05:
+            return AppInfoNode(value: try reader.wideString())
+        case 0x07, 0x0A:
+            try reader.skip(8)
+        case 0x0D:
+            let length = Int(try reader.uint32())
+            try reader.skip(length)
+        case 0x14:
+            return AppInfoNode(value: try reader.byte() == 0 ? "0" : "1")
+        default:
+            throw AppInfoError.malformed
+        }
+        return nil
     }
 }
 
@@ -244,6 +305,7 @@ struct SteamAppInfoMetadata {
     var deckCompatibility: SteamDeckCompatibility = .unknown
     var supportedPlatforms: Set<SteamPlatform> = []
     var isFamilyShared: Bool = false
+    var store = GameMetadata()
 }
 
 private struct AppInfoNode {
@@ -261,26 +323,13 @@ private struct AppInfoNode {
         }
     }
 
-    func path(_ names: String...) -> AppInfoNode? {
-        var current: AppInfoNode? = self
-        for name in names {
-            current = current?.children[name]
-        }
-        return current
+    /// Steam stores lists as objects keyed by position, and the position carries the relevance.
+    var childrenInOrder: [AppInfoNode] {
+        children.sorted { (Int($0.key) ?? .max) < (Int($1.key) ?? .max) }.map(\.value)
     }
 
-    func firstDescendant(named name: String) -> AppInfoNode? {
-        if let direct = children[name] {
-            return direct
-        }
-
-        for child in children.values {
-            if let found = child.firstDescendant(named: name) {
-                return found
-            }
-        }
-
-        return nil
+    func integer(_ name: String, in range: ClosedRange<Int>) -> Int? {
+        children[name]?.value.flatMap(Int.init).flatMap { range.contains($0) ? $0 : nil }
     }
 }
 

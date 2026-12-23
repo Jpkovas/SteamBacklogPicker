@@ -48,6 +48,83 @@ final class SteamAppInfoParserTests: XCTestCase {
         XCTAssertEqual(metadata[620]?.isFamilyShared, true)
     }
 
+    func testParseAppMetadataReadsStoreFacts() throws {
+        let metadata = try parse([
+            AppInfoFixtureEntry(appId: 620, name: "Portal 2", type: "game", common: [
+                // Lists arrive keyed by position. Neither their writing order nor "10" before "2" may decide the relevance.
+                ("Genres", .object([("10", .number(4)), ("2", .number(25)), ("0", .number(1)), ("1", .number(23))])),
+                ("primary_genre", .number(23)),
+                ("store_tags", .list([1664, 4182, 1685, 1664, 0])),
+                ("review_score", .number(9)),
+                ("review_percentage", .number(98)),
+                ("metacritic_score", .number(95)),
+                ("steam_release_date", .number(1_303_084_800)),
+                ("controller_support", .text("Full")),
+                ("associations", .object([
+                    ("0", .object([("type", .text("publisher")), ("name", .text("Someone Else"))])),
+                    ("1", .object([("type", .text("developer")), ("name", .text("  "))])),
+                    ("2", .object([("type", .text("developer")), ("name", .text(" Valve "))]))
+                ]))
+            ])
+        ])
+
+        XCTAssertEqual(metadata[620]?.store, GameMetadata(
+            genreIds: [23, 1, 25, 4],
+            storeTagIds: [1664, 4182, 1685],
+            reviewPercentage: 98,
+            reviewScore: 9,
+            metacriticScore: 95,
+            releaseDate: Date(timeIntervalSince1970: 1_303_084_800),
+            controllerSupport: .full,
+            developer: "Valve"
+        ))
+    }
+
+    func testParseAppMetadataDoesNotReportMissingReviewsAsZeroPercent() throws {
+        let metadata = try parse([
+            AppInfoFixtureEntry(appId: 10, name: "No reviews", type: "game", common: [
+                ("review_percentage", .number(0)), ("review_score", .number(0)), ("metacritic_score", .number(0))
+            ]),
+            AppInfoFixtureEntry(appId: 20, name: "Hated", type: "game", common: [
+                ("review_percentage", .number(0)), ("review_score", .number(1))
+            ]),
+            AppInfoFixtureEntry(appId: 30, name: "Impossible", type: "game", common: [
+                ("review_percentage", .number(101)), ("review_score", .number(10)), ("metacritic_score", .number(500)),
+                ("steam_release_date", .number(0)), ("controller_support", .text("telepathy"))
+            ])
+        ])
+
+        XCTAssertEqual(metadata[10]?.store, GameMetadata())
+        XCTAssertEqual(metadata[20]?.store, GameMetadata(reviewPercentage: 0, reviewScore: 1))
+        XCTAssertEqual(metadata[30]?.store, GameMetadata())
+    }
+
+    func testParseAppMetadataPrefersTheOriginalReleaseDate() throws {
+        let metadata = try parse([
+            AppInfoFixtureEntry(appId: 70, name: "Half-Life", type: "game", common: [
+                ("steam_release_date", .number(1_068_336_000)), ("original_release_date", .number(911_433_600))
+            ])
+        ])
+
+        XCTAssertEqual(metadata[70]?.store.releaseDate, Date(timeIntervalSince1970: 911_433_600))
+    }
+
+    func testParseAppMetadataReadsOnlyTheRequestedApps() throws {
+        let entries = [10, 20, 30].map { AppInfoFixtureEntry(appId: $0, name: "Game \($0)", type: "game") }
+
+        XCTAssertEqual(try parse(entries, limitedTo: [10, 30, 99]).mapValues(\.name), [10: "Game 10", 30: "Game 30"])
+        XCTAssertEqual(try parse(entries).count, 3)
+    }
+
+    func testParseAppMetadataIgnoresWhateverFollowsTheCommonSection() throws {
+        let metadata = try parse([
+            AppInfoFixtureEntry(appId: 10, name: "Newer format", type: "game", afterCommon: Data([0x42, 0xFF, 0xFF, 0xFF, 0xFF])),
+            AppInfoFixtureEntry(appId: 20, name: "Next", type: "game")
+        ])
+
+        XCTAssertEqual(metadata.mapValues(\.name), [10: "Newer format", 20: "Next"])
+    }
+
     func testMalformedHeadersAndEveryTruncatedPrefixAreSafe() throws {
         let fixture = AppInfoFixtureFactory.makeAppInfoFixture(appId: 550, name: "Valid", type: "game")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -159,6 +236,13 @@ final class SteamAppInfoParserTests: XCTestCase {
         let metadata = SteamAppInfoParser().parseAppMetadata(from: url)
         XCTAssertEqual(metadata[550]?.type, "game")
         XCTAssertEqual(metadata[550]?.name, "\u{FFFD}egacy display")
+    }
+
+    private func parse(_ entries: [AppInfoFixtureEntry], limitedTo appIds: Set<UInt32>? = nil) throws -> [UInt32: SteamAppInfoMetadata] {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try AppInfoFixtureFactory.makeAppInfoFixture(entries: entries).write(to: url)
+        return SteamAppInfoParser().parseAppMetadata(from: url, limitedTo: appIds)
     }
 
     private func littleEndian(_ value: UInt64, width: Int) -> Data {
