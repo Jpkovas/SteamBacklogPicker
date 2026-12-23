@@ -37,7 +37,9 @@ final class PageTests: XCTestCase {
         let looks: [(name: String, size: NSSize, language: AppLanguage, appearance: NSAppearance.Name)] = [
             ("smallest", Self.smallestContent, .portuguese, .darkAqua),
             ("initial", NSSize(width: 1_100, height: 672), .portuguese, .darkAqua),
-            ("largest", NSSize(width: 1_168, height: 802), .english, .aqua)
+            ("largest", NSSize(width: 1_168, height: 802), .english, .aqua),
+            // No window is this tall. It shows what the others only show after scrolling.
+            ("whole", NSSize(width: 1_100, height: 1_360), .portuguese, .darkAqua)
         ]
 
         for scene in Scene.allCases {
@@ -83,6 +85,8 @@ final class PageTests: XCTestCase {
 
         try await press("\u{F702}", keyCode: 123, in: window)
         XCTAssertEqual(store.duel, opening.choosing(.left))
+        try await press("\u{F702}", keyCode: 123, isHeld: true, in: window)
+        XCTAssertEqual(store.duel, opening.choosing(.left), "Holding the key chose again.")
         try await press("\u{F703}", keyCode: 124, in: window)
         XCTAssertEqual(store.duel, opening.choosing(.left).choosing(.right))
         try await press("\u{7F}", keyCode: 51, in: window)
@@ -190,13 +194,15 @@ final class PageTests: XCTestCase {
         return picture
     }
 
-    /// Like the application does: key equivalents have the first word, then the focused view and the window.
-    private func press(_ characters: String, keyCode: UInt16, in window: NSWindow) async throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(
+    /// Like the application does: the event leaves the queue, key equivalents have the first word, then the focused view and the window.
+    private func press(_ characters: String, keyCode: UInt16, isHeld: Bool = false, in window: NSWindow) async throws {
+        let key = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: keyCode > 120 ? [.function, .numericPad] : [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
-            isARepeat: false, keyCode: keyCode
+            isARepeat: isHeld, keyCode: keyCode
         ))
+        NSApplication.shared.postEvent(key, atStart: true)
+        let event = try XCTUnwrap(NSApplication.shared.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true))
         if !window.performKeyEquivalent(with: event) {
             window.sendEvent(event)
         }

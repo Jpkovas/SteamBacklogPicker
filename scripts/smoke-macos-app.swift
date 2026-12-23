@@ -110,10 +110,11 @@ func check(_ identifier: String, shows expected: String, after action: String) {
     }
 }
 
-func press(_ key: CGKeyCode, _ flags: CGEventFlags = []) {
+func press(_ key: CGKeyCode, _ flags: CGEventFlags = [], isHeld: Bool = false) {
     for isDown in [true, false] {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: isDown)
         event?.flags = flags
+        event?.setIntegerValueField(.keyboardEventAutorepeat, value: isHeld && isDown ? 1 : 0)
         event?.postToPid(process.processIdentifier)
     }
     usleep(400_000)
@@ -183,6 +184,8 @@ photograph("duel")
 describe()
 press(leftArrow, arrowFlags)
 check("Duel_Progress", shows: "duelo 2 de 4", after: "the left arrow")
+press(leftArrow, arrowFlags, isHeld: true)
+check("Duel_Progress", shows: "duelo 2 de 4", after: "holding the left arrow")
 press(delete)
 check("Duel_Progress", shows: "duelo 1 de 4", after: "Delete")
 press(rightArrow, arrowFlags)

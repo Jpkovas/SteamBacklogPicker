@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-- `swift test`. `PageTests` opens every page in a window at three sizes, and saves the pictures when `SCREENSHOT_DIR` is set.
+- `swift test`. `PageTests` opens every page in a window at the smallest, initial and largest sizes, and in one tall enough for the whole page. It saves the pictures when `SCREENSHOT_DIR` is set.
 - `swift build --product SteamBacklogPickerMac`
 - `dotnet test tests/Domain/Domain.Tests/Domain.Tests.csproj`
 - `dotnet test tests/Infrastructure/SteamDiscovery.Tests/SteamDiscovery.Tests.csproj`
@@ -45,7 +45,7 @@
 - The page selector and ⌘1, ⌘2 and ⌘3 switch between Discover, Duel and Insights, and the View menu marks the current page.
 - Each draw mode shows how many games it has after the filters. The selected mode explains itself, or says that it has no games.
 - After a draw, the text under the title gives the number of candidates and the odds, and the chips below the artwork give the reasons.
-- In a duel, the arrow keys choose a side, Delete and ⌘Z take a choice back, and the result offers Play or Install.
+- In a duel, the arrow keys choose a side, Delete and ⌘Z take a choice back, a key held down counts once, and the result offers Play or Install.
 - Insights covers the whole library, whatever the filters. Clicking a bar lists its games, and clicking a game opens it in Discover.
 - VoiceOver announces every new match and the winner of a duel.
 - Changing filters clears the current selected game when that game no longer matches the eligible set, matching the shared ViewModel behavior.

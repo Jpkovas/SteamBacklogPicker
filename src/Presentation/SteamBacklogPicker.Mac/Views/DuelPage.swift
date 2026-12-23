@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Two games at a time, until one is left.
@@ -99,7 +100,7 @@ private struct DuelArena: View {
 
                 HStack(spacing: 10) {
                     Button(store.text("Duel_Undo")) {
-                        store.undoDuel()
+                        unlessHeld { store.undoDuel() }
                     }
                     // The key sends this code. The "delete" of SwiftUI is the one that menus use, and it never matches here.
                     .keyboardShortcut("\u{7F}", modifiers: [])
@@ -138,6 +139,15 @@ private struct DuelArena: View {
     }
 }
 
+/// Holding a key would otherwise decide a whole duel at once.
+@MainActor
+private func unlessHeld(_ choice: () -> Void) {
+    if let event = NSApplication.shared.currentEvent, event.type == .keyDown, event.isARepeat {
+        return
+    }
+    choice()
+}
+
 private struct DuelCard: View {
     @EnvironmentObject private var store: AppStore
     let game: GameEntry
@@ -150,7 +160,7 @@ private struct DuelCard: View {
         let description = store.formatter.description(game)
 
         Button {
-            store.chooseContender(side)
+            unlessHeld { store.chooseContender(side) }
         } label: {
             // The stack lets the next game fade in over the one that leaves.
             ZStack {
