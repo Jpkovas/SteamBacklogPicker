@@ -1,5 +1,7 @@
 using FluentAssertions;
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.Data.Sqlite;
 using Xunit;
 using Xunit.Abstractions;
@@ -29,6 +31,40 @@ public sealed class SqliteCacheTests(ITestOutputHelper output)
         results.Should().HaveCount(2000);
         results.Values.Should().OnlyContain(result => result.IsFromCache && result.Status == CatalogLookupStatus.Found);
         source.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task EnrichAsync_ShouldGoOnWithoutTheCacheWhenSqliteCannotStart()
+    {
+        var lookup = new ContextWithoutNativeLibraries().LoadFromAssemblyPath(typeof(SqliteCacheTests).Assembly.Location)
+            .GetType(typeof(SqliteCacheTests).FullName!)!
+            .GetMethod(nameof(LookUpTwoAppsAsync), BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var errors = await (Task<string?[]>)lookup.Invoke(null, null)!;
+
+        errors.Should().Equal("offline_cache_miss", "offline_cache_miss");
+    }
+
+    private static async Task<string?[]> LookUpTwoAppsAsync()
+    {
+        using var fixture = new CacheFixture();
+        using var service = new SteamCatalogService(fixture.Cache,
+            new DelegateSource((_, _, _) => throw new InvalidOperationException("Offline must not call the network.")));
+        var results = await service.EnrichAsync([10, 20]);
+        return results.Values.Select(result => result.ErrorCode).ToArray();
+    }
+
+    // Loads its own copy of the test assembly and everything next to it. SQLite starts once per copy, so failing here
+    // leaves the other tests alone.
+    private sealed class ContextWithoutNativeLibraries : AssemblyLoadContext
+    {
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, $"{assemblyName.Name}.dll");
+            return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
+        }
+
+        protected override IntPtr LoadUnmanagedDll(string unmanagedDllName) => throw new DllNotFoundException(unmanagedDllName);
     }
 
     [Theory]
