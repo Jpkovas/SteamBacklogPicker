@@ -32,8 +32,7 @@ final class LibrarySynchronizerTests: XCTestCase {
         let before = try await synchronizer.readLocal(language: "english")
         XCTAssertEqual(before.games.map(\.title), ["Bought", "Installed 10"])
         XCTAssertEqual(before.profile, FakeSteam.me)
-        folder.remove()
-        try folder.write(#""users" { "\#(SteamFolder.user)" { "MostRecent" "1" } }"#, to: "config/loginusers.vdf")
+        try loseGames()
 
         let after = try await synchronizer.readLocal(language: "english")
 
@@ -41,6 +40,25 @@ final class LibrarySynchronizerTests: XCTestCase {
         XCTAssertEqual(Set(after.games.map(\.installState)), [.unknown])
         XCTAssertEqual(Set(after.games.map(\.ownershipType)), [.unknown])
         XCTAssertEqual(after.games.last?.playtimeMinutes, 90)
+    }
+
+    func testLastLibraryTakesTheNamesThatCameAfterIt() async throws {
+        try folder.writeActivity(#""50" { "Playtime" "5" } "60" { "Playtime" "5" }"#)
+        let first = try await makeSynchronizer().readLocal(language: "english")
+        XCTAssertEqual(first.games.map(\.title), ["App 50", "App 60", "Installed 10"])
+        try loseGames()
+        names = FakeStoreNames(
+            remembering: { $0 == 50 ? SteamAppDescription(name: "Remembered", type: "software") : nil },
+            knowing: { $0 == 60 ? SteamAppDescription(name: "Told Later", type: "game") : nil }
+        )
+        let synchronizer = makeSynchronizer()
+
+        let library = try await synchronizer.readLocal(language: "english")
+        let updates = await self.updates(of: synchronizer, from: library)
+
+        XCTAssertEqual(library.games.map(\.title), ["App 60", "Installed 10", "Remembered"])
+        XCTAssertEqual(library.games.last?.productCategory, .software)
+        XCTAssertEqual(updates.last(where: \.isLibrary)?.summary, "Installed 10, Remembered, Told Later")
     }
 
     func testConnectionOfSomeoneElseSeesOnlyTheInstalledGames() async throws {
@@ -201,6 +219,12 @@ final class LibrarySynchronizerTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Steam still knows who plays here, but its games are gone.
+    private func loseGames() throws {
+        folder.remove()
+        try folder.write(#""users" { "\#(SteamFolder.user)" { "MostRecent" "1" } }"#, to: "config/loginusers.vdf")
+    }
 
     private func makeSynchronizer() -> LibrarySynchronizer {
         let clock = clock

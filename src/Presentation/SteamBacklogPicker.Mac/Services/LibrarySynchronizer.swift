@@ -49,16 +49,13 @@ struct LibrarySynchronizer: Sendable {
         let connected = await session.account
         let worker = Task.detached(priority: .userInitiated) { () throws -> LibrarySnapshot in
             try Task.checkCancellation()
-            var library = SteamLibraryService(steamDirectory: steamDirectory, appNameResolver: makeResolver(language) { false }).readLocal()
+            let resolver = makeResolver(language) { false }
+            var library = SteamLibraryService(steamDirectory: steamDirectory, appNameResolver: resolver).readLocal()
             try Task.checkCancellation()
             if library.games.isEmpty {
                 // Steam may be reinstalling or its disk may be away. What was here still names the games, and nothing more.
-                library.games = (lastLibraries.read(library.profile)?.content ?? []).map { game in
-                    var game = game
-                    game.installState = .unknown
-                    game.ownershipType = .unknown
-                    return game
-                }
+                library.restore(lastLibraries.read(library.profile)?.content ?? [])
+                library.describe(resolver.recallApps(library.unnamed.union(library.untyped)))
             } else {
                 lastLibraries.write(library.games, for: library.profile, at: now())
             }

@@ -40,6 +40,26 @@ struct LibrarySnapshot: Equatable, Sendable {
         return result
     }
 
+    /// Takes the games of an earlier reading. That reading was kept before the store answered,
+    /// so what stands in for a name or for a type counts as missing again.
+    mutating func restore(_ earlier: [GameEntry]) {
+        games = earlier.map { game in
+            var game = game
+            game.installState = .unknown
+            game.ownershipType = .unknown
+            return game
+        }
+        for game in games {
+            guard let appId = game.steamAppId else { continue }
+            if game.title == "App \(appId)" {
+                unnamed.insert(appId)
+            }
+            if game.productCategory == SteamLibraryService.categoryWithoutType {
+                untyped.insert(appId)
+            }
+        }
+    }
+
     /// Adds the games of the family and tells whose they are. Returns the apps that only the family has.
     mutating func merge(_ evidence: FamilyEvidence) -> Set<UInt32> {
         switch evidence {

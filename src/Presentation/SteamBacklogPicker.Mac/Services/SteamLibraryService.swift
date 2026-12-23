@@ -2,7 +2,7 @@ import Foundation
 
 struct SteamLibraryService {
     /// Most apps without a type here are games that Steam has not described on this computer yet.
-    private static let categoryWithoutType = ProductCategory.game
+    static let categoryWithoutType = ProductCategory.game
 
     // Ordered by how well each picture fills a wide card.
     private static let pictures = [
