@@ -124,6 +124,15 @@ O JSON tem `schemaVersion` 2, data, conta, totais e a lista `games`. O CSV segue
 | `review_percentage`, `metacritic_score` | Avaliações |
 | `release_date`, `developer`, `controller_support`, `languages` | Dados da loja |
 
+Para quem vai ler o arquivo em outro programa, estes campos só têm estes valores, iguais nas três plataformas:
+
+| Campo no CSV e no JSON | Valores |
+| --- | --- |
+| `ownership` | `Owned`, `FamilyShared`, `Unknown` |
+| `install_state`, `installState` | `Installed`, `Available`, `Unknown` |
+| `category` | `Game`, `Soundtrack`, `Software`, `Tool`, `Video`, `DLC`, `Other`, `Unknown` |
+| `backlog_status`, `backlogStatus` | `None`, `WantToPlay`, `Playing`, `Completed`, `Later`, `Hidden` |
+
 ## No macOS
 
 O aplicativo do Mac tem o visual do sistema, e por isso algumas coisas mudam de lugar ou de nome:
