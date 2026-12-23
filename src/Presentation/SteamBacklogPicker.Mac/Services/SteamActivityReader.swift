@@ -47,7 +47,7 @@ enum SteamActivityReader {
     }
 
     static func achievements(from json: Data) -> [UInt32: AchievementProgress] {
-        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+        guard let root = SteamJSON.read(json) as? [String: Any],
               let pairs = root["mapCache"] as? [Any] else { return [:] }
         var progress: [UInt32: AchievementProgress] = [:]
         for case let pair as [Any] in pairs where pair.count == 2 {

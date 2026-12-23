@@ -610,11 +610,12 @@ private extension SteamLibraryService {
 
             var app = metadata.apps[appId] ?? SteamAppMetadata(appId: appId, name: nil, type: nil, isFamilyShared: false)
             if let data = try? Data(contentsOf: file),
-               let json = try? JSONSerialization.jsonObject(with: data) {
-                app.name = findString(in: json, keys: ["name", "strName", "app_name", "display_name"]) ?? app.name
-                app.type = findString(in: json, keys: ["app_type", "AppType", "type"]) ?? app.type
-                let family = findBool(in: json, keys: ["IsSubscribedFromFamilySharing"])
-                let owned = findBool(in: json, keys: ["is_owned", "owned", "IsSubscribed"])
+               let json = SteamJSON.read(data) {
+                let records = SteamJSON.appRecords(in: json)
+                app.name = findString(in: records, keys: ["name", "app_name", "display_name", "strName"]) ?? app.name
+                app.type = findString(in: records, keys: ["app_type", "AppType", "type"]) ?? app.type
+                let family = findBool(in: records, keys: ["IsSubscribedFromFamilySharing", "is_family_shared"])
+                let owned = findBool(in: records, keys: ["is_owned", "owned", "IsSubscribed"])
                 if family == true { app.ownershipType = .familyShared }
                 else if owned == true, app.ownershipType == .unknown { app.ownershipType = .owned }
             }
@@ -668,7 +669,7 @@ private extension SteamLibraryService {
 
         guard
             let data = try? Data(contentsOf: url),
-            let root = try? JSONSerialization.jsonObject(with: data) as? [Any]
+            let root = SteamJSON.read(data) as? [Any]
         else {
             return
         }
@@ -824,50 +825,28 @@ private extension SteamLibraryService {
         }
     }
 
-    func findString(in json: Any, keys: Set<String>) -> String? {
-        if let dictionary = json as? [String: Any] {
+    func findString(in records: [[String: Any]], keys: [String]) -> String? {
+        for record in records {
             for key in keys {
-                if let value = dictionary[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if let value = record[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     return value
-                }
-            }
-            for value in dictionary.values {
-                if let found = findString(in: value, keys: keys) {
-                    return found
-                }
-            }
-        } else if let array = json as? [Any] {
-            for value in array {
-                if let found = findString(in: value, keys: keys) {
-                    return found
                 }
             }
         }
         return nil
     }
 
-    func findBool(in json: Any, keys: Set<String>) -> Bool? {
-        if let dictionary = json as? [String: Any] {
+    func findBool(in records: [[String: Any]], keys: [String]) -> Bool? {
+        for record in records {
             for key in keys {
-                if let value = dictionary[key] as? Bool {
+                if let value = record[key] as? Bool {
                     return value
                 }
-                if let value = dictionary[key] as? String, let parsed = parseBool(value) {
+                if let value = record[key] as? String, let parsed = parseBool(value) {
                     return parsed
                 }
-                if let value = dictionary[key] as? NSNumber {
+                if let value = record[key] as? NSNumber {
                     return value.boolValue
-                }
-            }
-            for value in dictionary.values {
-                if let found = findBool(in: value, keys: keys) {
-                    return found
-                }
-            }
-        } else if let array = json as? [Any] {
-            for value in array {
-                if let found = findBool(in: value, keys: keys) {
-                    return found
                 }
             }
         }

@@ -200,6 +200,56 @@ final class SteamLibraryServiceTests: XCTestCase {
         XCTAssertEqual(games.mapValues(\.productCategory), [200: .tool, 210: .software, 220: .game])
     }
 
+    func testLibraryCacheDescribesAnAppOnlyInItsOwnSections() throws {
+        let steam = temporaryDirectory.appendingPathComponent("Steam", isDirectory: true)
+        try createMinimalSteamFixture(at: steam)
+        let documents = [
+            // What the client writes about most games, without ever naming them.
+            10: #"[["achievements",{"version":2,"data":{"vecHighlight":[{"strName":"First Light"}],"vecUnachieved":[{"strName":"Long Night"}]}}],"#
+                + #"["badge",{"data":{"rgCards":[{"strName":"The Keeper","type":"tool"}]}}],"#
+                + #"["associations",{"data":{"rgDevelopers":[{"strName":"Lantern Works","is_owned":true}]}}]]"#,
+            20: #"[["descriptions",{"name":"Other Name"}],["appinfo",{"common":{"name":"Last Lantern","type":"demo"}}]]"#,
+            30: #"{"related_apps":[{"name":"Other Game","IsSubscribedFromFamilySharing":true}],"data":{"name":"Neon Orchard","is_owned":true}}"#,
+            40: #"{"name":"Quiet Orbit","is_family_shared":true}"#
+        ]
+        for (appId, json) in documents {
+            try write(json, to: steam.appendingPathComponent("userdata/76561198000000000/config/librarycache/\(appId).json"))
+        }
+
+        let games = try load(steam)
+
+        XCTAssertEqual(games.mapValues(\.title), [10: "App 10", 20: "Last Lantern", 30: "Neon Orchard", 40: "Quiet Orbit"])
+        XCTAssertEqual(games.mapValues(\.productCategory), [10: .game, 20: .other, 30: .game, 40: .game])
+        XCTAssertEqual(games.mapValues(\.ownershipType), [10: .unknown, 20: .unknown, 30: .owned, 40: .familyShared])
+    }
+
+    func testDocumentsFollowedByTheEndOfAnOlderTextAreRead() throws {
+        let steam = temporaryDirectory.appendingPathComponent("Steam", isDirectory: true)
+        try createMinimalSteamFixture(at: steam)
+        let config = steam.appendingPathComponent("userdata/76561198000000000/config")
+        try writeCloudCollections(to: config.appendingPathComponent("cloudstorage/cloud-storage-namespace-1.json"))
+        try write(#"{"mapCache":[[20,{"total":9,"unlocked":4}]]}"#, to: config.appendingPathComponent("librarycache/achievement_progress.json"))
+        try write(#"{"name":"Say \"}]\" \\"}"#, to: config.appendingPathComponent("librarycache/20.json"))
+        for path in ["cloudstorage/cloud-storage-namespace-1.json", "librarycache/achievement_progress.json", "librarycache/20.json"] {
+            let file = try FileHandle(forWritingTo: config.appendingPathComponent(path))
+            try file.seekToEnd()
+            try file.write(contentsOf: Data(#"er text","unlocked":7}]]}"#.utf8))
+            try file.close()
+        }
+
+        let game = try load(steam)[20]
+
+        XCTAssertEqual(game?.title, #"Say "}]" \"#)
+        XCTAssertEqual(game?.tags, ["Cloud Favorites"])
+        XCTAssertEqual(game?.achievements, AchievementProgress(unlocked: 4, total: 9))
+    }
+
+    func testUnfinishedDocumentsAreNotGuessed() {
+        for json in ["", "]", #"{"name":"Half"#, #"{"name":}{"name":"Second"}"#, "[1,2"] {
+            XCTAssertNil(SteamJSON.read(Data(json.utf8)), json)
+        }
+    }
+
     private func load(_ steam: URL, resolver: SteamAppNameResolving = FixtureAppNameResolver(names: [:])) throws -> [UInt32: GameEntry] {
         let games = try SteamLibraryService(steamDirectory: steam, appNameResolver: resolver).loadLibrary()
         return Dictionary(uniqueKeysWithValues: games.compactMap { game in game.steamAppId.map { ($0, game) } })
