@@ -36,7 +36,7 @@ final class PageTests: XCTestCase {
         let library = try DemoLibrary.games(coversIn: covers)
         let looks: [(name: String, size: NSSize, language: AppLanguage, appearance: NSAppearance.Name)] = [
             ("smallest", Self.smallestContent, .portuguese, .darkAqua),
-            ("initial", NSSize(width: 1_100, height: 672), .portuguese, .darkAqua),
+            ("initial", NSSize(width: 1_100, height: 700), .portuguese, .darkAqua),
             ("largest", NSSize(width: 1_168, height: 802), .english, .aqua),
             // No window is this tall. It shows what the others only show after scrolling.
             ("whole", NSSize(width: 1_100, height: 1_360), .portuguese, .darkAqua)
@@ -91,6 +91,26 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(store.duel, opening.choosing(.left).choosing(.right))
         try await press("\u{7F}", keyCode: 51, in: window)
         XCTAssertEqual(store.duel, opening.choosing(.left))
+    }
+
+    func testArtworkGivesUpAfterEveryPictureFails() async throws {
+        let folder = try makeCoverFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = try (1...3).map { index in
+            let file = folder.appendingPathComponent("\(index).jpg")
+            try Data("not a picture".utf8).write(to: file)
+            return file
+        }
+        let gaveUp = expectation(description: "The placeholder shows up")
+        gaveUp.assertForOverFulfill = false
+        let artwork = GameArtwork(urls: files) {
+            Color.gray.onAppear { gaveUp.fulfill() }
+        }
+
+        let window = open(artwork, size: NSSize(width: 460, height: 215), appearance: .darkAqua)
+        defer { window.close() }
+
+        await fulfillment(of: [gaveUp], timeout: 5)
     }
 
     func testSymbolsExist() {
@@ -161,15 +181,19 @@ final class PageTests: XCTestCase {
     }
 
     private func open(_ store: AppStore, size: NSSize, appearance: NSAppearance.Name) -> NSWindow {
-        let window = StageWindow(
-            contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
-        )
         let page = ContentView()
             .environmentObject(store)
             .frame(minWidth: Self.smallestContent.width, minHeight: Self.smallestContent.height)
+        return open(page, size: size, appearance: appearance)
+    }
+
+    private func open(_ view: some View, size: NSSize, appearance: NSAppearance.Name) -> NSWindow {
+        let window = StageWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
+        )
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
-        window.contentView = NSHostingView(rootView: page)
+        window.contentView = NSHostingView(rootView: view)
         window.setContentSize(size)
         window.makeKeyAndOrderFront(nil)
         return window

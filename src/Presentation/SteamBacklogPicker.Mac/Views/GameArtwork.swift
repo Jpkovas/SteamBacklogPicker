@@ -15,6 +15,8 @@ struct GameArtwork<Placeholder: View>: View {
     var body: some View {
         if currentIndex < urls.count {
             ArtworkCandidate(url: urls[currentIndex], onFailure: showNextCandidate)
+                // A view reports its failure when it appears, so each candidate has to be a new view.
+                .id(currentIndex)
         } else {
             placeholder()
         }
