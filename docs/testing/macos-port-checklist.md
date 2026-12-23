@@ -24,7 +24,7 @@
 - Available games without `appmanifest_*.acf` are loaded from Steam profile metadata such as `localconfig.vdf` and `librarycache`.
 - Official names and content types are hydrated from `appcache/appinfo.vdf` so local profile labels do not replace game titles.
 - Content type checkboxes in the macOS UI bind directly to the matching selection categories: games, soundtracks, software, tools, videos, and other content.
-- The Steam storefront checkbox activates storefront filtering and adds/removes Steam from the included storefront set, matching the shared preferences ViewModel behavior.
+- No page offers a filter by store, as on Windows/Linux, because every game comes from Steam. A filter saved by an earlier version that left Steam out is ignored.
 - Installed manifests are also enriched by official `appinfo.vdf` names when available, while appinfo-only entries are not imported unless the user profile/cache references them.
 - Library entries are sorted by title and then by storefront/app identifier, matching the shared provider's deterministic ordering for duplicate titles.
 - Titles and content types missing from local Steam metadata are requested from Steam's `ICommunityService/GetApps` in batches of 100, or from the Store `appdetails` endpoint one by one when it refuses, and cached locally by the app. Local names and types win.
@@ -58,7 +58,7 @@
 - Insights covers the whole library, whatever the filters. Clicking a bar opens the Library with its games, and clicking a game opens it in Discover.
 - VoiceOver reads the title of the selected game, and hears every change of the status message and every new match of a duel.
 - Changing filters clears the current selected game when that game no longer matches the eligible set, matching the shared ViewModel behavior.
-- Draw is disabled and ignored while a library refresh is running, so stale pre-refresh entries cannot be selected.
+- The games stay on screen while the library is read again, as on Windows/Linux. Draw and export are disabled and ignored meanwhile, so stale pre-refresh entries cannot be selected. A draw that was already running still shows its game.
 - Reducing the stored history limit trims recent-draw history immediately, so recent-exclusion filtering reflects the new limit without waiting for another draw.
 - Persisted history is trimmed to the stored history limit during AppStore initialization before eligibility is calculated.
 - Draw availability is recalculated from current candidates after a draw, including when recent-history exclusion removes the only eligible game.
@@ -76,6 +76,7 @@
 
 ## Current local verification
 
+- 2026-12-23, on the macOS 15 machine of GitHub Actions: `scripts/smoke-macos-app.swift` went through every page of the packaged app. Besides the draw and the duel, it reached a game of the library with two arrows, opened it with Return, classified it with ⌥⌘1, took that back with ⌘Z, searched, and exported the 12 games to CSV and to JSON through the save panel. The library was invented.
 - 2026-12-23, on the macOS 15 machine of GitHub Actions: `swift test` passed 130/130. `scripts/smoke-macos-app.swift` drew a game, won a duel and opened Insights in the packaged app. The arrows, Delete and ⌘Z worked, a key held down counted once, and VoiceOver was told the drawn game, every match and the winner. The library was invented: the app was not tried with a real Steam account.
 - Parity recheck on 2026-06-10: `swift test` passed 50/50, `swift build --product SteamBacklogPickerMac` passed, and portable .NET suites passed outside the managed sandbox: Domain 14/14, SteamDiscovery net8.0 39/39, SteamDiscovery Windows-targeted TFM 41/41, SteamClientAdapter 21/21, SteamHooks 4/4, and Linux presentation 25/25. The initial sandboxed .NET attempts failed with local IPC permission errors and were replaced by the unrestricted `-m:1 /nodeReuse:false` runs.
 - `swift test`: 17 tests passed.

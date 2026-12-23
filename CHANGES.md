@@ -22,7 +22,7 @@ Nos três:
 - A exportação espera a sincronização terminar, para o arquivo não sair sem parte da família. Cancelar a sincronização libera os botões com o que já há.
 - Quando a sincronização para no meio, uma frase diz o que falta e por quê. Antes, o Windows e o Linux mostravam um código interno, como `steam_logon_result_5`.
 - Ligar a rede em **Configurações** completa a biblioteca na hora, sem pedir uma sincronização manual.
-- Casos de teste compartilhados agora cobrem também busca, filtros, sugestões, família e exportação, e um teste acusa um texto que o Linux mostra e o macOS não.
+- Casos de teste compartilhados agora cobrem também busca, filtros, sugestões, família e exportação, e um teste acusa um texto que só o Linux ou só o macOS mostra.
 
 Correções de defeitos anteriores a esta versão:
 
@@ -32,6 +32,7 @@ Correções de defeitos anteriores a esta versão:
 - No macOS, o aviso do jogo sorteado nunca aparecia, porque ninguém pedia a permissão ao sistema.
 - No macOS, sincronizar esvaziava a tela até a leitura terminar. Agora os jogos continuam nela, como nos outros dois.
 - No macOS, a última tentativa de achar uma capa ia para um site que não é da Steam. Agora só a Steam é consultada.
+- No macOS, os filtros tinham uma caixa "Steam" em "Lojas". Com uma loja só, desmarcá-la servia apenas para esvaziar a tela. Windows e Linux já a tinham tirado na 0.5.0, e agora ela sai também daqui.
 
 Notas de distribuição em `docs/releases/v0.8.0.md`.
 

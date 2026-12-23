@@ -60,7 +60,6 @@ final class ContentViewRenderingTests: XCTestCase {
             "Filters_IncludeTools",
             "Filters_IncludeVideos",
             "Filters_IncludeOther",
-            "Filters_IncludeSteam",
             "Filters_SelectCollection",
             "Filters_RefreshButton",
             "Filters_DrawButton",
@@ -95,17 +94,6 @@ final class ContentViewRenderingTests: XCTestCase {
         for expectedBinding in expectedBindings {
             XCTAssertTrue(source.contains(expectedBinding), "Missing content type binding: \(expectedBinding)")
         }
-    }
-
-    func testSteamStorefrontToggleActivatesStorefrontFiltering() throws {
-        let source = try String(
-            contentsOfFile: "src/Presentation/SteamBacklogPicker.Mac/Views/ContentView.swift",
-            encoding: .utf8
-        )
-
-        XCTAssertTrue(source.contains("store.preferences.filters.filterByStorefront = true"))
-        XCTAssertTrue(source.contains("store.preferences.filters.includedStorefronts.insert(.steam)"))
-        XCTAssertTrue(source.contains("store.preferences.filters.includedStorefronts.remove(.steam)"))
     }
 
     func testCollectionPickerStaysInScrollableFilterContent() throws {

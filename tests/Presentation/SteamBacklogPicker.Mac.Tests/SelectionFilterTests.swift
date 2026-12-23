@@ -588,6 +588,21 @@ final class SelectionFilterTests: XCTestCase {
         XCTAssertEqual(restoredStore.eligibleGames().map(\.title), ["Video"])
     }
 
+    /// Versions up to 0.7.0 had a box for that.
+    func testSavedChoiceToLeaveSteamOutHidesNothing() {
+        let userDefaults = MemoryDefaults()
+        let saved = #"{"filters": {"requireInstalled": true, "filterByStorefront": true, "includedStorefronts": []}}"#
+        userDefaults.set(Data(saved.utf8), forKey: "SteamBacklogPicker.SelectionPreferences")
+
+        let store = makeStore(persistState: true, userDefaults: userDefaults)
+        store.library = [makeGame(appId: 10, title: "Installed", installState: .installed)]
+
+        XCTAssertEqual(store.eligibleGames().map(\.title), ["Installed"])
+        XCTAssertTrue(store.preferences.filters.requireInstalled, "The other filters stay.")
+        store.preferences.filters.requireInstalled = false
+        XCTAssertFalse(store.isFiltering, "There is nothing left to clear.")
+    }
+
     func testPartialPersistedPreferencesDecodeWithDefaultsAndNormalize() {
         let userDefaults = MemoryDefaults()
 

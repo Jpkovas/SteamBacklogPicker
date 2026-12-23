@@ -186,7 +186,7 @@ extension AppStore {
     }
 
     var isFiltering: Bool {
-        query != LibraryQuery() || preferences.filters != SelectionFilters()
+        query != LibraryQuery() || preferences.filters.requireInstalled || preferences.filters.advancedCount > 0
     }
 
     func clearFilters() {

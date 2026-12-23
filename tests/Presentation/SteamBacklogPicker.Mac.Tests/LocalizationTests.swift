@@ -19,6 +19,18 @@ final class LocalizationTests: XCTestCase {
         "Workspace_Pick"
     ]
 
+    /// Texts that the other apps leave out.
+    private static let shownOnlyHere: Set = [
+        // They say the same with other words.
+        "Filters_DrawButton", "Filters_DrawButton_HelpText", "Filters_PanelAutomationName", "Filters_RefreshButton", "Filters_RequireInstalled",
+        "Filters_SelectCollection_HelpText", "Filters_Title", "GameDetails_InstallState_FamilySharing", "GameDetails_InstallationAutomation",
+        "GameDetails_NextGameTitle", "GameDetails_PanelAutomationName", "GameDetails_SelectedTitleAutomation", "Header_Tagline",
+        "Language_English", "Language_Portuguese", "Search_Clear", "Status_Title",
+        // A Mac has a menu bar, which also says when it cannot open Steam.
+        "GameLaunch_OpenFailed", "Menu_Copy", "Menu_Cut", "Menu_Edit", "Menu_File", "Menu_Game", "Menu_Paste", "Menu_Quit", "Menu_SelectAll",
+        "Menu_View", "Shortcut_KeysClassify"
+    ]
+
     func testTextsAreTheOnesOfTheOtherApps() throws {
         let source = try String(
             contentsOfFile: "src/Presentation/SteamBacklogPicker.AppCore/Services/Localization/LocalizationService.cs",
@@ -51,14 +63,23 @@ final class LocalizationTests: XCTestCase {
         let wanted = Set(matches(of: #"\{DynamicResource (\w+_\w+)\}"#, in: windows).map { $0[0] })
         XCTAssertGreaterThan(wanted.count, 50)
 
-        let code = try sources(in: "src/Presentation/SteamBacklogPicker.Mac", withExtension: "swift", except: "Localization.swift")
-        var shown = Set(matches(of: #"(?<!accessibilityIdentifier\()"(\w+_\w+)""#, in: code).map { $0[0] })
-        shown.formUnion(LibraryQuery.Status.options.map(\.textKey))
-        shown.formUnion(BacklogStatus.menuOrder.map { "Backlog_" + $0.name })
-        shown.formUnion(LibraryQuery.Owner.allCases.map { "Workspace_" + $0.rawValue })
-        shown.formUnion(AppPage.allCases.map { "Workspace_" + $0.rawValue })
+        XCTAssertEqual(wanted.subtracting(try textsShownHere()).sorted(), Self.notShownHere.sorted())
+    }
 
-        XCTAssertEqual(wanted.subtracting(shown).sorted(), Self.notShownHere.sorted())
+    /// And whoever adds something only here finds out that the other apps lack it.
+    func testEveryTextShownHereIsShownByTheOtherApps() throws {
+        let theirs = try [
+            sources(in: "src/Presentation/SteamBacklogPicker.AppCore", withExtension: "cs", except: "LocalizationService.cs"),
+            sources(in: "src/Presentation/SteamBacklogPicker.Linux", withExtension: "cs"),
+            sources(in: "src/Presentation/SteamBacklogPicker.Linux/Views", withExtension: "axaml")
+        ].joined(separator: "\n")
+        let named = Set(matches(of: #""(\w+_\w+)"|\{DynamicResource (\w+_\w+)\}"#, in: theirs).map { $0[0] + $0[1] })
+        // Some names are put together, as in "Sort_" + sort.
+        let beginnings = Set(matches(of: #""(\w+_)(?:"\s*\+|\{)"#, in: theirs).map { $0[0] })
+
+        let missing = try textsShownHere().subtracting(named).filter { text in !beginnings.contains(where: text.hasPrefix) }
+
+        XCTAssertEqual(missing.sorted(), Self.shownOnlyHere.sorted())
     }
 
     func testSharedDesktopLocalizationKeysResolveForBothLanguages() {
@@ -156,6 +177,16 @@ final class LocalizationTests: XCTestCase {
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { match in
             (1..<match.numberOfRanges).map { Range(match.range(at: $0), in: text).map { String(text[$0]) } ?? "" }
         }
+    }
+
+    private func textsShownHere() throws -> Set<String> {
+        let code = try sources(in: "src/Presentation/SteamBacklogPicker.Mac", withExtension: "swift", except: "Localization.swift")
+        var shown = Set(matches(of: #"(?<!accessibilityIdentifier\()"(\w+_\w+)""#, in: code).map { $0[0] })
+        shown.formUnion(LibraryQuery.Status.options.map(\.textKey))
+        shown.formUnion(BacklogStatus.menuOrder.map { "Backlog_" + $0.name })
+        shown.formUnion(LibraryQuery.Owner.allCases.map { "Workspace_" + $0.rawValue })
+        shown.formUnion(AppPage.allCases.map { "Workspace_" + $0.rawValue })
+        return shown.filter { Localization.text($0, language: .english) != $0 }
     }
 
     private func sources(in directory: String, withExtension fileExtension: String, except name: String = "") throws -> String {

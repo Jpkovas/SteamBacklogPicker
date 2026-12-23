@@ -381,11 +381,6 @@ private struct AdvancedFilters: View {
                 .accessibilityIdentifier("Filters_IncludeVideos")
             Toggle(store.text("Filters_IncludeOther"), isOn: store.bindingForCategory(.other))
                 .accessibilityIdentifier("Filters_IncludeOther")
-
-            SectionLabel(store.text("Filters_StorefrontsLabel"))
-                .padding(.top, 12)
-            Toggle(store.text("Filters_IncludeSteam"), isOn: steamStorefrontBinding)
-                .accessibilityIdentifier("Filters_IncludeSteam")
         }
         .toggleStyle(.checkbox)
     }
@@ -405,22 +400,6 @@ private struct AdvancedFilters: View {
 
     private var reviewChoices: [Choice<Int?>] {
         store.reviewOptions.map { Choice(value: $0, name: store.reviewLabel($0)) }
-    }
-
-    private var steamStorefrontBinding: Binding<Bool> {
-        Binding(
-            get: {
-                !store.preferences.filters.filterByStorefront || store.preferences.filters.includedStorefronts.contains(.steam)
-            },
-            set: { value in
-                store.preferences.filters.filterByStorefront = true
-                if value {
-                    store.preferences.filters.includedStorefronts.insert(.steam)
-                } else {
-                    store.preferences.filters.includedStorefronts.remove(.steam)
-                }
-            }
-        )
     }
 }
 

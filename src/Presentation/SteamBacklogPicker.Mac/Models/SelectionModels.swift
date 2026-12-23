@@ -27,8 +27,10 @@ struct SelectionFilters: Codable, Equatable {
         requireMacCompatible = try container.decodeIfPresent(Bool.self, forKey: .requireMacCompatible) ?? false
         requiredCollection = try container.decodeIfPresent(String.self, forKey: .requiredCollection)
         includedCategories = try container.decodeIfPresent(Set<ProductCategory>.self, forKey: .includedCategories) ?? [.game]
-        filterByStorefront = try container.decodeIfPresent(Bool.self, forKey: .filterByStorefront) ?? false
         includedStorefronts = try container.decodeIfPresent(Set<Storefront>.self, forKey: .includedStorefronts) ?? []
+        // Earlier versions let the player leave out the only store there is, which hides every game. No page offers that anymore.
+        filterByStorefront = try includedStorefronts.contains(.steam)
+            && (container.decodeIfPresent(Bool.self, forKey: .filterByStorefront) ?? false)
         // A choice saved by a newer version must not cost the player every other filter.
         playtime = (try? container.decodeIfPresent(PlaytimeBand.self, forKey: .playtime)) ?? nil
         players = (try? container.decodeIfPresent(PlayerMode.self, forKey: .players)) ?? .any
@@ -45,7 +47,6 @@ struct SelectionFilters: Codable, Equatable {
             excludeDeckUnsupported,
             requireMacCompatible,
             includedCategories != [.game],
-            filterByStorefront && !includedStorefronts.contains(.steam),
             playtime != nil,
             players != .any,
             term != .any,

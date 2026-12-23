@@ -6,7 +6,7 @@ Este checklist mapeia as funcionalidades visíveis da tela principal WPF (`MainW
 
 | Bloco visível | Elementos da UI WPF | Paridade Avalonia | Paridade macOS SwiftUI |
 | --- | --- | --- | --- |
-| Filtros de seleção | `RequireInstalled`, `ExcludeDeckUnsupported`, tipos de conteúdo, lojas, coleção (`ComboBox`) | ✅ Implementado com bindings diretos em `Preferences.*` | ✅ Implementado em SwiftUI com preferências persistidas e coleção Steam real |
+| Filtros de seleção | `RequireInstalled`, `ExcludeDeckUnsupported`, tipos de conteúdo, coleção (`ComboBox`) | ✅ Implementado com bindings diretos em `Preferences.*` | ✅ Implementado em SwiftUI com preferências persistidas e coleção Steam real |
 | Ações principais | Botões para atualizar biblioteca e sortear | ✅ Botões `RefreshCommand` e `DrawCommand` | ✅ Botões `Refresh library`/`Draw` e comandos de menu equivalentes |
 | Estado da elegibilidade | Mensagem de status com contagem/resultado de filtros e sorteio | ✅ `StatusMessage` exibido em seção dedicada | ✅ Status localizado com contagens e resultado do sorteio |
 | Detalhes do jogo | Título sorteado, loja/origem, arte de capa, estado de instalação e tags | ✅ Bloco de detalhes com os mesmos bindings essenciais | ✅ Painel SwiftUI com título, Steam badge, arte, instalação e chips |
