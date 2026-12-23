@@ -101,7 +101,8 @@ private struct DuelArena: View {
                     Button(store.text("Duel_Undo")) {
                         store.undoDuel()
                     }
-                    .keyboardShortcut(.delete, modifiers: [])
+                    // The key sends this code. The "delete" of SwiftUI is the one that menus use, and it never matches here.
+                    .keyboardShortcut("\u{7F}", modifiers: [])
                     .disabled(!store.canUndoDuel)
                     .accessibilityIdentifier("Duel_Undo")
 
