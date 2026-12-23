@@ -146,8 +146,8 @@ extension AppStore {
     }
 
     /// Pictures from the network are requests too, and say which games are here.
-    func pictures(of game: GameEntry) -> [URL] {
-        settings.isNetworkEnabled ? game.artworkURLs : game.artworkURLs.filter(\.isFileURL)
+    func pictures(of game: GameEntry) -> GamePictures {
+        GamePictures(urls: game.artworkURLs, isNetworkAllowed: settings.isNetworkEnabled)
     }
 
     // MARK: Filters

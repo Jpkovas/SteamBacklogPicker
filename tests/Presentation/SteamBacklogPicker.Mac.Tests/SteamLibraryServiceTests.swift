@@ -45,7 +45,6 @@ final class SteamLibraryServiceTests: XCTestCase {
         XCTAssertEqual(byAppId[20]?.coverURLs.map(\.absoluteString), [
             "https://cdn.cloudflare.steamstatic.com/steam/apps/20/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/20/capsule_616x353.jpg",
-            "https://steamdb.info/static/cdn/steam/apps/20/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/20/library_600x900.jpg"
         ])
         XCTAssertEqual(byAppId[20]?.storeCategoryIds, [2])

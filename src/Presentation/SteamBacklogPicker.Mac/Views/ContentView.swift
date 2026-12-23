@@ -722,7 +722,7 @@ private struct GameDetailView: View {
     private var artwork: some View {
         GameArtworkView(
             game: store.selectedGame,
-            pictures: store.selectedGame.map(store.pictures) ?? [],
+            pictures: store.selectedGame.map(store.pictures) ?? GamePictures(),
             isDrawing: store.isDrawing,
             noSelectionTitle: store.text("GameDetails_NoSelectionTitle"),
             noCoverTitle: store.text("GameDetails_NoCoverTitle"),
@@ -741,7 +741,7 @@ private struct GameDetailView: View {
 
 private struct GameArtworkView: View {
     let game: GameEntry?
-    let pictures: [URL]
+    let pictures: GamePictures
     let isDrawing: Bool
     let noSelectionTitle: String
     let noCoverTitle: String
@@ -755,7 +755,7 @@ private struct GameArtworkView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color(nsColor: .textBackgroundColor).opacity(0.55))
 
-            GameArtwork(urls: pictures) {
+            GameArtwork(pictures: pictures) {
                 placeholder
                     // The veil is not dark enough to hide a text behind another one.
                     .opacity(isDrawing ? 0 : 1)

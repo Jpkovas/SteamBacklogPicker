@@ -57,12 +57,12 @@ private struct LibraryRow: View {
         let subtitle = activity.isEmpty ? store.presence(of: game) : activity
         let description = formatter.description(game)
 
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             Button {
                 store.openGame(game)
             } label: {
-                HStack(spacing: 16) {
-                    GameArtwork(urls: store.pictures(of: game)) {
+                HStack(spacing: 14) {
+                    GameArtwork(pictures: store.pictures(of: game)) {
                         ArtworkPlaceholder(symbolSize: 18)
                     }
                     .frame(width: Self.artworkSize.width, height: Self.artworkSize.height)
@@ -82,8 +82,7 @@ private struct LibraryRow: View {
                     }
                     .lineLimit(1)
                     .truncationMode(.tail)
-
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -93,7 +92,7 @@ private struct LibraryRow: View {
             .accessibilityIdentifier("Library_Row_\(game.id)")
 
             StatusMenu(game: game)
-                .frame(width: 140, alignment: .trailing)
+                .frame(width: 124, alignment: .trailing)
         }
         .padding(.vertical, 4)
     }

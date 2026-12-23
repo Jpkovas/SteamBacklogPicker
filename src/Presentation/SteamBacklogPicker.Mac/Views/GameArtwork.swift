@@ -9,23 +9,23 @@ enum ArtworkMetrics {
 /// The first picture that loads, or the placeholder when none does. Screen readers skip the picture, because the title is always near it.
 struct GameArtwork<Placeholder: View>: View {
     private struct Attempt {
-        let urls: [URL]
-        let picture: NSImage?
+        let pictures: GamePictures
+        let result: NSImage?
     }
 
-    let urls: [URL]
+    let pictures: GamePictures
     @ViewBuilder let placeholder: () -> Placeholder
     @State private var latestAttempt: Attempt?
 
     var body: some View {
         // The same view can receive another game, and must not show the picture of the previous one.
-        let attempt = latestAttempt?.urls == urls ? latestAttempt : nil
+        let attempt = latestAttempt?.pictures == pictures ? latestAttempt : nil
 
         Group {
-            if let picture = attempt?.picture ?? ArtworkLoader.shared.picture(amongst: urls) {
+            if let picture = attempt?.result ?? ArtworkLoader.shared.picture(amongst: pictures.urls) {
                 framed(Image(nsImage: picture))
                     .accessibilityHidden(true)
-            } else if attempt != nil || urls.isEmpty {
+            } else if attempt != nil || pictures.urls.isEmpty {
                 placeholder()
             } else {
                 ProgressView()
@@ -33,11 +33,11 @@ struct GameArtwork<Placeholder: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .task(id: urls) {
-            let picture = await ArtworkLoader.shared.load(amongst: urls)
+        .task(id: pictures) {
+            let result = await ArtworkLoader.shared.load(pictures)
             // A row that scrolled away tries again when it comes back.
             if !Task.isCancelled {
-                latestAttempt = Attempt(urls: urls, picture: picture)
+                latestAttempt = Attempt(pictures: pictures, result: result)
             }
         }
     }
@@ -80,12 +80,12 @@ struct ArtworkPlaceholder: View {
 final class ArtworkLoader {
     static let shared = ArtworkLoader()
 
-    private let pictures = NSCache<NSURL, NSImage>()
+    private let latest = NSCache<NSURL, NSImage>()
     /// Addresses that answered without a picture. Asking again would only get the same answer.
     private var missing = Set<URL>()
 
     private init() {
-        pictures.countLimit = 300
+        latest.countLimit = 300
     }
 
     /// What can be shown right now. An earlier address that was not tried yet comes first, so it ends the search.
@@ -101,12 +101,12 @@ final class ArtworkLoader {
         return nil
     }
 
-    func load(amongst urls: [URL]) async -> NSImage? {
-        for url in urls {
+    func load(_ pictures: GamePictures) async -> NSImage? {
+        for url in pictures.urls {
             if let picture = picture(at: url) {
                 return picture
             }
-            if let picture = await download(url) {
+            if pictures.isNetworkAllowed, let picture = await download(url) {
                 return picture
             }
             if Task.isCancelled {
@@ -117,12 +117,21 @@ final class ArtworkLoader {
     }
 
     private func picture(at url: URL) -> NSImage? {
-        if let picture = pictures.object(forKey: url as NSURL) {
+        if let picture = latest.object(forKey: url as NSURL) {
             return picture
         }
-        guard url.isFileURL, let picture = NSImage(contentsOf: url) else { return nil }
-        pictures.setObject(picture, forKey: url as NSURL)
+        guard let picture = url.isFileURL ? NSImage(contentsOf: url) : earlierDownload(url) else { return nil }
+        latest.setObject(picture, forKey: url as NSURL)
         return picture
+    }
+
+    /// What came once serves from then on, with a connection or without it.
+    private func earlierDownload(_ url: URL) -> NSImage? {
+        guard
+            let cached = URLCache.shared.cachedResponse(for: URLRequest(url: url)),
+            (cached.response as? HTTPURLResponse)?.statusCode == 200
+        else { return nil }
+        return NSImage(data: cached.data)
     }
 
     private func download(_ url: URL) async -> NSImage? {
@@ -135,7 +144,7 @@ final class ArtworkLoader {
             missing.insert(url)
             return nil
         }
-        pictures.setObject(picture, forKey: url as NSURL)
+        latest.setObject(picture, forKey: url as NSURL)
         return picture
     }
 }

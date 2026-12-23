@@ -280,7 +280,7 @@ final class AppStoreLibraryTests: XCTestCase {
         XCTAssertTrue(names.asked.all.isEmpty)
         XCTAssertEqual(store.sync.message, .localOnly)
         XCTAssertEqual(store.missingNameCount, 1)
-        XCTAssertTrue(store.pictures(of: store.library[0]).allSatisfy(\.isFileURL))
+        XCTAssertFalse(store.pictures(of: store.library[0]).isNetworkAllowed)
 
         store.settings.isNetworkEnabled = true
         await settle(store)

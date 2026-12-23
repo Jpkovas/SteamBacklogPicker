@@ -6,7 +6,7 @@ struct SearchField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 5) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -31,7 +31,7 @@ struct SearchField: View {
             }
         }
         .font(.system(size: 13))
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 7)
         .frame(height: 30)
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay {

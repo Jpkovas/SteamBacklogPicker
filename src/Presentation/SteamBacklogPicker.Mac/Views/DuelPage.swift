@@ -165,7 +165,7 @@ private struct DuelCard: View {
             // The stack lets the next game fade in over the one that leaves.
             ZStack {
                 VStack(alignment: .leading, spacing: 0) {
-                    GameArtwork(urls: store.pictures(of: game)) {
+                    GameArtwork(pictures: store.pictures(of: game)) {
                         ArtworkPlaceholder()
                     }
                     .frame(maxWidth: .infinity)
@@ -223,7 +223,7 @@ private struct DuelResult: View {
         let activity = store.formatter.activity(champion, now: store.now())
 
         HStack(spacing: 28) {
-            GameArtwork(urls: store.pictures(of: champion)) {
+            GameArtwork(pictures: store.pictures(of: champion)) {
                 ArtworkPlaceholder()
             }
             .aspectRatio(ArtworkMetrics.headerRatio, contentMode: .fit)

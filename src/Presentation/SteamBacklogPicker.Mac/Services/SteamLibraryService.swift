@@ -289,7 +289,6 @@ struct SteamLibraryService {
         [
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/capsule_616x353.jpg",
-            "https://steamdb.info/static/cdn/steam/apps/\(appId)/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/library_600x900.jpg"
         ].compactMap(URL.init(string:))
     }

@@ -122,6 +122,13 @@ struct GameEntry: Codable, Identifiable, Equatable {
     }
 }
 
+/// Where the picture of a game can come from, in order.
+struct GamePictures: Equatable, Sendable {
+    var urls: [URL] = []
+    /// Without the network, only what is already on this computer shows up.
+    var isNetworkAllowed = true
+}
+
 extension ProductCategory {
     /// The kinds of app that Steam's files, store and services name, each in its own spelling. Nil when Steam did not tell.
     static func fromSteamType(_ value: String?) -> ProductCategory? {

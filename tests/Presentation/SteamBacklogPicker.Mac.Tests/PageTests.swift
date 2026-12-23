@@ -37,6 +37,16 @@ final class PageTests: XCTestCase {
         }
     }
 
+    /// Sees the requests of the shared session and answers none.
+    private final class RequestWitness: URLProtocol {
+        static let addresses = Collected<URL>()
+
+        override class func canInit(with request: URLRequest) -> Bool {
+            request.url.map(addresses.append)
+            return false
+        }
+    }
+
     /// What the smallest window leaves for the page, below the title bar.
     private static let smallestContent = NSSize(width: 900, height: 622)
 
@@ -136,7 +146,7 @@ final class PageTests: XCTestCase {
 
     /// The phone reads the code from the screen, so the test does the same.
     func testLoginCodeOnTheScreenSaysTheAddress() async throws {
-        let store = await makeStore(.login, library: [testGame(1, "Game 1")], language: .english)
+        let store = await makeStore(.login, library: (1...8).map { testGame(UInt32($0), "Game \($0)") }, language: .english)
         let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
         defer { window.close() }
         try await Task.sleep(nanoseconds: 150_000_000)
@@ -162,7 +172,7 @@ final class PageTests: XCTestCase {
         let unreachable = try (1...3).map { try XCTUnwrap(URL(string: "https://127.0.0.1:\($0)/cover.jpg")) }
         let gaveUp = expectation(description: "The placeholder shows up")
         gaveUp.assertForOverFulfill = false
-        let artwork = GameArtwork(urls: unreadable + unreachable) {
+        let artwork = GameArtwork(pictures: GamePictures(urls: unreadable + unreachable)) {
             Color.gray.onAppear { gaveUp.fulfill() }
         }
 
@@ -170,6 +180,27 @@ final class PageTests: XCTestCase {
         defer { window.close() }
 
         await fulfillment(of: [gaveUp], timeout: 5)
+    }
+
+    func testCoverThatCameOnceShowsUpWithoutTheNetwork() async throws {
+        let folder = try makeCoverFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cover = try Data(contentsOf: XCTUnwrap(DemoLibrary.games(coversIn: folder)[0].coverURL))
+        // Nothing answers on this port, so only the earlier answer can help.
+        let known = try XCTUnwrap(URL(string: "https://127.0.0.1:1/\(UUID().uuidString).jpg"))
+        let answer = try XCTUnwrap(HTTPURLResponse(url: known, statusCode: 200, httpVersion: nil, headerFields: nil))
+        URLCache.shared.storeCachedResponse(CachedURLResponse(response: answer, data: cover), for: URLRequest(url: known))
+        defer { URLCache.shared.removeCachedResponse(for: URLRequest(url: known)) }
+        let unknown = try XCTUnwrap(URL(string: "https://127.0.0.1:1/\(UUID().uuidString).jpg"))
+        URLProtocol.registerClass(RequestWitness.self)
+        defer { URLProtocol.unregisterClass(RequestWitness.self) }
+
+        let offline = await ArtworkLoader.shared.load(GamePictures(urls: [unknown, known], isNetworkAllowed: false))
+
+        XCTAssertNotNil(offline)
+        XCTAssertFalse(RequestWitness.addresses.all.contains(unknown), "Without the network nobody may be asked.")
+        _ = await ArtworkLoader.shared.load(GamePictures(urls: [unknown, known]))
+        XCTAssertTrue(RequestWitness.addresses.all.contains(unknown))
     }
 
     func testSymbolsExist() {

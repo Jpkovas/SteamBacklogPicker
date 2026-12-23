@@ -44,7 +44,7 @@ private struct SuggestionCard: View {
             store.openGame(game)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                GameArtwork(urls: store.pictures(of: game)) {
+                GameArtwork(pictures: store.pictures(of: game)) {
                     ArtworkPlaceholder(symbolSize: 24)
                 }
                 .aspectRatio(ArtworkMetrics.headerRatio, contentMode: .fit)
