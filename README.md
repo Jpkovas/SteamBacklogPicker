@@ -158,6 +158,18 @@ bash scripts/package-macos-app.sh 1.0.0 ./artifacts/macos-1.0.0
 
 O CI de `main` disponibiliza pacotes Windows/macOS e checksums como artifacts de build, com versão de candidato `0.0.0`. Tags no formato `vMAJOR.MINOR.PATCH` acionam o workflow `Release`: testes nativos Windows/Linux/macOS e empacotamento precisam passar antes da publicação. Windows ZIP, Linux AppImage, macOS ZIP por arquitetura e checksums são reunidos em um rascunho, publicado apenas quando completo. Uma release pública existente nunca é substituída automaticamente. As notas ficam em `docs/releases/<tag>.md`.
 
+Se o GitHub não tiver uma máquina macOS para a execução da tag, nada é publicado, mas os pacotes Windows e Linux saem assim mesmo. Um Mac com o `gh` autenticado termina o resto, na raiz do repositório:
+
+```bash
+# Baixa os dois pacotes da execução da tag, testa e empacota o macOS. Não publica nada.
+bash scripts/prepare-release-on-mac.sh v1.0.0 ./artifacts/release-1.0.0
+
+# Confere as somas e publica os três pacotes juntos.
+bash scripts/publish-release.sh v1.0.0 ./artifacts/release-1.0.0
+```
+
+Esse caminho não percorre as páginas do aplicativo empacotado, como faz o job macOS. Para percorrê-las antes de publicar, use `scripts/smoke-macos-app.swift`, que precisa do teclado e do mouse livres.
+
 O workflow Linux usa appimagetool e runtime fixados e verifica os digests antes de executá-los. Builds locais sem URL pública não inventam um feed de atualização: use `SBP_LINUX_DOWNLOAD_URL` quando existir um destino real. O workflow `Package Linux` também pode ser executado manualmente para gerar um candidato sem publicar. Windows continua sem assinatura Authenticode; macOS tem assinatura ad-hoc de desenvolvimento, sem Developer ID/notarização. O feed Linux só é assinado quando `SBP_LINUX_UPDATE_PRIVATE_KEY` está configurado.
 
 ## Privacidade e limites

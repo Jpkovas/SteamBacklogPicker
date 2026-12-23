@@ -282,7 +282,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [common-suite, windows-suite, macos-suite]
+    # Not macos-suite: when GitHub has no Mac, scripts/prepare-release-on-mac.sh still needs this package.
+    needs: [common-suite, windows-suite]
 
     steps:
     - name: Checkout code

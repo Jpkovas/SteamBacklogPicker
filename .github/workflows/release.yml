@@ -66,23 +66,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_VERSION: ${{ needs.version.outputs.value }}
-        run: |
-          set -euo pipefail
-          for platform in windows macos linux; do
-            (cd "packages/$platform" && sha256sum --check *.sha256)
-          done
-          test -f "packages/windows/SteamBacklogPicker-$RELEASE_VERSION-win-x64.zip"
-          test -f "packages/linux/SteamBacklogPicker-$RELEASE_VERSION-linux-x64.AppImage"
-          test -f packages/linux/linux-appimage-update.json
-          test -f "docs/releases/$RELEASE_TAG.md"
-          mapfile -d '' assets < <(find packages -type f \( -name '*.zip' -o -name '*.AppImage' -o -name '*.sha256' -o -name 'linux-appimage-update.json' \) -print0)
-          # Assemble all assets in a draft; public releases are never overwritten on rerun.
-          if gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' > draft-state; then
-            test "$(cat draft-state)" = true || { echo 'Release is already public; refusing to replace its assets.' >&2; exit 1; }
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
-          else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag --draft \
-              --title "Steam Backlog Picker $RELEASE_VERSION" --notes-file "docs/releases/$RELEASE_TAG.md"
-          fi
-          gh release edit "$RELEASE_TAG" --draft=false --latest
+        run: bash scripts/publish-release.sh "$RELEASE_TAG" packages
