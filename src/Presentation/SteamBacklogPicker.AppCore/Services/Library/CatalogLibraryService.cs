@@ -182,7 +182,7 @@ public sealed class CatalogLibraryService : IGameLibraryService, ILibrarySynchro
                     foreach (var batch in ids.Chunk(20))
                     {
                         EnsureContext(run, localAccount, account);
-                        // The names must be on screen before the next stage says that the list is complete.
+                        // The names must be on screen before the next stage says that the list is ready.
                         if (view.HasChanges && (completed == 0 || _time.GetElapsedTime(lastSnapshot) >= ProgressInterval))
                         {
                             games = view.Snapshot();

@@ -136,7 +136,7 @@ public sealed class SynchronizationTests : IDisposable
         app.ViewModel.IsSyncBusy.Should().BeTrue("Steam is still being asked about what is already known");
         app.ViewModel.IsExportWaiting.Should().BeFalse();
         announced.Should().Contain(nameof(app.ViewModel.IsExportWaiting));
-        app.ViewModel.SyncSummary.Should().Be("The list is complete. Checking names and details: 0 of 1");
+        app.ViewModel.SyncSummary.Should().Be("The list is ready. Checking names and details: 0 of 1");
         await app.ViewModel.ExportLibraryAsync(LibraryExportFormat.Json);
         using (var document = JsonDocument.Parse(destination.Written))
         {
