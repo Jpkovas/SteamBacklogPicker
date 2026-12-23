@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | Domain | `Domain.Tests` | `Domain.Tests` | N/A | `SharedRuleTests`, with the same cases as C#, and `BacklogRuleTests` |
 | Infrastructure | `SteamDiscovery.Tests` (`net8.0`) | `SteamDiscovery.Tests` (`net8.0`) | `SteamDiscovery.Tests` (`net8.0-windows10.0.17763.0`) | `SteamLibraryServiceTests`, `VDFParserTests`, `SteamAppInfoParserTests` |
-| Integration | `SteamClientAdapter.Tests`, `SteamHooks.Tests` | `SteamClientAdapter.Tests`, `SteamHooks.Tests` | N/A | `SteamActivityTests`, local Steam metadata parsing and Store appdetails fallback tests |
+| Integration | `SteamClientAdapter.Tests`, `SteamHooks.Tests` | `SteamClientAdapter.Tests`, `SteamHooks.Tests` | N/A | `SteamActivityTests` and `SteamAppNameResolverTests`, which stands in for both Steam services |
 | Presentation | `SteamBacklogPicker.Linux.Tests` | `SteamBacklogPicker.Linux.Tests` | `SteamBacklogPicker.UI.Tests` (`net8.0-windows10.0.18362.0`) | `SelectionFilterTests`, `AppStoreTests` and `PageTests`, which opens every page in a window |
 
 Este relatório garante visibilidade explícita de cobertura por sistema operacional e ajuda a prevenir regressões de paridade entre Linux, Windows e macOS na esteira de CI/manual validation.

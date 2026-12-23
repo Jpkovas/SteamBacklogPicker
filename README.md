@@ -89,7 +89,7 @@ No Windows/Linux, o app mantém seu próprio catálogo SQLite, snapshots locais 
 
 Desative a rede em Configurações para usar a informação local disponível. O catálogo e as capas já armazenadas continuam úteis; nomes ausentes podem permanecer como `App <id>` e a cobertura familiar pode ser incompleta. Falhas parciais de atualização preservam dados anteriores quando ainda são aplicáveis. Um snapshot recuperado sem evidência atual de instalação/licença não é tratado como prova de acesso.
 
-No macOS, nomes ausentes podem ser consultados em `appdetails` da loja Steam. O cache JSON dura sete dias e é separado por idioma. As consultas têm concorrência limitada, cancelamento e prazo global de 25 segundos. Os parsers VDF/appinfo validam limites e truncamentos; o appinfo comprimido usa zstd oficial fixado no SwiftPM. Essas melhorias não incluem o novo login familiar, catálogo SQLite ou backlog da interface Windows/Linux.
+No macOS, os nomes e tipos que faltam nos arquivos locais são consultados em lotes de 100 no serviço `ICommunityService/GetApps` da Steam ou, se ele recusar, um a um em `appdetails` da loja. O cache JSON dura sete dias e é separado por idioma. As consultas têm concorrência limitada, cancelamento e prazo global de 25 segundos. Os parsers VDF/appinfo validam limites e truncamentos; o appinfo comprimido usa zstd oficial fixado no SwiftPM. Essas melhorias não incluem o novo login familiar, catálogo SQLite ou backlog da interface Windows/Linux.
 
 ## Executar um pacote
 

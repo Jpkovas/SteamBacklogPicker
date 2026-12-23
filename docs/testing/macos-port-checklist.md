@@ -3,7 +3,7 @@
 ## Automated checks
 
 - `swift test`. `PageTests` opens every page in a window at the smallest, initial and largest sizes, and in one tall enough for the whole page. It saves the pictures when `SCREENSHOT_DIR` is set.
-- `swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>`, after `scripts/package-macos-app.sh`. It opens the packaged app with an invented library, draws a game, plays a duel with the keys and the buttons, opens Insights and checks what VoiceOver is told. The terminal needs the accessibility permission. CI runs it on every pull request.
+- `swift scripts/smoke-macos-app.swift <SteamBacklogPicker.app> <folder for the pictures>`, after `scripts/package-macos-app.sh`. It opens the packaged app with an invented library, draws a game, plays a duel with the keys and the buttons, opens Insights and checks what VoiceOver is told. The terminal needs the accessibility permission. It keeps the app in front, so leave the keyboard alone until it ends. CI runs it on every pull request.
 - `swift build --product SteamBacklogPickerMac`
 - `dotnet test tests/Domain/Domain.Tests/Domain.Tests.csproj`
 - `dotnet test tests/Infrastructure/SteamDiscovery.Tests/SteamDiscovery.Tests.csproj`
@@ -27,7 +27,9 @@
 - The Steam storefront checkbox activates storefront filtering and adds/removes Steam from the included storefront set, matching the shared preferences ViewModel behavior.
 - Installed manifests are also enriched by official `appinfo.vdf` names when available, while appinfo-only entries are not imported unless the user profile/cache references them.
 - Library entries are sorted by title and then by storefront/app identifier, matching the shared provider's deterministic ordering for duplicate titles.
-- Titles missing from local Steam metadata can be resolved through the public Steam Store `appdetails` endpoint and cached locally by the app.
+- Titles and content types missing from local Steam metadata are requested from Steam's `ICommunityService/GetApps` in batches of 100, or from the Store `appdetails` endpoint one by one when it refuses, and cached locally by the app. Local names and types win.
+- A `librarycache` document names a game only in the sections about the app itself, never through its achievements, cards or makers.
+- Steam JSON files that end with the rest of an older text are read up to the end of their first value.
 - Local Steam artwork paths render through native macOS image loading; remote CDN fallback artwork remains async.
 - Remote artwork fallback order matches WPF: Steam header, Steam capsule, SteamDB header, then Steam portrait `library_600x900.jpg`.
 - "Only installed" is based on real `appmanifest_*.acf` files, not the broader Steam profile cache.

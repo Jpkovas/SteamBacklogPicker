@@ -31,6 +31,9 @@ Correções de defeitos anteriores a esta versão:
 - No macOS, "Sorteando..." aparecia por cima do texto que ocupa o lugar da capa e quase sumia no modo claro.
 - No macOS, o VoiceOver lia "Título do jogo selecionado" no lugar do nome do jogo e não avisava qual tinha sido sorteado.
 - No macOS, um jogo com mais de uma capa ilegível podia ficar com o indicador de carregamento girando para sempre.
+- No macOS, sem o `appinfo.vdf` do Steam, um jogo podia aparecer com o nome de uma conquista, de uma carta ou do estúdio. O nome agora sai só da parte do documento que descreve o aplicativo.
+- No macOS, os nomes que faltavam eram pedidos à loja um por um, até ela recusar, e programas sem tipo contavam como jogos. Agora nomes e tipos chegam em lotes: 700 números de aplicativo levam cerca de 1,5 s.
+- O Steam regrava alguns JSON do perfil sem cortar o texto antigo, que sobra no fim. No Windows e no Linux, um só arquivo assim fazia o perfil inteiro ser lido três vezes a cada atualização. No macOS, as conquistas ou as coleções sumiriam se a sobra estivesse no arquivo delas.
 
 Diferença de plataforma explícita: o cliente macOS continua sem busca, filtros novos, sugestões do dia, classificação do backlog, página de histórico, exportação e login familiar. Não há data de paridade prometida.
 
