@@ -2,7 +2,7 @@
 
 ## 0.7.0: Sorteio com intenção, Duelo e Raio-X
 
-O aplicativo passa a saber o que você jogou e usa isso para escolher. Vale para Windows e Linux.
+O aplicativo passa a saber o que você jogou e usa isso para escolher. Vale para Windows e Linux; o macOS recebe os modos de sorteio, o Duelo e o Raio-X.
 
 - **Dados novos, sem rede.** Tempo de jogo, última sessão e conquistas do perfil local, mais gêneros, tags, avaliações, Metacritic, lançamento, estúdio, idiomas e suporte a controle do `appinfo.vdf`. Os jogos da família também recebem os dados da loja.
 - **Sete modos de sorteio**: Surpresa, Curadoria, Nunca abri, Segunda chance, Continuar, Aclamados e Sessão curta, cada um com a quantidade de jogos. O resultado mostra a chance real e os motivos em "Por que este?", com um suspense opcional antes da revelação.
@@ -12,6 +12,7 @@ O aplicativo passa a saber o que você jogou e usa isso para escolher. Vale para
 - **Listas operáveis pelo teclado**: Enter abre, Shift+F10 classifica e o foco permanece na linha. Classificação direto na linha, com clique direito ou botão. Ctrl+D sorteia e Ctrl+1 a Ctrl+6 abrem as páginas.
 - **Exportação com `schemaVersion` 2**: doze colunas novas, todas no fim, para não quebrar quem já lê o formato anterior.
 - Idioma, ordenação e suspense ficam guardados em `preferences.json`. Sem escolha salva, a interface segue o idioma do sistema.
+- **macOS**: seletor de páginas com Descobrir, Duelo e Raio-X, os sete modos com quantidade, chance e "Por que este?", e a faixa de fatos do jogo. As regras são reescritas em Swift, e testes dos dois lados leem os mesmos casos.
 - **Leitura do `appinfo.vdf` refeita**: em um arquivo sintético de 44,6 MB com 12.000 aplicativos, 1.500 deles na biblioteca, caiu de 2,0 a 3,9 s e 1.068 MB alocados para cerca de 40 ms e 27 MB.
 
 Correções de defeitos anteriores a esta versão:
@@ -20,7 +21,7 @@ Correções de defeitos anteriores a esta versão:
 - No Linux, uma conta sem `~/.config` perdia configurações e histórico a cada reinício, porque eles iam para `/tmp`. Sem `~/.local/share`, as capas iam para a pasta atual.
 - Trocar o idioma ou o modo de rede durante a primeira leitura deixava a biblioteca vazia até uma sincronização manual.
 - Se o SQLite não conseguisse iniciar, por exemplo com a DLL bloqueada pelo antivírus, a biblioteca local inteira sumia junto com o cache do catálogo. Agora o aplicativo segue sem o cache.
-- Sem rede, jogos com arte trocada na loja apareciam sem capa, porque o Steam guarda as versões novas em uma subpasta. Eram 15 dos 53 jogos reais conferidos.
+- Sem rede, jogos com arte trocada na loja apareciam sem capa, porque o Steam guarda as versões novas em uma subpasta. Eram 15 dos 53 jogos reais conferidos. Corrigido também no macOS.
 - O idioma escolhido era esquecido ao fechar o aplicativo. O filtro de estado do backlog ficava no idioma antigo depois da troca, e as datas do histórico ignoravam o idioma da interface.
 - **Limpar histórico** limpava a tela, mas deixava os últimos 50 sorteios em `settings.json`.
 - As listas não podiam ser usadas pelo teclado. No WPF, a barra de rolagem e o botão principal desabilitado quase não apareciam.
@@ -28,7 +29,7 @@ Correções de defeitos anteriores a esta versão:
 - No Linux, a página escolhida no menu ficava cinza até o mouse sair de cima dela, e as listas ficavam pretas sob o mouse.
 - Sem biblioteca, a tela oferecia limpar filtros em vez de sincronizar.
 
-Diferença de plataforma explícita: o cliente macOS continua com a interface anterior e não recebe estes recursos. Não há data de paridade prometida.
+Diferença de plataforma explícita: o cliente macOS continua sem busca, filtros novos, sugestões do dia, classificação do backlog, página de histórico, exportação e login familiar. Não há data de paridade prometida.
 
 Notas de distribuição em `docs/releases/v0.7.0.md`.
 

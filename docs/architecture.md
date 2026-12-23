@@ -5,7 +5,7 @@
 - **C#/.NET 8**: mantém domínio, parsing de manifests e integrações locais em uma base testável e multiplataforma.
 - **WPF no Windows**: entrega a experiência nativa Windows e integrações específicas como notificações e atualização via Squirrel quando o app está instalado nesse formato.
 - **Avalonia no Linux**: reutiliza AppCore e domínio, mantendo uma UI desktop Linux sem duplicar regras de seleção, localização ou leitura da biblioteca. O release Linux usa AppImage nativo quando `appimagetool` está disponível no CI.
-- **SwiftUI no macOS**: entrega cliente nativo macOS em SwiftPM, com leitura local da Steam, coleções e ações `steam://`. É uma implementação separada e não acompanha os modos de sorteio, o Duelo e o Raio-X.
+- **SwiftUI no macOS**: entrega cliente nativo macOS em SwiftPM, com leitura local da Steam, coleções e ações `steam://`. É uma implementação separada, com as regras reescritas em Swift; as do sorteio e do Raio-X são conferidas dos dois lados contra os mesmos casos.
 
 O projeto é offline-first: a biblioteca é descoberta a partir de arquivos locais do Steam e do cliente Steam instalado, sem depender de serviços em nuvem. A consulta de nomes pela internet e o login familiar são complementos opcionais.
 
@@ -25,6 +25,7 @@ flowchart LR
 
     subgraph Mac["macOS UI (SwiftUI)"]
         MacView["SwiftUI views"]
+        MacRules["Regras em Swift"]
         MacServices["macOS Steam services"]
     end
 
@@ -55,7 +56,10 @@ flowchart LR
     WpfView --> WpfBootstrap --> AppCore
     LinuxView --> LinuxBootstrap --> AppCore
     MacView --> MacServices
+    MacView --> MacRules
+    Domain -. mesmos casos de teste .-> MacRules
     MacServices --> SteamFiles
+    MacServices --> ProfileFiles
     ViewModels --> Domain
     ViewModels --> LibraryService
     ViewModels --> UserData
@@ -89,7 +93,7 @@ flowchart LR
 - **AppCore**: contém ViewModels, serviços compartilhados de biblioteca, busca, ordenação, exportação, localização, arte, lançamento e contratos de UX. `MainViewModel` é dividido por assunto em arquivos parciais: `Workspace`, `Draw`, `Duel`, `Insights`, `Shortcuts` e `Export`.
 - **SteamBacklogPicker.UI**: WPF, notificações/atualização Windows e bootstrap específico do Windows. Páginas maiores ficam em `Views/`; os estilos do workspace, em `Themes/Workspace.xaml`.
 - **SteamBacklogPicker.Linux**: Avalonia, notificações/atualização Linux e bootstrap específico do Linux. `Views/` segue a mesma divisão do WPF.
-- **SteamBacklogPicker.Mac**: SwiftUI, descoberta local da Steam em macOS, coleções, arte, fallback de nomes e notificações nativas opcionais.
+- **SteamBacklogPicker.Mac**: SwiftUI, descoberta local da Steam em macOS, coleções, arte, fallback de nomes e notificações nativas opcionais. `Models/` repete em Swift as regras de Domain, com os mesmos nomes: `DrawPlanner`, `DuelBracket` e `BacklogAnalyzer`. `AppStore` faz o papel do `MainViewModel` e é dividido do mesmo jeito, em `Drawing`, `Duel` e `Insights`.
 
 ## De onde vêm os dados da escolha
 
@@ -138,7 +142,7 @@ O Steam guarda gêneros e tags como números. `Services/Store/store-vocabulary.t
 - Watchers atualizam o cache quando manifests mudam, mas falhas transitórias preservam o último estado válido.
 - Updates Linux aceitam feeds assinados por RSA SHA-256; feeds sem assinatura exigem opt-in explícito para teste local.
 - Updates Windows via Squirrel ficam desativados por padrão enquanto não houver verificação independente de autenticidade.
-- Linux e Windows compartilham as mesmas regras de domínio e seleção via AppCore; o macOS tem seu próprio sorteio simples em Swift, para manter o cliente nativo sem runtime .NET.
+- Linux e Windows compartilham as mesmas regras de domínio e seleção via AppCore; o macOS repete essas regras em Swift, para manter o cliente nativo sem runtime .NET.
 
 ## Fluxo de bootstrap
 
@@ -147,9 +151,15 @@ O Steam guarda gêneros e tags como números. `Services/Store/store-vocabulary.t
 3. O projeto de plataforma registra apenas serviços UX específicos: notificações, update e o diálogo de salvar da exportação.
 4. A janela principal resolve `MainViewModel` pelo provedor de DI.
 
+## Regras em duas linguagens
+
+`tests/TestUtilities/SharedCases/backlog-rules.json` descreve uma biblioteca pequena e o que se espera dela: quem entra em cada modo, com que peso e por quais motivos, o que o Raio-X conclui e como cada frase é escrita nos dois idiomas. `SharedRuleTests` existe em C# e em Swift e lê esse mesmo arquivo. Para mudar uma regra, mude o caso e depois os dois lados.
+
 ## Testes das telas
 
 `tests/TestUtilities/WorkspaceTestUtilities` monta um `MainViewModel` completo sobre uma biblioteca fictícia, sem Steam e sem rede. As suítes WPF e Avalonia abrem a janela principal com ele e a usam pelo mouse e pelo teclado. As duas verificam, em todas as páginas, se nada fica cortado na menor janela permitida e se todo controle tem nome para o leitor de tela. A suíte WPF também falha quando um binding não encontra a propriedade.
+
+No macOS, `PageTests` abre cada página em uma janela, nos tamanhos mínimo, inicial e máximo, confere se tudo cabe no menor deles e joga um duelo pelo teclado. O CI guarda as imagens no artifact `macos-screenshots`.
 
 ## Próximos passos arquiteturais
 

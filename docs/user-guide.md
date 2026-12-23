@@ -1,6 +1,6 @@
 # Guia do usuário do Steam Backlog Picker
 
-Este guia descreve os clientes Windows e Linux, que têm os mesmos recursos. O cliente macOS mantém a interface anterior, com filtros e sorteio simples; a [tabela do README](../README.md#recursos-por-plataforma) mostra o que ele ainda não tem.
+Este guia descreve os clientes Windows e Linux, que têm os mesmos recursos. O do macOS tem os mesmos modos de sorteio, o Duelo e o Raio-X; o que muda nele está em [No macOS](#no-macos).
 
 ## Primeiros passos
 
@@ -114,6 +114,18 @@ O JSON tem `schemaVersion` 2, data, conta, totais e a lista `games`. O CSV segue
 | `review_percentage`, `metacritic_score` | Avaliações |
 | `release_date`, `developer`, `controller_support`, `languages` | Dados da loja |
 
+## No macOS
+
+O seletor no topo alterna entre **Descobrir**, **Duelo** e **Raio-X**. Os modos e os filtros ficam na lateral: instalados, Steam Deck, versão para macOS, tipo de conteúdo e coleção.
+
+As regras são as deste guia, com uma diferença: o aplicativo do Mac não classifica jogos. Por isso, nele:
+
+- A **Curadoria** considera só tempo de jogo, avaliações e instalação.
+- **Continuar** reúne só os jogados no último mês.
+- As joias esquecidas incluem os jogos que você já terminou ou não quer mais ver.
+
+Também não há busca, sugestões do dia, página de histórico, exportação nem conexão com a biblioteca da família. Clicar em uma barra do Raio-X abre a lista dos jogos ali mesmo, e clicar em um deles leva para **Descobrir**. Os atalhos estão no [README](../README.md#uso-no-macos).
+
 ## Privacidade e arquivos
 
 O aplicativo lê os arquivos do Steam e nunca os altera. O que ele grava fica no seu perfil:
@@ -128,16 +140,18 @@ O aplicativo lê os arquivos do Steam e nunca os altera. O que ele grava fica no
 
 Para fazer backup do que é seu, copie `settings.json`, `backlog.json` e `preferences.json`. O resto é recriado.
 
+No macOS, os filtros, o modo, o idioma e os últimos 50 sorteios ficam nas preferências do aplicativo, em `~/Library/Preferences/com.steambacklogpicker.mac.plist`. Os nomes consultados na loja ficam em `~/Library/Application Support/SteamBacklogPicker/steam-app-names.json`.
+
 A telemetria começa desligada, e hoje a interface não tem nenhum controle que a ligue.
 
 ## Solução de problemas
 
-- **A biblioteca está vazia.** Abra o Steam com a sua conta neste computador pelo menos uma vez e clique em **Sincronizar**. No Linux, se o Steam está em uma pasta incomum, inicie o aplicativo com a variável `STEAM_PATH` apontando para ela.
+- **A biblioteca está vazia.** Abra o Steam com a sua conta neste computador pelo menos uma vez e clique em **Sincronizar**. No Linux e no macOS, se o Steam está em uma pasta incomum, inicie o aplicativo com a variável `STEAM_PATH` apontando para ela.
 - **Há jogos chamados `App 12345`.** O Steam ainda não guardou o nome deles neste computador. Ligue a atualização pela internet em **Configurações** e sincronize.
 - **Faltam jogos da família.** Conecte a conta em **Configurações**. Mesmo assim, é o Steam que confirma se há uma cópia disponível na hora de jogar.
 - **O Raio-X diz que não há histórico.** O tempo de jogo vem do perfil local. Entre no Steam com a sua conta neste computador e sincronize.
 - **Um jogo não tem gênero ou nota.** Esses dados vêm do cache do cliente Steam e aparecem depois que ele os guarda. Até lá, o jogo fica fora dos filtros que dependem deles.
-- **Quero menos animação.** O aplicativo respeita a preferência do Windows e a do GNOME. Em outros ambientes, defina `SBP_REDUCED_MOTION=1`.
+- **Quero menos animação.** O aplicativo respeita a preferência do Windows, a do macOS e a do GNOME. Em outros ambientes, defina `SBP_REDUCED_MOTION=1`.
 
 ## Suporte
 

@@ -2,7 +2,7 @@
 
 Centenas de jogos na conta e você abre sempre os mesmos três. Este aplicativo desktop lê a biblioteca Steam que já está no seu computador, sabe o que você nunca abriu, escolhe o próximo e explica por quê. Depois abre o jogo, ou a instalação, pelo cliente Steam.
 
-Funciona offline, não pede senha e não altera nenhum arquivo do Steam. Windows e Linux compartilham as mesmas regras e recursos. O macOS tem uma implementação SwiftUI própria e mais enxuta.
+Funciona offline, não pede senha e não altera nenhum arquivo do Steam. Windows e Linux compartilham o mesmo código e os mesmos recursos. O macOS tem um aplicativo próprio, em SwiftUI, com os modos de sorteio, o Duelo e o Raio-X, mas ainda sem a Biblioteca e o backlog.
 
 | Descobrir | Duelo |
 | --- | --- |
@@ -29,12 +29,12 @@ O tempo de jogo, as conquistas, os gêneros, as tags e as avaliações vêm dos 
 | --- | --- | --- | --- |
 | Leitura de manifests, perfil e caches locais Steam | Sim | Sim | Sim |
 | Sorteio e filtros de instalação, conteúdo, coleção e compatibilidade | Sim | Sim | Sim |
-| Modos de sorteio, chance e motivos da escolha | Sim | Sim | Não implementado |
-| Duelo e Raio-X | Sim | Sim | Não implementado |
-| Tempo de jogo, conquistas, gêneros, tags e avaliações lidos dos arquivos locais | Sim | Sim | Não implementado |
+| Modos de sorteio, chance e motivos da escolha | Sim | Sim | Sim |
+| Duelo e Raio-X | Sim | Sim | Sim |
+| Tempo de jogo, conquistas, gêneros, tags e avaliações lidos dos arquivos locais | Sim | Sim | Sim; as tags contam nas regras, mas não aparecem na tela |
 | Filtros por tempo de jogo, gênero, tag, com quem jogar, avaliação, idioma e controle | Sim | Sim | Não implementado |
-| Descobrir, Biblioteca pesquisável e ordenável, Histórico e Configurações | Sim | Sim | Interface anterior de filtros e sorteio |
-| Uso completo pelo teclado, incluindo as listas | Sim | Sim | Atalhos de menu |
+| Biblioteca pesquisável e ordenável, Histórico e Configurações | Sim | Sim | Não implementado |
+| Uso completo pelo teclado, incluindo as listas | Sim | Sim | Páginas, sorteio e duelo |
 | Exportação da biblioteca em CSV e JSON | Sim | Sim | Não implementado |
 | Catálogo automático de nomes/metadados, cache SQLite por idioma | Sim | Sim | Resolução de nomes via loja, cache JSON por idioma |
 | Login por QR e consulta autenticada de Steam Families | Sim | Sim | Não implementado |
@@ -70,6 +70,18 @@ A presença de um título no cache não comprova uma licença atual. **Instalaç
 A lista completa também aparece em **Configurações**. Filtros avançados ficam ocultos inicialmente e não cobrem as outras páginas.
 
 A leitura local pode cobrir apenas parte da biblioteca familiar. A consulta autenticada complementa essa informação, mas não garante que todos os jogos possam ser abertos naquele momento. Troca de conta, desconexão e revogação impedem que permissões antigas sejam reaplicadas à conta errada.
+
+## Uso no macOS
+
+O seletor no topo da janela alterna entre **Descobrir**, **Duelo** e **Raio-X**. Os modos e os filtros ficam na lateral e valem para o sorteio e para o duelo; o Raio-X considera a biblioteca inteira. Clicar em uma barra do Raio-X abre a lista dos jogos, e clicar em um deles leva para Descobrir.
+
+| Atalho no macOS | O que faz |
+| --- | --- |
+| **⌘D** | Sorteia um jogo |
+| **⌘1** a **⌘3** | Abrem as páginas |
+| **⌘R** | Atualiza a biblioteca |
+| **←** e **→** | Escolhem um lado no duelo |
+| **Delete** ou **⌘Z** | Voltam uma escolha no duelo |
 
 ## Cache e funcionamento offline
 
@@ -113,6 +125,8 @@ O auto-update Linux exige `SBP_LINUX_UPDATE_FEED_URL` e `SBP_LINUX_UPDATE_PUBLIC
 
 A implementação nativa exige macOS 13 ou superior. O pacote de desenvolvimento contém uma `.app` produzida para a arquitetura da máquina que o compilou; não é um binário universal. Por padrão, a assinatura é ad hoc. Developer ID e notarização exigem credenciais reais e etapas de distribuição adicionais. Não há atualizador macOS implementado.
 
+Sem notarização, o macOS bloqueia a primeira abertura do ZIP baixado. Se você confia na origem do arquivo, tente abrir uma vez e depois clique em **Abrir Mesmo Assim**, em **Ajustes do Sistema → Privacidade e Segurança**. A [Apple explica o caminho e o risco](https://support.apple.com/pt-br/102445).
+
 ## Compilar e testar
 
 Para Windows/Linux, use o SDK .NET 8. Para a implementação SwiftUI, use macOS com Swift 5.9 ou superior/Xcode compatível. O Steam é necessário para validar dados e ações reais; os testes automatizados usam fixtures e serviços simulados.
@@ -138,7 +152,7 @@ swift test
 swift run SteamBacklogPickerMac
 ```
 
-O workflow comum testa .NET em Windows/Linux; o job Windows executa a suíte WPF. Os testes Avalonia headless verificam controles, bindings, QR e capas sem abrir janelas. Nos dois clientes, parte da suíte monta a janela principal com uma biblioteca fictícia e a usa pelo mouse e pelo teclado. Os testes de troca de binário Linux são explicitamente ignorados em Windows. O job macOS compila/testa o pacote Swift e gera a `.app` de desenvolvimento. Uma compilação cruzada ou um teste headless não substitui o smoke test no sistema de destino.
+O workflow comum testa .NET em Windows/Linux; o job Windows executa a suíte WPF. Os testes Avalonia headless verificam controles, bindings, QR e capas sem abrir janelas. Nos três clientes, parte da suíte abre as páginas em uma janela com uma biblioteca fictícia e as usa pelo teclado; no Windows e no Linux, também pelo mouse. Os testes de troca de binário Linux são explicitamente ignorados em Windows. O job macOS compila/testa o pacote Swift, gera a `.app` de desenvolvimento e guarda uma imagem de cada página. As regras do sorteio e do Raio-X existem em C# e em Swift, e as duas suítes leem os mesmos casos de `tests/TestUtilities/SharedCases`: mudar uma regra só de um lado quebra um teste. Uma compilação cruzada ou um teste headless não substitui o smoke test no sistema de destino.
 
 ## Gerar pacotes
 

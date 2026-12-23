@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-- `swift test`
+- `swift test`. `PageTests` opens every page in a window at three sizes, and saves the pictures when `SCREENSHOT_DIR` is set.
 - `swift build --product SteamBacklogPickerMac`
 - `dotnet test tests/Domain/Domain.Tests/Domain.Tests.csproj`
 - `dotnet test tests/Infrastructure/SteamDiscovery.Tests/SteamDiscovery.Tests.csproj`
@@ -15,7 +15,7 @@
 ## Manual checks
 
 - App opens as `SteamBacklogPicker.app`, not as a raw SwiftPM executable.
-- Header, language selector, filter sidebar, status box, artwork panel, install button, and play button are visible at the default 900x650 minimum size.
+- Header, page selector, language selector, filter sidebar, status box, artwork panel, install button, and play button are visible at the 900x650 minimum size.
 - Empty game details match the shared placeholder behavior: artwork shows the draw prompt, while metadata shows the unknown installation state.
 - Core controls expose stable macOS accessibility identifiers and localized labels for parity with WPF automation names and Computer Use validation.
 - The macOS compatibility filter is available in the sidebar with the same persisted preference as Windows/Linux and excludes games without explicit macOS support when enabled.
@@ -42,6 +42,12 @@
 - Dynamic Steam collections are applied after the final install state is known, so profile cache flags do not inflate the installed count.
 - Family-shared Steam entries preserve `shared` install state and family-sharing ownership for both manifest-backed and metadata-only games.
 - Draw selects an eligible game without freezing.
+- The page selector and ⌘1, ⌘2 and ⌘3 switch between Discover, Duel and Insights, and the View menu marks the current page.
+- Each draw mode shows how many games it has after the filters. The selected mode explains itself, or says that it has no games.
+- After a draw, the text under the title gives the number of candidates and the odds, and the chips below the artwork give the reasons.
+- In a duel, the arrow keys choose a side, Delete and ⌘Z take a choice back, and the result offers Play or Install.
+- Insights covers the whole library, whatever the filters. Clicking a bar lists its games, and clicking a game opens it in Discover.
+- VoiceOver announces every new match and the winner of a duel.
 - Changing filters clears the current selected game when that game no longer matches the eligible set, matching the shared ViewModel behavior.
 - Draw is disabled and ignored while a library refresh is running, so stale pre-refresh entries cannot be selected.
 - Reducing the stored history limit trims recent-draw history immediately, so recent-exclusion filtering reflects the new limit without waiting for another draw.
