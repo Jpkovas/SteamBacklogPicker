@@ -159,6 +159,7 @@ final class ContentViewRenderingTests: XCTestCase {
 
         XCTAssertTrue(source.contains("refreshItem.target = self"))
         XCTAssertTrue(source.contains("drawItem.target = self"))
+        XCTAssertTrue(source.contains("statusItem.target = self"))
         XCTAssertTrue(source.contains("return store?.canRefresh == true"))
         XCTAssertTrue(source.contains("return store?.canDraw == true"))
         XCTAssertTrue(source.contains("Task { await store?.refreshLibrary() }"))

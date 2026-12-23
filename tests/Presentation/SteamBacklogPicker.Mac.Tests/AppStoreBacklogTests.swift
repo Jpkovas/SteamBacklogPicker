@@ -34,6 +34,23 @@ final class AppStoreBacklogTests: XCTestCase {
         XCTAssertEqual(makeStore(games(3)).status(of: game), .wantToPlay)
     }
 
+    func testMenuBarClassifiesTheSelectedRowOrTheOpenGame() {
+        let store = makeStore(games(3))
+        store.page = .library
+        XCTAssertNil(store.gameToClassify, "No row was chosen yet.")
+        store.highlightedGameId = store.library[1].id
+        XCTAssertEqual(store.gameToClassify?.title, "Game 2")
+
+        store.openGame(store.library[2])
+        XCTAssertEqual(store.gameToClassify?.title, "Game 3", "The page now shows another game.")
+
+        store.page = .settings
+        XCTAssertNil(store.gameToClassify, "Nothing on this page says which game would change.")
+        store.page = .library
+        store.classify(store.library[1], as: .hidden)
+        XCTAssertNil(store.gameToClassify, "The row left the list.")
+    }
+
     func testDecisionThatCannotBeSavedIsNotShown() async throws {
         let blocked = directory.appendingPathComponent("file")
         try Data().write(to: blocked)

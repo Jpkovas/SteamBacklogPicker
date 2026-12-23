@@ -268,7 +268,7 @@ process.environment = ProcessInfo.processInfo.environment.merging(["STEAM_PATH":
 try process.run()
 print("Screen recording: \(CGPreflightScreenCaptureAccess())")
 
-let digit2: CGKeyCode = 19, digit3: CGKeyCode = 20, digit4: CGKeyCode = 21, digit5: CGKeyCode = 23, digit6: CGKeyCode = 22
+let digit1: CGKeyCode = 18, digit2: CGKeyCode = 19, digit3: CGKeyCode = 20, digit4: CGKeyCode = 21, digit5: CGKeyCode = 23, digit6: CGKeyCode = 22
 let letterD: CGKeyCode = 2, letterF: CGKeyCode = 3, letterZ: CGKeyCode = 6
 let leftArrow: CGKeyCode = 123, rightArrow: CGKeyCode = 124, downArrow: CGKeyCode = 125
 let returnKey: CGKeyCode = 36, delete: CGKeyCode = 51, escape: CGKeyCode = 53
@@ -331,6 +331,9 @@ press(downArrow, arrowFlags)
 press(downArrow, arrowFlags)
 press(returnKey)
 check("GameDetails_SelectedTitle", is: "Cinder Rally", after: "two arrows and Return in the library")
+press(digit1, [.maskCommand, .maskAlternate])
+check("StatusMessage", is: "Preferência salva. Você pode desfazer.", after: "Option, Command and 1")
+press(letterZ, .maskCommand)
 
 press(letterF, .maskCommand)
 type("lantern")

@@ -64,6 +64,8 @@ final class AppStore: ObservableObject {
     }
     /// Whether the filters behind "more filters" are open.
     @Published var showsAdvancedFilters = false
+    /// The row that the arrows reached in the library. Only the menu bar asks for it, so a step redraws nothing.
+    var highlightedGameId: GameEntry.ID?
     /// The search field takes the focus, and this back, as soon as it can.
     @Published var isSearchWanted = false
     @Published var duel: DuelBracket?

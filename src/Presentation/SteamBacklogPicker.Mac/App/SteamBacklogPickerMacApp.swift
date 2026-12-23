@@ -71,6 +71,14 @@ private final class SteamBacklogPickerMacApp: NSObject, NSApplicationDelegate, N
         if menuItem.action == #selector(exportCsv(_:)) || menuItem.action == #selector(exportJson(_:)) {
             return store?.canExport == true
         }
+        if menuItem.action == #selector(classifyGame(_:)) {
+            guard let store, let game = store.gameToClassify else {
+                menuItem.state = .off
+                return false
+            }
+            menuItem.state = store.status(of: game).rawValue == menuItem.tag ? .on : .off
+            return true
+        }
         if menuItem.action == #selector(undoStep(_:)) {
             return typingToUndo != nil || store?.canUndo == true
         }
@@ -231,6 +239,25 @@ private final class SteamBacklogPickerMacApp: NSObject, NSApplicationDelegate, N
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
+        let gameMenuItem = NSMenuItem()
+        let gameMenu = NSMenu(title: menuText("Menu_Game"))
+        for (index, status) in BacklogStatus.menuOrder.enumerated() {
+            if status == .none {
+                gameMenu.addItem(.separator())
+            }
+            let statusItem = NSMenuItem(
+                title: menuText("Backlog_" + status.name),
+                action: #selector(classifyGame(_:)),
+                keyEquivalent: status == .none ? "0" : String(index + 1)
+            )
+            statusItem.keyEquivalentModifierMask = [.command, .option]
+            statusItem.tag = status.rawValue
+            statusItem.target = self
+            gameMenu.addItem(statusItem)
+        }
+        gameMenuItem.submenu = gameMenu
+        mainMenu.addItem(gameMenuItem)
+
         let viewMenuItem = NSMenuItem()
         let viewMenu = NSMenu(title: menuText("Menu_View"))
         for (index, page) in AppPage.allCases.enumerated() {
@@ -263,6 +290,11 @@ private final class SteamBacklogPickerMacApp: NSObject, NSApplicationDelegate, N
 
     @objc private func drawGame(_ sender: Any?) {
         Task { await store?.drawGame() }
+    }
+
+    @objc private func classifyGame(_ sender: NSMenuItem) {
+        guard let store, let game = store.gameToClassify, let status = BacklogStatus(rawValue: sender.tag) else { return }
+        store.classify(game, as: status)
     }
 
     @objc private func exportCsv(_ sender: Any?) {

@@ -5,6 +5,8 @@ struct RowList<Item: Identifiable, Row: View, RowMenu: View>: View {
     @EnvironmentObject private var store: AppStore
     let items: [Item]
     let open: (Item) -> Void
+    /// Hears which row the arrows or a click reached.
+    var highlight: (Item.ID?) -> Void = { _ in }
     @ViewBuilder let row: (Item) -> Row
     /// What a right click on a row offers.
     @ViewBuilder let menu: (Item) -> RowMenu
@@ -27,11 +29,25 @@ struct RowList<Item: Identifiable, Row: View, RowMenu: View>: View {
             }
         }
         .focused($isFocused)
-        .onAppear(perform: takeFocus)
+        .onChange(of: selection, perform: highlight)
+        .onChange(of: items.map(\.id)) { [items] ids in keepPlace(from: items, to: ids) }
+        .onAppear {
+            highlight(nil)
+            takeFocus()
+        }
     }
 
     private func item(in ids: Set<Item.ID>) -> Item? {
         items.first { ids.contains($0.id) }
+    }
+
+    /// A row leaves the list when its new status is not on show. The next one takes its place, so the arrows go on from there.
+    private func keepPlace(from earlier: [Item], to ids: [Item.ID]) {
+        guard
+            let selection, !ids.isEmpty, ids.count == earlier.count - 1, !ids.contains(selection),
+            let place = earlier.firstIndex(where: { $0.id == selection })
+        else { return }
+        self.selection = ids[min(place, ids.count - 1)]
     }
 
     /// The arrows should work as soon as the page opens, unless the player came here to type.

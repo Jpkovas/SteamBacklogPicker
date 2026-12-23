@@ -30,7 +30,7 @@ struct LibraryPage: View {
             if games.isEmpty {
                 EmptyLibrary()
             } else {
-                RowList(items: games, open: store.openGame) { game in
+                RowList(items: games, open: store.openGame, highlight: { store.highlightedGameId = $0 }) { game in
                     LibraryRow(game: game)
                 } menu: { game in
                     StatusOptions(game: game)

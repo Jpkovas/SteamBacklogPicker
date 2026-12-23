@@ -127,6 +127,25 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(store.selectedGame, store.visibleGames[1])
     }
 
+    func testClassifiedRowGivesItsPlaceToTheNext() async throws {
+        let store = await makeStore(.library, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
+        let window = open(store, size: Self.smallestContent, appearance: .darkAqua)
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try await press("\u{F701}", keyCode: 125, in: window)
+        try await press("\u{F701}", keyCode: 125, in: window)
+
+        for title in ["Game 2", "Game 3", "Game 4"] {
+            let game = try XCTUnwrap(store.gameToClassify)
+            XCTAssertEqual(game.title, title)
+            store.classify(game, as: .completed)
+            try await Task.sleep(nanoseconds: 300_000_000)
+        }
+        XCTAssertEqual(store.gameToClassify?.title, "Game 5")
+        try await press("\u{F700}", keyCode: 126, in: window)
+        XCTAssertEqual(store.gameToClassify?.title, "Game 1", "The arrows should go on from the row that took the place.")
+    }
+
     func testSearchIsReadyToTypeAndEscapeClearsIt() async throws {
         let store = await makeStore(.empty, library: (1...8).map { testGame(UInt32($0), "Game \($0)", minutes: 0) }, language: .english)
         let window = open(store, size: Self.smallestContent, appearance: .darkAqua)

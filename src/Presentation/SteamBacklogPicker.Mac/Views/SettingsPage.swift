@@ -211,6 +211,7 @@ private struct ShortcutsCard: View {
             Shortcut(keys: store.text("Shortcut_KeysPages"), action: "Shortcut_Pages"),
             Shortcut(keys: "⌘R", action: "Shortcut_Sync"),
             Shortcut(keys: "↩", action: "Shortcut_OpenRow"),
+            Shortcut(keys: store.text("Shortcut_KeysClassify"), action: "Shortcut_ClassifyRow"),
             Shortcut(keys: "← →", action: "Shortcut_DuelPick"),
             Shortcut(keys: "⌫", action: "Shortcut_DuelUndo"),
             Shortcut(keys: "Esc", action: "Shortcut_Dismiss")

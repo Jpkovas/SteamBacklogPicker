@@ -30,6 +30,18 @@ extension AppStore {
         setStatus(.classified)
     }
 
+    /// The game that the menu bar classifies: the selected row of the library, or the game on the first page.
+    var gameToClassify: GameEntry? {
+        switch page {
+        case .discover:
+            return selectedGame
+        case .library:
+            return visibleGames.first { $0.id == highlightedGameId }
+        case .duel, .insights, .history, .settings:
+            return nil
+        }
+    }
+
     func undoClassification() {
         guard let undo = classificationToUndo, change({ try backlog.setStatus(undo.previous, of: undo.appId, in: account) }) else { return }
         classificationToUndo = nil
