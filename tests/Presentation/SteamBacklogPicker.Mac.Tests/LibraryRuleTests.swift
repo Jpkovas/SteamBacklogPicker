@@ -26,6 +26,23 @@ final class LibraryRuleTests: XCTestCase {
         }
     }
 
+    func testTypesOfAppsMatchTheSharedCases() async throws {
+        let types = try LibraryRules.load().types
+        XCTAssertFalse(types.isEmpty)
+        let folder = try SteamFolder()
+        defer { folder.remove() }
+        try folder.writeActivity(types.enumerated().map { index, type in
+            #""\#(index + 1)" { "name" "App" "AppType" "\#(type.name)" }"#
+        }.joined(separator: "\n"))
+
+        let games = SteamLibraryService(steamDirectory: folder.url, appNameResolver: FakeStoreNames()).loadLibrary()
+
+        let categories = Dictionary(uniqueKeysWithValues: games.compactMap { game in game.steamAppId.map { ($0, game.productCategory) } })
+        for (index, type) in types.enumerated() {
+            XCTAssertEqual(categories[UInt32(index + 1)], type.category, type.name)
+        }
+    }
+
     func testFamilyLibrariesMatchTheSharedCases() async throws {
         let rules = try LibraryRules.load()
         XCTAssertFalse(rules.families.isEmpty)
@@ -142,6 +159,11 @@ private struct LibraryRules: Decodable {
         let result: [Result]
     }
 
+    struct AppType: Decodable {
+        let name: String
+        let category: ProductCategory
+    }
+
     struct App: Decodable {
         let id: UInt32
         let name: String
@@ -179,6 +201,7 @@ private struct LibraryRules: Decodable {
     let games: [SharedFacts]
     let queries: [Query]
     let suggestions: [Day]
+    let types: [AppType]
     let families: [Family]
 
     static func load() throws -> LibraryRules {

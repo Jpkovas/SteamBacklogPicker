@@ -188,8 +188,11 @@ final class AppStoreBacklogTests: XCTestCase {
         XCTAssertFalse(store.canDismiss)
 
         store.query.search = "game"
+        store.showsAdvancedFilters = true
         store.page = .history
         XCTAssertFalse(store.canDismiss, "The search is not on this page.")
+        store.page = .library
+        XCTAssertFalse(store.showsAdvancedFilters, "Another page starts with its list in sight.")
     }
 
     func testFiltersFollowTheLanguageOfTheInterface() {

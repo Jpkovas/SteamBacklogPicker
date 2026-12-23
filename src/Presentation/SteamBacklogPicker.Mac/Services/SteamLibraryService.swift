@@ -1,6 +1,9 @@
 import Foundation
 
 struct SteamLibraryService {
+    /// Most apps without a type here are games that Steam has not described on this computer yet.
+    private static let categoryWithoutType = ProductCategory.game
+
     // Ordered by how well each picture fills a wide card.
     private static let pictures = [
         "header.jpg", "library_header.jpg", "capsule_616x353.jpg", "library_hero.jpg", "library_capsule.jpg", "library_600x900.jpg"
@@ -56,7 +59,7 @@ struct SteamLibraryService {
             account: profile,
             games: Array(entries.values),
             unnamed: Set(entries.keys.filter { entries[$0]?.title == "App \($0)" }),
-            untyped: Set(entries.keys.filter { metadata.app($0)?.type == nil })
+            untyped: Set(entries.keys.filter { metadata.app($0)?.category == nil })
         )
         library.describe(appNameResolver.recallApps(library.unnamed.union(library.untyped)))
         library.sort()
@@ -85,8 +88,8 @@ struct SteamLibraryService {
                 if let name = app.name, library.unnamed.remove(appId) != nil {
                     game.title = name
                 }
-                if let type = app.type, library.untyped.remove(appId) != nil {
-                    game.productCategory = .fromSteamType(type)
+                if let category = app.category, library.untyped.remove(appId) != nil {
+                    game.productCategory = category
                 }
             }
             library.games[index] = game
@@ -214,7 +217,7 @@ struct SteamLibraryService {
             title: title,
             ownershipType: ownership,
             installState: installState,
-            productCategory: appMetadata?.category ?? .unknown,
+            productCategory: appMetadata?.category ?? Self.categoryWithoutType,
             sizeOnDisk: sizeOnDisk,
             lastPlayed: lastPlayed,
             tags: tags,
@@ -246,7 +249,7 @@ struct SteamLibraryService {
             title: app.name ?? "App \(app.appId)",
             ownershipType: app.ownershipType,
             installState: .available,
-            productCategory: app.category,
+            productCategory: app.category ?? Self.categoryWithoutType,
             sizeOnDisk: nil,
             lastPlayed: app.lastPlayed,
             tags: tags,
@@ -432,7 +435,7 @@ private struct SteamAppMetadata {
     var lastPlayed: Date?
     var achievements: AchievementProgress?
 
-    var category: ProductCategory {
+    var category: ProductCategory? {
         ProductCategory.fromSteamType(type)
     }
 

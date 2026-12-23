@@ -219,7 +219,7 @@ final class SteamLibraryServiceTests: XCTestCase {
         let games = try load(steam)
 
         XCTAssertEqual(games.mapValues(\.title), [10: "App 10", 20: "Last Lantern", 30: "Neon Orchard", 40: "Quiet Orbit"])
-        XCTAssertEqual(games.mapValues(\.productCategory), [10: .unknown, 20: .other, 30: .unknown, 40: .unknown])
+        XCTAssertEqual(games.mapValues(\.productCategory), [10: .game, 20: .other, 30: .game, 40: .game])
         XCTAssertEqual(games.mapValues(\.ownershipType), [10: .unknown, 20: .unknown, 30: .owned, 40: .familyShared])
     }
 

@@ -123,11 +123,14 @@ struct GameEntry: Codable, Identifiable, Equatable {
 }
 
 extension ProductCategory {
-    static func fromSteamType(_ value: String?) -> ProductCategory {
+    /// The kinds of app that Steam's files, store and services name, each in its own spelling. Nil when Steam did not tell.
+    static func fromSteamType(_ value: String?) -> ProductCategory? {
         switch value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case nil, "", "unknown", "invalid":
+            return nil
         case "game":
             return .game
-        case "music", "audio", "soundtrack":
+        case "music", "musicalbum", "audio", "soundtrack":
             return .soundtrack
         case "application", "software":
             return .software
@@ -137,13 +140,8 @@ extension ProductCategory {
             return .video
         case "dlc":
             return .dlc
-        case "demo", "mod", "advertising", "hardware", "plugin", "config", "beta":
+        default:
             return .other
-        case .some:
-            return .other
-        case .none:
-            // Filters and the report count it as a game. The export says what is really known.
-            return .unknown
         }
     }
 }

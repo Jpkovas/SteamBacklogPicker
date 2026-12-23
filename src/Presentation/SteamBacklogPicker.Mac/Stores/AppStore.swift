@@ -54,8 +54,10 @@ final class AppStore: ObservableObject {
     }
     @Published var page = AppPage.discover {
         didSet {
+            guard page != oldValue else { return }
+            showsAdvancedFilters = false
             // A result is read once. Coming back to the page means wanting another duel.
-            if page != oldValue, duel?.champion != nil {
+            if duel?.champion != nil {
                 endDuel()
             }
         }

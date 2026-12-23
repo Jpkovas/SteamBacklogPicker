@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
 using Domain;
 using FluentAssertions;
+using SteamBacklogPicker.Linux.Tests.Workspace;
 using SteamBacklogPicker.UI.Services.Library;
 using SteamCatalog;
 using SteamClientAdapter;
@@ -115,6 +116,20 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         File.ReadAllText(Path.Combine(SnapshotDirectory, SteamId + ".json")).Should().NotContain(nameof(GameEntry.PlayState));
     }
 
+    /// <summary>The other half is LibraryRuleTests.swift.</summary>
+    [Fact]
+    public async Task GetLibraryAsync_ShouldMatchTheSharedTypesOfApps()
+    {
+        var types = SharedCases.Load<SharedRules>("library-rules.json").Types;
+        types.Should().NotBeEmpty();
+        WriteProfile(types.Select((type, index) => new SteamProfileApp((uint)index + 1, "App " + type.Name) { Type = type.Name }).ToArray());
+
+        var games = await CreateProvider().GetLibraryAsync();
+
+        games.ToDictionary(game => game.SteamAppId!.Value, game => game.ProductCategory).Should().Equal(
+            types.Select((type, index) => KeyValuePair.Create((uint)index + 1, type.Category)).ToDictionary());
+    }
+
     [Fact]
     public async Task GetLibraryAsync_ShouldMergeActivityFromSeveralProviders()
     {
@@ -182,6 +197,10 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         service.NetworkEnabled = false;
         return await service.SynchronizeAsync();
     }
+
+    private sealed record SharedRules(SharedType[] Types);
+
+    private sealed record SharedType(string Name, ProductCategory Category);
 
     private sealed class LocatorStub(string root) : ISteamLibraryLocator
     {

@@ -87,8 +87,8 @@ struct LibrarySnapshot: Equatable, Sendable {
                 games[index].title = app.name
                 unnamed.remove(app.appId)
             }
-            if let type = app.type {
-                games[index].productCategory = .fromSteamType(type)
+            if let category = ProductCategory.fromSteamType(app.type) {
+                games[index].productCategory = category
                 untyped.remove(app.appId)
             }
         }
@@ -110,8 +110,8 @@ struct LibrarySnapshot: Equatable, Sendable {
             if unnamed.contains(appId) {
                 games[index].title = app.name
             }
-            if untyped.contains(appId) {
-                games[index].productCategory = .fromSteamType(app.type)
+            if untyped.contains(appId), let category = ProductCategory.fromSteamType(app.type) {
+                games[index].productCategory = category
             }
         }
         sort()
