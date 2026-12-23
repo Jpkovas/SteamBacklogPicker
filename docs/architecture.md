@@ -5,7 +5,7 @@
 - **C#/.NET 8**: mantém domínio, parsing de manifests e integrações locais em uma base testável e multiplataforma.
 - **WPF no Windows**: entrega a experiência nativa Windows e integrações específicas como notificações e atualização via Squirrel quando o app está instalado nesse formato.
 - **Avalonia no Linux**: reutiliza AppCore e domínio, mantendo uma UI desktop Linux sem duplicar regras de seleção, localização ou leitura da biblioteca. O release Linux usa AppImage nativo quando `appimagetool` está disponível no CI.
-- **SwiftUI no macOS**: entrega cliente nativo macOS em SwiftPM, com leitura local da Steam, coleções e ações `steam://`. É uma implementação separada, com as regras reescritas em Swift; as do sorteio e do Raio-X são conferidas dos dois lados contra os mesmos casos.
+- **SwiftUI no macOS**: entrega cliente nativo macOS em SwiftPM, com os mesmos recursos dos outros dois. É uma implementação separada, com as regras reescritas em Swift e conferidas dos dois lados contra os mesmos casos.
 
 O projeto é offline-first: a biblioteca é descoberta a partir de arquivos locais do Steam e do cliente Steam instalado, sem depender de serviços em nuvem. A consulta de nomes pela internet e o login familiar são complementos opcionais.
 
@@ -27,6 +27,7 @@ flowchart LR
         MacView["SwiftUI views"]
         MacRules["Regras em Swift"]
         MacServices["macOS Steam services"]
+        MacFiles["Preferências e um arquivo por conta"]
     end
 
     subgraph AppCore["AppCore compartilhado"]
@@ -60,6 +61,8 @@ flowchart LR
     Domain -. mesmos casos de teste .-> MacRules
     MacServices --> SteamFiles
     MacServices --> ProfileFiles
+    MacServices --> MacFiles
+    MacServices -. opcional .-> Online
     ViewModels --> Domain
     ViewModels --> LibraryService
     ViewModels --> UserData
@@ -93,7 +96,10 @@ flowchart LR
 - **AppCore**: contém ViewModels, serviços compartilhados de biblioteca, busca, ordenação, exportação, localização, arte, lançamento e contratos de UX. `MainViewModel` é dividido por assunto em arquivos parciais: `Workspace`, `Draw`, `Duel`, `Insights`, `Shortcuts` e `Export`.
 - **SteamBacklogPicker.UI**: WPF, notificações/atualização Windows e bootstrap específico do Windows. Páginas maiores ficam em `Views/`; os estilos do workspace, em `Themes/Workspace.xaml`.
 - **SteamBacklogPicker.Linux**: Avalonia, notificações/atualização Linux e bootstrap específico do Linux. `Views/` segue a mesma divisão do WPF.
-- **SteamBacklogPicker.Mac**: SwiftUI, descoberta local da Steam em macOS, coleções, arte, fallback de nomes e notificações nativas opcionais. `Models/` repete em Swift as regras de Domain, com os mesmos nomes: `DrawPlanner`, `DuelBracket` e `BacklogAnalyzer`. `AppStore` faz o papel do `MainViewModel` e é dividido do mesmo jeito, em `Drawing`, `Duel` e `Insights`.
+- **SteamBacklogPicker.Mac**: SwiftUI, sem dependência do runtime .NET.
+  - `Models/` repete em Swift as regras de Domain e da biblioteca, com os mesmos nomes onde há equivalente: `DrawPlanner`, `DuelBracket`, `BacklogAnalyzer` e `DailyPicks`. `LibraryQuery` cobre busca e filtros, e `LibrarySnapshot` junta a leitura local com a resposta da família.
+  - `Services/` lê os arquivos do Steam (`SteamLibraryService`), completa nomes e tipos (`SteamAppNameResolver`), conversa com a Steam sobre a família (`SteamFamilyClient` e `SteamFamilySession`) e junta tudo em etapas (`LibrarySynchronizer`). `BacklogStore` guarda classificações e histórico no mesmo formato do `backlog.json` dos outros aplicativos. `LibraryExporter` escreve o CSV e o JSON.
+  - `AppStore` faz o papel do `MainViewModel` e é dividido por assunto do mesmo jeito: `Library`, `Workspace`, `Backlog`, `Drawing`, `Duel`, `Insights` e `Export`.
 
 ## De onde vêm os dados da escolha
 
@@ -153,13 +159,21 @@ O Steam guarda gêneros e tags como números. `Services/Store/store-vocabulary.t
 
 ## Regras em duas linguagens
 
-`tests/TestUtilities/SharedCases/backlog-rules.json` descreve uma biblioteca pequena e o que se espera dela: quem entra em cada modo, com que peso e por quais motivos, como um duelo avança, o que o Raio-X conclui e como cada frase é escrita nos dois idiomas. `SharedRuleTests` existe em C# e em Swift e lê esse mesmo arquivo. Para mudar uma regra, mude o caso e depois os dois lados.
+`tests/TestUtilities/SharedCases` guarda bibliotecas pequenas e o que se espera delas. Testes de mesmo nome, em C# e em Swift, leem os mesmos arquivos:
+
+| Arquivo | O que descreve | Testes |
+| --- | --- | --- |
+| `backlog-rules.json` | Quem entra em cada modo, com que peso e por quais motivos, como um duelo avança, o que o Raio-X conclui e como cada frase é escrita nos dois idiomas | `SharedRuleTests` |
+| `library-rules.json` | Busca, filtros e ordenação, sugestões do dia, o tipo de cada aplicativo e o que muda quando a Steam responde sobre a família | `LibraryRuleTests` |
+| `library-export.json` | O CSV e o JSON que uma biblioteca gera, incluindo aspas, acentos e valores ausentes | `LibraryExportTests` |
+
+Para mudar uma regra, mude o caso e depois os dois lados. `LocalizationTests`, em Swift, fecha as outras duas frestas: compara cada texto com o do `LocalizationService` e procura no aplicativo do Mac todo texto que as janelas do Linux mostram. Um recurso novo com texto próprio em um lado só quebra esse teste.
 
 ## Testes das telas
 
 `tests/TestUtilities/WorkspaceTestUtilities` monta um `MainViewModel` completo sobre uma biblioteca fictícia, sem Steam e sem rede. As suítes WPF e Avalonia abrem a janela principal com ele e a usam pelo mouse e pelo teclado. As duas verificam, em todas as páginas, se nada fica cortado na menor janela permitida e se todo controle tem nome para o leitor de tela. A suíte WPF também falha quando um binding não encontra a propriedade.
 
-No macOS, `PageTests` abre cada página em uma janela, nos tamanhos mínimo, inicial e máximo, confere se tudo cabe no menor deles e joga um duelo pelo teclado. Depois, `scripts/smoke-macos-app.swift` abre o aplicativo empacotado com uma biblioteca inventada e o usa como um leitor de tela faria: sorteia, leva um duelo até o fim, abre o Raio-X e confere o que chega ao VoiceOver. O CI guarda as imagens dos dois no artifact `macos-screenshots`.
+No macOS, `PageTests` abre cada página em uma janela, nos tamanhos mínimo, inicial e máximo, confere se tudo cabe no menor deles e usa pelo teclado o duelo, a busca e a lista da Biblioteca. Depois, `scripts/smoke-macos-app.swift` abre o aplicativo empacotado com uma biblioteca inventada e o usa como um leitor de tela faria: sorteia, leva um duelo até o fim, percorre a Biblioteca, classifica, desfaz, busca, abre as outras páginas, exporta nos dois formatos e lê os arquivos, e confere o que chega ao VoiceOver. O CI guarda as imagens dos dois no artifact `macos-screenshots`.
 
 ## Próximos passos arquiteturais
 

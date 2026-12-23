@@ -2,7 +2,7 @@
 
 Centenas de jogos na conta e você abre sempre os mesmos três. Este aplicativo desktop lê a biblioteca Steam que já está no seu computador, sabe o que você nunca abriu, escolhe o próximo e explica por quê. Depois abre o jogo, ou a instalação, pelo cliente Steam.
 
-Funciona offline, não pede senha e não altera nenhum arquivo do Steam. Windows e Linux compartilham o mesmo código e os mesmos recursos. O macOS tem um aplicativo próprio, em SwiftUI, com os modos de sorteio, o Duelo e o Raio-X, mas ainda sem a Biblioteca e o backlog.
+Funciona offline, não pede senha e não altera nenhum arquivo do Steam. Windows, Linux e macOS têm os mesmos recursos. Os dois primeiros compartilham o código; o macOS tem um aplicativo próprio, em SwiftUI, e os testes cobram dele as mesmas regras.
 
 | Descobrir | Duelo |
 | --- | --- |
@@ -19,69 +19,51 @@ As capturas mostram o cliente Linux com uma biblioteca fictícia, de nomes e cap
 - **Tira um raio-X da biblioteca.** Quanto dela nunca foi aberto, para onde foi o seu tempo, quais jogos aclamados você esqueceu, o que ocupa disco à toa, quando você termina nesse ritmo e se você obedece o sorteio. Cada barra abre a lista de jogos por trás dela.
 - **Encontra rápido.** Busca por nome, estúdio, gênero, tag ou App ID, sem ligar para acento ou pontuação. Filtros por tempo de jogo, gênero ou tag, com quem jogar, avaliação mínima, idioma, controle, coleção, Steam Deck e tipo de conteúdo. Oito ordenações.
 - **Organiza o backlog por conta.** Quero jogar, Jogando, Concluído, Mais tarde e Oculto, direto na lista ou no jogo, com desfazer.
-- **Entrega os seus dados.** Exporta a biblioteca inteira em CSV ou JSON.
+- **Entrega os seus dados.** Exporta a biblioteca inteira em CSV ou JSON, com os jogos da família do Steam junto se você conectar a conta.
 
 O tempo de jogo, as conquistas, os gêneros, as tags e as avaliações vêm dos arquivos que o cliente Steam já mantém no computador. O [guia do usuário](docs/user-guide.md) explica cada modo e cada número.
 
 ## Recursos por plataforma
 
-| Recurso | Windows (WPF) | Linux (Avalonia) | macOS (SwiftUI) |
+Os recursos são os mesmos nos três: modos de sorteio, Duelo, Biblioteca com busca, filtros, ordenação e classificação, Raio-X, Histórico, exportação, conexão com a família do Steam, controle de rede, dois idiomas e uso completo pelo teclado. Muda o que está por baixo:
+
+| Detalhe | Windows (WPF) | Linux (Avalonia) | macOS (SwiftUI) |
 | --- | --- | --- | --- |
-| Leitura de manifests, perfil e caches locais Steam | Sim | Sim | Sim |
-| Sorteio e filtros de instalação, conteúdo, coleção e compatibilidade | Sim | Sim | Sim |
-| Modos de sorteio, chance e motivos da escolha | Sim | Sim | Sim |
-| Duelo e Raio-X | Sim | Sim | Sim |
-| Tempo de jogo, conquistas, gêneros, tags e avaliações lidos dos arquivos locais | Sim | Sim | Sim; as tags contam nas regras, mas não aparecem na tela |
-| Filtros por tempo de jogo, gênero, tag, com quem jogar, avaliação, idioma e controle | Sim | Sim | Não implementado |
-| Biblioteca pesquisável e ordenável, Histórico e Configurações | Sim | Sim | Não implementado |
-| Uso completo pelo teclado, incluindo as listas | Sim | Sim | Páginas, sorteio e duelo |
-| Exportação da biblioteca em CSV e JSON | Sim | Sim | Não implementado |
-| Catálogo automático de nomes/metadados, cache SQLite por idioma | Sim | Sim | Resolução de nomes via loja, cache JSON por idioma |
-| Login por QR e consulta autenticada de Steam Families | Sim | Sim | Não implementado |
-| Backlog por conta: Quero jogar, Jogando, Concluído, Mais tarde, Oculto e desfazer | Sim | Sim | Não implementado |
-| Capas carregadas de forma assíncrona com cache em disco e cancelamento | Sim | Sim | Carregamento próprio de capas |
-| Modo local/offline configurável na interface | Sim | Sim | Leitura local e reaproveitamento do cache de nomes; sem o novo controle de rede |
+| Regras e textos | AppCore, em C# | AppCore, em C# | Implementação em Swift, conferida com os mesmos casos de teste |
+| Nomes e tipos que faltam, por idioma | PICS ou loja, cache SQLite | PICS ou loja, cache SQLite | `ICommunityService/GetApps` ou loja, cache JSON |
+| Login por QR e biblioteca da família | SteamKit2 | SteamKit2 | API web da Steam, por HTTPS |
+| Cache de capas | Até 300 arquivos e 200 MB | Até 300 arquivos e 200 MB | Cache HTTP do sistema, até 256 MB |
+| Atualização automática | Desligada até existir assinatura Authenticode | Feed assinado, com chave pública configurada | Não implementada |
 | Pacote gerado pelos scripts | ZIP portátil x64 com runtime incluído | AppImage x64 ou executável portátil com runtime incluído | ZIP de desenvolvimento contendo `.app`, na arquitetura do build |
 
 A presença de um título no cache não comprova uma licença atual. **Instalação e acesso são independentes**: o estado instalado vem de evidência local de instalação completa; compartilhamento familiar pertence à informação de acesso. `LastOwner`, histórico e appinfo global não transformam um jogo em comprado ou compartilhado. O filtro “Instalados” não inclui um jogo apenas por ser familiar. Ao jogar ou instalar, o cliente Steam confirma licença, disponibilidade de cópias e restrições da conta.
 
-## Uso no Windows e Linux
+## Uso
 
-1. Abra o app com o Steam instalado. A biblioteca local e o cache aparecem primeiro; nomes e detalhes conhecidos são atualizados em segundo plano. A sincronização de metadados online começa habilitada e pode ser desativada em **Configurações**; essa escolha é preservada.
+1. Abra o app com o Steam instalado. A biblioteca local e o cache aparecem primeiro; nomes e detalhes que faltam chegam em segundo plano. A consulta pela internet começa ligada e pode ser desligada em **Configurações**; essa escolha é preservada.
 2. Em **Descobrir**, escolha um modo e clique em **Escolher para mim**. A busca e os filtros valem para o sorteio, para o duelo e para a biblioteca. As sugestões mudam a cada dia e excluem a seleção atual. A opção de evitar repetições percorre os candidatos antes de iniciar outro ciclo.
 3. Em **Duelo**, decida entre dois jogos por vez até sobrar um. O modo de sorteio escolhido define quem entra.
 4. Em **Biblioteca**, pesquise, ordene e classifique os jogos sem sair da lista. **Desfazer** recupera a última alteração do backlog da conta atual.
-5. Em **Raio-X**, veja o que a biblioteca diz sobre você. Os números cobrem todos os jogos, não só os filtrados.
+5. Em **Raio-X**, veja o que a biblioteca diz sobre você. Os números cobrem todos os jogos, não só os filtrados. Cada barra abre a Biblioteca com os jogos dela.
 6. Em **Histórico**, consulte os sorteios ou limpe a lista. Preferências, backlog e histórico são persistidos localmente; as decisões do backlog são separadas por conta.
-7. Para consultar a família, abra **Configurações → Conectar Steam** e aprove o QR pelo aplicativo Steam. Essa ação habilita a rede. O app não pede sua senha: o desafio QR e as credenciais da sessão ficam somente em memória. Após encerrar o app, um novo acesso autenticado requer login novamente. **Cancelar** interrompe a operação; **Desconectar** encerra a sessão e invalida os dados familiares daquela sessão.
+7. Para incluir a família, abra **Configurações → Conectar ao Steam** e aprove o QR pelo aplicativo Steam. Essa ação habilita a rede. O app não pede sua senha: o desafio QR e as credenciais da sessão ficam somente em memória. Após encerrar o app, um novo acesso autenticado requer login novamente. **Cancelar** interrompe a operação; **Desconectar** encerra a sessão e invalida os dados familiares daquela sessão.
+8. Para levar a biblioteca a outro programa, use **Exportar CSV** ou **Exportar JSON**, também em **Configurações**. Conecte antes se quiser saber o que é seu e o que é da família: os arquivos locais do Steam não dizem isso.
 
-| Atalho no Windows e no Linux | O que faz |
-| --- | --- |
-| **Ctrl+D** | Sorteia um jogo |
-| **Ctrl+F** | Abre a Biblioteca e foca a busca |
-| **Ctrl+1** a **Ctrl+6** | Abrem as páginas, na ordem do menu |
-| **F5** | Sincroniza a biblioteca |
-| **Enter** | Abre o jogo selecionado na lista |
-| **Shift+F10** ou a tecla de menu | Classifica o jogo selecionado na lista |
-| **←** e **→** | Escolhem um lado no duelo |
-| **Backspace** ou **Ctrl+Z** | Voltam uma escolha no duelo |
-| **Esc** | Fecha os filtros e cancela a conexão ou a sincronização em andamento |
+| O que faz | Windows e Linux | macOS |
+| --- | --- | --- |
+| Sorteia um jogo | **Ctrl+D** | **⌘D** |
+| Abre a Biblioteca e foca a busca | **Ctrl+F** | **⌘F** |
+| Abre as páginas, na ordem do menu | **Ctrl+1** a **Ctrl+6** | **⌘1** a **⌘6** |
+| Sincroniza a biblioteca | **F5** | **⌘R** |
+| Abre o jogo selecionado na lista | **Enter** | **Return** |
+| Classifica o jogo selecionado na lista | **Shift+F10** ou a tecla de menu | **⌥⌘1** a **⌥⌘5**, na ordem do menu **Jogo**; **⌥⌘0** tira a classificação |
+| Escolhe um lado no duelo | **←** e **→** | **←** e **→** |
+| Volta uma escolha no duelo | **Backspace** ou **Ctrl+Z** | **Delete** ou **⌘Z** |
+| Fecha os filtros e cancela a conexão ou a sincronização em andamento | **Esc** | **Esc** |
 
-A lista completa também aparece em **Configurações**. Filtros avançados ficam ocultos inicialmente e não cobrem as outras páginas.
+A lista também aparece em **Configurações**. No macOS, a barra de menus traz ainda **Exportar CSV** (**⌘E**), **Exportar JSON** (**⇧⌘E**) e **Desfazer** (**⌘Z**). Filtros avançados ficam ocultos inicialmente e não cobrem as outras páginas.
 
 A leitura local pode cobrir apenas parte da biblioteca familiar. A consulta autenticada complementa essa informação, mas não garante que todos os jogos possam ser abertos naquele momento. Troca de conta, desconexão e revogação impedem que permissões antigas sejam reaplicadas à conta errada.
-
-## Uso no macOS
-
-O seletor no topo da janela alterna entre **Descobrir**, **Duelo** e **Raio-X**. Os modos e os filtros ficam na lateral e valem para o sorteio e para o duelo; o Raio-X considera a biblioteca inteira. Clicar em uma barra do Raio-X abre a lista dos jogos, e clicar em um deles leva para Descobrir.
-
-| Atalho no macOS | O que faz |
-| --- | --- |
-| **⌘D** | Sorteia um jogo |
-| **⌘1** a **⌘3** | Abrem as páginas |
-| **⌘R** | Atualiza a biblioteca |
-| **←** e **→** | Escolhem um lado no duelo |
-| **Delete** ou **⌘Z** | Voltam uma escolha no duelo |
 
 ## Cache e funcionamento offline
 
@@ -89,7 +71,7 @@ No Windows/Linux, o app mantém seu próprio catálogo SQLite, snapshots locais 
 
 Desative a rede em Configurações para usar a informação local disponível. O catálogo e as capas já armazenadas continuam úteis; nomes ausentes podem permanecer como `App <id>` e a cobertura familiar pode ser incompleta. Falhas parciais de atualização preservam dados anteriores quando ainda são aplicáveis. Um snapshot recuperado sem evidência atual de instalação/licença não é tratado como prova de acesso.
 
-No macOS, os nomes e tipos que faltam nos arquivos locais são consultados em lotes de 100 no serviço `ICommunityService/GetApps` da Steam ou, se ele recusar, um a um em `appdetails` da loja. O cache JSON dura sete dias e é separado por idioma. As consultas têm concorrência limitada, cancelamento e prazo global de 25 segundos. Os parsers VDF/appinfo validam limites e truncamentos; o appinfo comprimido usa zstd oficial fixado no SwiftPM. Essas melhorias não incluem o novo login familiar, catálogo SQLite ou backlog da interface Windows/Linux.
+No macOS, os nomes e tipos que faltam nos arquivos locais são consultados em lotes de 100 no serviço `ICommunityService/GetApps` da Steam ou, se ele recusar, um a um em `appdetails` da loja. O cache JSON dura sete dias e é separado por idioma. As consultas têm concorrência limitada, cancelamento e prazo global de 25 segundos. As respostas sobre a família e a última biblioteca lida ficam em um arquivo por conta, com as mesmas regras do Windows e do Linux: trinta minutos de validade para os acessos, e uma negativa da Steam apaga o que estava guardado. Os parsers VDF/appinfo validam limites e truncamentos; o appinfo comprimido usa zstd oficial fixado no SwiftPM.
 
 ## Executar um pacote
 
@@ -152,7 +134,7 @@ swift test
 swift run SteamBacklogPickerMac
 ```
 
-O workflow comum testa .NET em Windows/Linux; o job Windows executa a suíte WPF. Os testes Avalonia headless verificam controles, bindings, QR e capas sem abrir janelas. Nos três clientes, parte da suíte abre as páginas em uma janela com uma biblioteca fictícia e as usa pelo teclado; no Windows e no Linux, também pelo mouse. Os testes de troca de binário Linux são explicitamente ignorados em Windows. O job macOS compila/testa o pacote Swift, gera a `.app` de desenvolvimento e guarda uma imagem de cada página. As regras do sorteio e do Raio-X existem em C# e em Swift, e as duas suítes leem os mesmos casos de `tests/TestUtilities/SharedCases`: mudar uma regra só de um lado quebra um teste. Uma compilação cruzada ou um teste headless não substitui o smoke test no sistema de destino.
+O workflow comum testa .NET em Windows/Linux; o job Windows executa a suíte WPF. Os testes Avalonia headless verificam controles, bindings, QR e capas sem abrir janelas. Nos três clientes, parte da suíte abre as páginas em uma janela com uma biblioteca fictícia e as usa pelo teclado; no Windows e no Linux, também pelo mouse. Os testes de troca de binário Linux são explicitamente ignorados em Windows. O job macOS compila/testa o pacote Swift, gera a `.app` de desenvolvimento, percorre o aplicativo empacotado com uma biblioteca inventada, confere os arquivos que ele exporta e guarda uma imagem de cada página. As regras do sorteio, do Raio-X, da biblioteca e da exportação existem em C# e em Swift, e as duas suítes leem os mesmos casos de `tests/TestUtilities/SharedCases`: mudar uma regra só de um lado quebra um teste. Outro teste compara os textos dos três clientes e acusa o que o Linux mostra e o macOS não. Uma compilação cruzada ou um teste headless não substitui o smoke test no sistema de destino.
 
 ## Gerar pacotes
 

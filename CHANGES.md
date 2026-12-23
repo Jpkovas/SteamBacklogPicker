@@ -1,5 +1,39 @@
 # CHANGES
 
+## 0.8.0: Os mesmos recursos no Windows, no Linux e no macOS
+
+O macOS recebe tudo o que só existia no Windows e no Linux, e as diferenças que sobravam entre os três foram fechadas dos dois lados.
+
+No macOS:
+
+- **Exportação em CSV e JSON**, com o mesmo formato dos outros dois, em **Configurações**, na barra de menus e por **⌘E** e **⇧⌘E**.
+- **Biblioteca da família do Steam**, com login por QR. A senha não passa pelo aplicativo, e a sessão fica só na memória. Depois de conectar, cada jogo diz se é da conta ou da família, na tela e no arquivo exportado.
+- **Página Biblioteca**: busca por nome, estúdio, gênero, tag ou App ID, todos os filtros e as oito ordenações.
+- **Classificação do backlog por conta**, na linha, no jogo, com o botão direito ou por **⌥⌘1** a **⌥⌘5**, com desfazer. O arquivo `backlog.json` tem o mesmo formato nos três.
+- **Página Histórico**, com os últimos 200 sorteios de cada conta e o que aconteceu depois de cada um. **Evitar repetições** percorre todos os candidatos antes de repetir.
+- **Página Configurações**: conexão, exportação, uso da rede, suspense, repetições, idioma, diagnóstico e atalhos.
+- **Sugestões de hoje**, suspense antes da revelação, **Ver na loja** e **Ver no Steam**.
+- As barras do Raio-X abrem a Biblioteca filtrada. A Curadoria, o modo Continuar e as joias esquecidas passam a considerar as classificações.
+- Atalhos **⌘1** a **⌘6** para as páginas e **⌘F** para a busca.
+- A última biblioteca lida fica guardada por conta e aparece mesmo quando o Steam não está acessível.
+
+Nos três:
+
+- A exportação espera a sincronização terminar, para o arquivo não sair sem parte da família. Cancelar a sincronização libera os botões com o que já há.
+- Quando a sincronização para no meio, uma frase diz o que falta e por quê. Antes, o Windows e o Linux mostravam um código interno, como `steam_logon_result_5`.
+- Ligar a rede em **Configurações** completa a biblioteca na hora, sem pedir uma sincronização manual.
+- Casos de teste compartilhados agora cobrem também busca, filtros, sugestões, família e exportação, e um teste acusa um texto que o Linux mostra e o macOS não.
+
+Correções de defeitos anteriores a esta versão:
+
+- No Windows e no Linux, trilhas sonoras e outros conteúdos que só a família tem contavam como jogos: podiam ser sorteados e saíam como `Game` na exportação.
+- No Windows e no Linux, se uma sincronização terminasse no instante do sorteio, o jogo ia para o histórico e a tela não mostrava nenhum.
+- No Linux, o aviso do jogo sorteado trazia só o nome do jogo, sem dizer do que se tratava. Agora é igual ao dos outros dois, no idioma da interface.
+- No macOS, o aviso do jogo sorteado nunca aparecia, porque ninguém pedia a permissão ao sistema.
+- No macOS, a última tentativa de achar uma capa ia para um site que não é da Steam. Agora só a Steam é consultada.
+
+Notas de distribuição em `docs/releases/v0.8.0.md`.
+
 ## 0.7.0: Sorteio com intenção, Duelo e Raio-X
 
 O aplicativo passa a saber o que você jogou e usa isso para escolher. Vale para Windows e Linux; o macOS recebe os modos de sorteio, o Duelo e o Raio-X.

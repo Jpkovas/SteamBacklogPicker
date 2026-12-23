@@ -25,13 +25,19 @@ Este checklist mapeia as funcionalidades visíveis da tela principal WPF (`MainW
 - [x] **Trocar idioma**: recursos da janela atualizados entre PT-BR e EN-US.
 - [x] **Escolher um modo de sorteio**: os sete modos mostram quantos jogos têm, e o resultado mostra a chance e os motivos nas três plataformas.
 - [x] **Duelar**: chave de até oito jogos, com setas, desfazer e resultado, nas três plataformas.
-- [x] **Ler o Raio-X**: mesmos números e mesmas frases nas três plataformas. No macOS, a barra abre a lista ali mesmo; no Windows e no Linux, abre a Biblioteca filtrada.
-- [ ] **Buscar, ordenar, classificar e exportar**: disponível no Windows e no Linux; o macOS ainda não tem a página Biblioteca.
+- [x] **Ler o Raio-X**: mesmos números e mesmas frases nas três plataformas, e cada barra abre a Biblioteca filtrada.
+- [x] **Buscar, ordenar e filtrar**: a mesma consulta devolve a mesma lista nas três plataformas, conferida por casos compartilhados.
+- [x] **Classificar e desfazer**: na linha, no jogo, com o botão direito e pelo teclado, separado por conta.
+- [x] **Consultar o Histórico**: últimos 200 sorteios de cada conta, com o que aconteceu depois, e limpeza da lista.
+- [x] **Receber sugestões do dia**: as mesmas três para a mesma biblioteca e o mesmo dia.
+- [x] **Exportar em CSV e JSON**: o mesmo arquivo para a mesma biblioteca, liberado quando a sincronização termina.
+- [x] **Conectar a família do Steam por QR**: mesmo fluxo, mesma validade de 30 minutos e mesmas mensagens. Os testes conversam com uma Steam inventada; o login com uma conta real só uma pessoa pode conferir, em qualquer plataforma.
+- [x] **Usar sem rede**: um controle em Configurações desliga nomes, capas e família, e a última leitura local fica guardada.
 
 ## Validação executada nesta entrega
 
 1. Revisão estática dos bindings e comandos dos front-ends Windows, Linux e macOS.
 2. Testes de apresentação no cliente Linux para comandos mínimos e cobertura de bindings esperados no XAML.
 3. Verificação do bootstrap Linux para atualização dinâmica dos recursos de idioma.
-4. Testes Swift do cliente macOS para VDF, appinfo, fallback de nomes, biblioteca, coleções, filtros, comandos e notificação.
+4. Testes Swift do cliente macOS para VDF, appinfo, fallback de nomes, biblioteca, coleções, filtros, comandos e notificação, além dos casos compartilhados de sorteio, biblioteca e exportação.
 5. Validação runtime do `.app` macOS com Computer Use registrada em `docs/testing/macos-port-checklist.md`.

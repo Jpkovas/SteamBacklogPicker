@@ -47,6 +47,9 @@ A paridade é validada por jornada do usuário e deve ser mantida para Windows, 
 | Aplicar filtros e refinar sorteio | Filtros principais (tipo de conteúdo, coleção, instalado/não instalado, Steam Deck e loja) alteram o conjunto sorteável de forma equivalente | Obrigatório | Obrigatório | Obrigatório |
 | Sortear jogo e repetir sorteio | Ação de sorteio apresenta jogo válido e novo sorteio responde sem travar | Obrigatório | Obrigatório | Obrigatório |
 | Abrir jogo no cliente Steam | Ação de abrir jogo dispara protocolo/comando Steam para título sorteado | Obrigatório | Obrigatório | Obrigatório |
+| Buscar, ordenar e classificar | A mesma busca, os mesmos filtros e as mesmas oito ordenações devolvem a mesma lista; a classificação é por conta e pode ser desfeita | Obrigatório | Obrigatório | Obrigatório |
+| Consultar a família do Steam | Login por QR, sem senha e sem gravar credenciais; os jogos informam se são da conta ou da família | Obrigatório | Obrigatório | Obrigatório |
+| Exportar a biblioteca | CSV e JSON com todos os jogos conhecidos, iguais byte a byte para a mesma biblioteca, conta e hora | Obrigatório | Obrigatório | Obrigatório |
 | Diagnóstico e logs | Erros de descoberta e falhas de inicialização são observáveis por mecanismo local da plataforma | Obrigatório | Obrigatório | Obrigatório |
 | Notificações de UX | Notificação de ação concluída existe (nativa ou fallback documentado) | Obrigatório | Obrigatório | Obrigatório |
 | Atualização do app | Fluxo de atualização deve existir para releases; diferenças temporárias devem ser registradas no changelog de portabilidade | Obrigatório | Obrigatório | Fora do escopo desta etapa sem release |
