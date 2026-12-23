@@ -29,6 +29,7 @@ Correções de defeitos anteriores a esta versão:
 - No Windows e no Linux, trilhas sonoras e outros conteúdos que só a família tem contavam como jogos: podiam ser sorteados e saíam como `Game` na exportação.
 - No Windows e no Linux, se uma sincronização terminasse no instante do sorteio, o jogo ia para o histórico e a tela não mostrava nenhum.
 - No Windows e no Linux, sincronizar com a família conectada tirava os jogos dela da tela até a Steam responder. Nesse meio tempo o jogo aberto dava lugar a outro, e o ciclo sem repetição esquecia os que já tinham saído.
+- No Windows e no Linux, trocar o idioma sem estar conectado escondia os jogos da família, porque a resposta da Steam ficava guardada por idioma.
 - No Linux, o aviso do jogo sorteado trazia só o nome do jogo, sem dizer do que se tratava. Agora é igual ao dos outros dois, no idioma da interface.
 - No macOS, o aviso do jogo sorteado nunca aparecia, porque ninguém pedia a permissão ao sistema.
 - No macOS, a frase que aparece no lugar da capa, antes do primeiro sorteio ou quando falta a imagem, era quase da cor do fundo.
