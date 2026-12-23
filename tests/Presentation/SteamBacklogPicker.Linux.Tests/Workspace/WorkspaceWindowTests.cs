@@ -211,6 +211,55 @@ public sealed class WorkspaceWindowTests
             .Should().BeAssignableTo<ISolidColorBrush>().Which.Color.A.Should().Be(0, "the item also covers the gap between two rows");
     }
 
+    [AvaloniaTheory]
+    [InlineData(":pointerover")]
+    [InlineData(":pressed")]
+    [InlineData(":disabled")]
+    public async Task Controls_ShouldAnswerWithTheColorsOfTheApp(string state)
+    {
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
+        await app.Workspace.DrawAsync();
+        app.Window.FindControl<ToggleButton>("FiltersToggle")!.IsChecked = true;
+        var gray = new List<string>();
+        foreach (var page in new[] { "DiscoverNavigation", "DuelNavigation", "LibraryNavigation", "InsightsNavigation", "HistoryNavigation", "SettingsNavigation" })
+        {
+            app.Execute(page);
+            var controls = app.Window.GetVisualDescendants().OfType<TemplatedControl>()
+                .Where(control => control is ComboBox or Button and not CheckBox && control.TemplatedParent is null && control.IsEffectivelyVisible).ToArray();
+            controls.Should().NotBeEmpty();
+            foreach (var control in controls) ((IPseudoClasses)control.Classes).Set(state, true);
+            app.Settle();
+            gray.AddRange(controls.Where(control => PaintedColors(control).Any(color => color.R == color.G && color.G == color.B))
+                .Select(control => $"{page}: {control.GetType().Name} {control.Name} {string.Join('.', control.Classes)}"));
+        }
+
+        string.Join(Environment.NewLine, gray.Distinct()).Should().BeEmpty("the theme answers with neutral grays, which look foreign on this palette");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("DuelNavigation")]
+    [InlineData("OwnedOwnershipButton")]
+    public async Task Choice_ShouldShowWhileThePointerIsStillOnIt(string name)
+    {
+        using var app = await WindowFixture.OpenAsync(SampleLibrary());
+        var button = app.Window.FindControl<Button>(name)!;
+
+        app.Click(button);
+
+        button.Classes.Should().Contain("active").And.Contain(":pointerover");
+        PaintedColors(button).Should().Equal(((ISolidColorBrush)button.Background!).Color);
+    }
+
+    private static IEnumerable<Color> PaintedColors(TemplatedControl control) => control.GetVisualDescendants().OfType<Control>()
+        .Where(part => part.TemplatedParent == control && part.IsVisible)
+        .SelectMany(part => part switch
+        {
+            ContentPresenter presenter => new[] { presenter.Background, presenter.BorderThickness == default ? null : presenter.BorderBrush },
+            Border border => [border.Background, border.BorderThickness == default ? null : border.BorderBrush],
+            _ => []
+        })
+        .OfType<ISolidColorBrush>().Select(brush => brush.Color).Where(color => color.A > 0);
+
     [AvaloniaFact]
     public async Task History_ShouldOpenAGameWithTheKeyboard()
     {

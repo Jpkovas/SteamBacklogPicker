@@ -26,7 +26,24 @@
             <!-- The theme would paint the search box black while it has the focus. -->
             <SolidColorBrush x:Key="TextControlBackgroundPointerOver">#151C29</SolidColorBrush>
             <SolidColorBrush x:Key="TextControlBackgroundFocused">#111722</SolidColorBrush>
-            <!-- Open lists, menus and tips would be a neutral gray, out of place on this palette. -->
+            <!-- It would also answer the pointer in neutral grays, and turn a list black. -->
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonBackgroundPressed">#11151D</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonBackgroundDisabled">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonBorderBrushDisabled">#32405A</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonForegroundDisabled">#A9B6C9</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBackgroundPressed">#11151D</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBackgroundPressed">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBackgroundDisabled">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled">#252E3E</SolidColorBrush>
+            <!-- Open lists, menus and tips would be gray as well. -->
             <SolidColorBrush x:Key="ComboBoxDropDownBackground">#171D28</SolidColorBrush>
             <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush">#32405A</SolidColorBrush>
             <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver">#1F2735</SolidColorBrush>
@@ -354,6 +371,10 @@
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="8,0" />
         <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <!-- Right after a click the pointer is still there, and the choice has to show already. -->
+    <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.segment.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#203353" />
     </Style>
     <!-- A report whose lines open something. The highlight of a line reaches past its text, and lists clip their items. -->
     <Style Selector="ItemsControl.rows">

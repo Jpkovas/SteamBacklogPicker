@@ -344,7 +344,7 @@
                                 <WrapPanel Margin="0,20,0,0">
                                     <Button Content="{DynamicResource Workspace_Connect}" Command="{Binding ConnectSteamCommand}" Background="#2867D6" Margin="0,0,10,8" Classes="primary" x:Name="ConnectSteamButton" />
                                     <Button Content="{DynamicResource Workspace_Disconnect}" Command="{Binding DisconnectSteamCommand}" Margin="0,0,10,8" Classes="secondary" />
-                                    <Button Content="{DynamicResource Workspace_Cancel}" Command="{Binding CancelSyncCommand}" Classes="secondary" IsVisible="{Binding IsSyncBusy}" />
+                                    <Button Content="{DynamicResource Workspace_Cancel}" Command="{Binding CancelSyncCommand}" Margin="0,0,0,8" Classes="secondary" IsVisible="{Binding IsSyncBusy}" />
                                 </WrapPanel>
                                 <StackPanel Margin="0,16,0,0" IsVisible="{Binding HasQrChallenge}">
                                     <Image x:Name="LoginQrImage" Width="220" Height="220" HorizontalAlignment="Left" AutomationProperties.Name="{DynamicResource Workspace_QrHelp}" />
