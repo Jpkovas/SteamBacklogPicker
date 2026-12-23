@@ -107,8 +107,7 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         });
         var saved = (await SynchronizeAsync(new FamilyStub())).Single();
 
-        using var service = new CatalogLibraryService(new EmptyLibrary(), CreateReader(), new CatalogStub(), new FamilyStub(), SnapshotDirectory);
-        var restored = (await service.GetLibraryAsync()).Single();
+        var restored = (await SynchronizeAsync(new FamilyStub(), new EmptyLibrary())).Single();
 
         restored.Should().Be(saved with { OwnershipType = OwnershipType.Unknown, InstallState = InstallState.Unknown, Tags = restored.Tags, StoreCategoryIds = restored.StoreCategoryIds, SupportedPlatforms = restored.SupportedPlatforms });
         restored.Playtime.Should().Be(TimeSpan.FromMinutes(90));
@@ -176,10 +175,11 @@ public sealed class LocalLibraryIntegrationTests : IDisposable
         return new SteamLibraryProvider(cache, locator, reader);
     }
 
-    private async Task<IReadOnlyList<GameEntry>> SynchronizeAsync(FamilyStub family)
+    /// <summary>Returns when the service has finished its work in the background, so its files are free again.</summary>
+    private async Task<IReadOnlyList<GameEntry>> SynchronizeAsync(FamilyStub family, IGameLibraryService? local = null)
     {
         var reader = CreateReader();
-        using var service = new CatalogLibraryService(new CombinedGameLibraryService([CreateProvider(reader)]), reader, new CatalogStub(), family, SnapshotDirectory);
+        using var service = new CatalogLibraryService(local ?? new CombinedGameLibraryService([CreateProvider(reader)]), reader, new CatalogStub(), family, SnapshotDirectory);
         service.NetworkEnabled = false;
         IReadOnlyList<GameEntry> latest = [];
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
