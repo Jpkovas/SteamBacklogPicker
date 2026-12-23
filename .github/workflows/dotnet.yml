@@ -110,10 +110,12 @@ jobs:
           swift build
           swift test 2>&1 | tee swift-test.log
       - name: Package macOS development app
+        if: ${{ !cancelled() }}
         env:
           PACKAGE_VERSION: ${{ inputs.version || '0.0.0' }}
         run: bash ./scripts/package-macos-app.sh "$PACKAGE_VERSION" ./artifacts/macos
       - name: Visit every page of the packaged app
+        if: ${{ !cancelled() }}
         timeout-minutes: 4
         continue-on-error: true
         run: swift scripts/smoke-macos-app.swift ./artifacts/macos/SteamBacklogPicker.app ./artifacts/macos-screenshots

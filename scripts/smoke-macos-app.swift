@@ -12,17 +12,19 @@ let pictures = URL(fileURLWithPath: CommandLine.arguments[2])
 let steam = FileManager.default.temporaryDirectory.appendingPathComponent("SmokeSteam-\(UUID().uuidString)")
 let process = Process()
 
+var problems: [String] = []
+
 func finish(_ problem: String? = nil) -> Never {
     if process.isRunning {
         process.terminate()
     }
     try? FileManager.default.removeItem(at: steam)
-    if let problem {
-        print("FAILED: \(problem)")
-        exit(1)
+    problems += problem.map { [$0] } ?? []
+    problems.forEach { print("FAILED: \($0)") }
+    if problems.isEmpty {
+        print("Every page answered.")
     }
-    print("Every page answered.")
-    exit(0)
+    exit(problems.isEmpty ? 0 : 1)
 }
 
 // MARK: A Steam folder
@@ -99,6 +101,15 @@ func click(_ identifier: String) {
     usleep(400_000)
 }
 
+/// Notes a text that differs from the expected one, and goes on.
+func check(_ identifier: String, shows expected: String, after action: String) {
+    let shown = attribute(kAXValueAttribute, of: waitFor(identifier)) as? String ?? ""
+    print("After \(action): \(shown)")
+    if !shown.contains(expected) {
+        problems.append("Expected \"\(expected)\" after \(action), and found \"\(shown)\".")
+    }
+}
+
 func press(_ key: CGKeyCode, _ flags: CGEventFlags = []) {
     for isDown in [true, false] {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: isDown)
@@ -147,6 +158,9 @@ let leftArrow: CGKeyCode = 123, rightArrow: CGKeyCode = 124, delete: CGKeyCode =
 let arrowFlags: CGEventFlags = [.maskNumericPad, .maskSecondaryFn]
 
 sleep(4)
+let app = AXUIElementCreateApplication(process.processIdentifier)
+print("Brought to the front: \(AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue) == .success)")
+print("In front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "nobody")")
 photograph("start")
 _ = waitFor("Filters_DrawButton", enabled: true)
 photograph("discover-empty")
@@ -160,22 +174,21 @@ photograph("discover")
 describe()
 
 press(digit2, .maskCommand)
+click("Draw_Mode_Surprise")
 _ = waitFor("Duel_Start", enabled: true)
 photograph("duel-intro")
 click("Duel_Start")
-_ = waitFor("Duel_LeftCard")
+check("Duel_Progress", shows: "duelo 1 de 4", after: "the start")
 photograph("duel")
 describe()
 press(leftArrow, arrowFlags)
-photograph("duel-after-left-arrow")
+check("Duel_Progress", shows: "duelo 2 de 4", after: "the left arrow")
 press(delete)
-photograph("duel-after-delete")
+check("Duel_Progress", shows: "duelo 1 de 4", after: "Delete")
 press(rightArrow, arrowFlags)
+check("Duel_Progress", shows: "duelo 2 de 4", after: "the right arrow")
 press(letterZ, .maskCommand)
-for _ in 0..<3 {
-    press(rightArrow, arrowFlags)
-}
-photograph("duel-after-three-arrows")
+check("Duel_Progress", shows: "duelo 1 de 4", after: "Command and Z")
 for _ in 0..<7 where find("Duel_RightCard") != nil {
     click("Duel_RightCard")
 }
@@ -184,7 +197,8 @@ photograph("duel-result")
 describe()
 
 press(digit3, .maskCommand)
-_ = waitFor("Insights_Headline")
+sleep(1)
 photograph("insights")
 describe()
+_ = waitFor("Insights_Headline")
 finish()
