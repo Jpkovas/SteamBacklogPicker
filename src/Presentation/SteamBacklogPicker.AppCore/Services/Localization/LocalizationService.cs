@@ -759,7 +759,7 @@ public sealed class LocalizationService : ILocalizationService
     public string GetString(string key, params object[] arguments)
     {
         var format = GetString(key);
-        return string.Format(GetCultureForCurrentLanguage(), format, arguments);
+        return string.Format(CultureInfo.GetCultureInfo(_currentLanguage), format, arguments);
     }
 
     public string FormatGameCount(int count)
@@ -799,7 +799,4 @@ public sealed class LocalizationService : ILocalizationService
         value = key;
         return false;
     }
-
-    private CultureInfo GetCultureForCurrentLanguage()
-        => CultureInfo.GetCultureInfo(_currentLanguage);
 }

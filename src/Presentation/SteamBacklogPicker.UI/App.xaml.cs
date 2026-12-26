@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using System.Threading;
 using System.Windows;
 using Infrastructure.Telemetry;
 using Microsoft.Extensions.Configuration;
@@ -18,7 +17,6 @@ namespace SteamBacklogPicker.UI;
 public partial class App : Application
 {
     private ServiceProvider? _serviceProvider;
-    private CancellationTokenSource? _updateCancellation;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -29,7 +27,6 @@ public partial class App : Application
             string.Equals(Environment.GetEnvironmentVariable("SBP_HARDWARE_RENDERING"), "0", StringComparison.Ordinal))
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         _serviceProvider = BuildServices();
-        _updateCancellation = new CancellationTokenSource();
 
         if (_serviceProvider.GetService<ILocalizationService>() is { } localizationService)
         {
@@ -53,8 +50,6 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         base.OnExit(e);
-        _updateCancellation?.Cancel();
-        _updateCancellation?.Dispose();
         if (_serviceProvider is null)
         {
             return;

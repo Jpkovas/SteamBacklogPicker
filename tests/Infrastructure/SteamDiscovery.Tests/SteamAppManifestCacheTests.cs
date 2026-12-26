@@ -364,22 +364,6 @@ public sealed class SteamAppManifestCacheTests
         }
     }
 
-    private sealed class FakePlatformProvider : IPlatformProvider
-    {
-        private readonly bool _isWindows;
-        private readonly bool _isLinux;
-
-        public FakePlatformProvider(bool isWindows, bool isLinux)
-        {
-            _isWindows = isWindows;
-            _isLinux = isLinux;
-        }
-
-        public bool IsWindows() => _isWindows;
-
-        public bool IsLinux() => _isLinux;
-    }
-
     private sealed class FakeSteamClientAdapter : ISteamClientAdapter
     {
         private readonly HashSet<uint> _installed;

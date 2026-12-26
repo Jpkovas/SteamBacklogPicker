@@ -82,9 +82,6 @@ final class AppStore: ObservableObject {
                 preferences = normalized
                 return
             }
-            if oldValue.seed != preferences.seed || oldValue.randomPosition != preferences.randomPosition {
-                refreshSeededRandomFromPreferences()
-            }
             trimHistory()
             save(preferences, forKey: Self.preferencesKey)
             updateEligibilitySummary()
@@ -233,7 +230,6 @@ final class AppStore: ObservableObject {
         backlog = BacklogStore(url: backlogURL, unclaimedDraws: history.reversed().compactMap(BacklogDraw.init))
         decisions = backlog.account(SteamAccount.local)
         trimHistory()
-        refreshSeededRandomFromPreferences()
         applyStatus()
     }
 
@@ -388,53 +384,23 @@ final class AppStore: ObservableObject {
     // MARK: Random numbers
 
     func nextRandomDouble() -> Double {
-        guard let seed = preferences.seed else {
-            seededRandom = nil
-            seededRandomSeed = nil
-            seededRandomPosition = 0
-            return randomDouble()
-        }
+        guard let seed = preferences.seed else { return randomDouble() }
 
-        ensureSeededRandomInitialized(seed)
-        let value = seededRandom?.nextDouble() ?? randomDouble()
-        seededRandomPosition += 1
-        preferences.randomPosition = seededRandomPosition
-        return value
-    }
-
-    private func ensureSeededRandomInitialized(_ seed: Int) {
-        if seededRandom == nil || seededRandomSeed != seed {
-            refreshSeededRandomFromPreferences()
-        } else if seededRandomPosition < preferences.randomPosition {
-            advanceSeededRandom(to: preferences.randomPosition)
-        } else if seededRandomPosition > preferences.randomPosition {
+        // Replay only when restoring or rewinding. Publishing each draw's position
+        // must leave the generator at the next value in its sequence.
+        if seededRandomSeed != seed || seededRandomPosition > preferences.randomPosition {
             seededRandom = DotNetCompatibleRandom(seed: seed)
             seededRandomSeed = seed
             seededRandomPosition = 0
-            advanceSeededRandom(to: preferences.randomPosition)
         }
-    }
-
-    private func refreshSeededRandomFromPreferences() {
-        guard let seed = preferences.seed else {
-            seededRandom = nil
-            seededRandomSeed = nil
-            seededRandomPosition = 0
-            return
-        }
-
-        seededRandom = DotNetCompatibleRandom(seed: seed)
-        seededRandomSeed = seed
-        seededRandomPosition = 0
-        advanceSeededRandom(to: preferences.randomPosition)
-    }
-
-    private func advanceSeededRandom(to targetPosition: Int) {
-        let target = max(0, targetPosition)
-        while seededRandomPosition < target {
+        while seededRandomPosition < preferences.randomPosition {
             _ = seededRandom?.nextDouble()
             seededRandomPosition += 1
         }
+        let value = seededRandom!.nextDouble()
+        seededRandomPosition += 1
+        preferences.randomPosition = seededRandomPosition
+        return value
     }
 
     // MARK: Status

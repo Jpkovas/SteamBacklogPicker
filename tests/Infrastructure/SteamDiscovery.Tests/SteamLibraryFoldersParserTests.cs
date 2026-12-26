@@ -123,7 +123,7 @@ public sealed class SteamLibraryFoldersParserTests
     [Fact]
     public void Parse_ShouldPreserveCaseDistinctPaths_WhenPlatformIsCaseSensitive()
     {
-        var parser = new SteamLibraryFoldersParser(new PlatformPathComparisonStrategy(new FakePlatformProvider(isWindows: false)));
+        var parser = new SteamLibraryFoldersParser(new PlatformPathComparisonStrategy(new FakePlatformProvider(isWindows: false, isLinux: true)));
         const string content = """
 "LibraryFolders"
 {
@@ -142,7 +142,7 @@ public sealed class SteamLibraryFoldersParserTests
     [Fact]
     public void Parse_ShouldDeduplicateCaseDistinctPaths_WhenPlatformIsCaseInsensitive()
     {
-        var parser = new SteamLibraryFoldersParser(new PlatformPathComparisonStrategy(new FakePlatformProvider(isWindows: true)));
+        var parser = new SteamLibraryFoldersParser(new PlatformPathComparisonStrategy(new FakePlatformProvider(isWindows: true, isLinux: false)));
         const string content = """
 "LibraryFolders"
 {
@@ -188,19 +188,5 @@ public sealed class SteamLibraryFoldersParserTests
 
         Assert.Single(result);
         Assert.Equal("C:\\Games\\Steam\\\"Quotes\\Folder", result[0]);
-    }
-
-    private sealed class FakePlatformProvider : IPlatformProvider
-    {
-        private readonly bool _isWindows;
-
-        public FakePlatformProvider(bool isWindows)
-        {
-            _isWindows = isWindows;
-        }
-
-        public bool IsWindows() => _isWindows;
-
-        public bool IsLinux() => !_isWindows;
     }
 }

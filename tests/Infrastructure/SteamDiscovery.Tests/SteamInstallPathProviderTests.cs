@@ -377,22 +377,6 @@ public sealed class SteamInstallPathProviderTests
         public bool FileExists(string path) => _files.Contains(path);
     }
 
-    private sealed class FakePlatformProvider : IPlatformProvider
-    {
-        private readonly bool _isWindows;
-        private readonly bool _isLinux;
-
-        public FakePlatformProvider(bool isWindows, bool isLinux)
-        {
-            _isWindows = isWindows;
-            _isLinux = isLinux;
-        }
-
-        public bool IsWindows() => _isWindows;
-
-        public bool IsLinux() => _isLinux;
-    }
-
     private sealed class TempDirectory : IDisposable
     {
         public TempDirectory()
