@@ -45,23 +45,9 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Restore dependencies
-        run: |
-          dotnet restore SteamBacklogPicker.sln
-          dotnet restore tests/Presentation/SteamBacklogPicker.Linux.Tests/SteamBacklogPicker.Linux.Tests.csproj
+        run: dotnet restore SteamBacklogPicker.sln
 
-      - name: Build common projects
-        shell: bash
-        run: |
-          set -euo pipefail
-          dotnet build src/Domain/Domain.csproj -c Release --no-restore -f net8.0
-          dotnet build src/Integration/ValveFormatParser/ValveFormatParser.csproj -c Release --no-restore -f net8.0
-          dotnet build src/Integration/SteamClientAdapter/SteamClientAdapter.csproj -c Release --no-restore -f net8.0
-          dotnet build src/Integration/SteamHooks/SteamHooks.csproj -c Release --no-restore -f net8.0
-          dotnet build src/Infrastructure/Telemetry/Telemetry.csproj -c Release --no-restore -f net8.0
-          dotnet build src/Infrastructure/SteamDiscovery/SteamDiscovery.csproj -c Release --no-restore -f net8.0
-          dotnet build src/Presentation/SteamBacklogPicker.AppCore/SteamBacklogPicker.AppCore.csproj -c Release --no-restore -f net8.0
-          dotnet build src/Presentation/SteamBacklogPicker.Linux/SteamBacklogPicker.Linux.csproj -c Release --no-restore -f net8.0
-
+      # Each test builds its production dependencies via ProjectReference.
       - name: Run common tests
         shell: bash
         run: |
@@ -152,13 +138,6 @@ jobs:
 
       - name: Restore dependencies
         run: dotnet restore SteamBacklogPicker.sln
-
-      - name: Build Windows projects
-        shell: bash
-        run: |
-          set -euo pipefail
-          dotnet build src/Infrastructure/SteamDiscovery/SteamDiscovery.csproj -c Release --no-restore -f net8.0-windows10.0.17763.0
-          dotnet build src/Presentation/SteamBacklogPicker.UI/SteamBacklogPicker.UI.csproj -c Release --no-restore -f net8.0-windows10.0.18362.0
 
       - name: Run Windows-only tests
         shell: bash
