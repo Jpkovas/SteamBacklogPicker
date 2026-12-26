@@ -1,7 +1,5 @@
 using System.IO;
-using System.Diagnostics;
 using System.Collections.Specialized;
-using Xunit.Abstractions;
 using Domain;
 using Domain.Selection;
 using FluentAssertions;
@@ -17,9 +15,6 @@ namespace SteamBacklogPicker.UI.Tests;
 
 public sealed class MainViewModelWorkspaceTests
 {
-    private readonly ITestOutputHelper _output;
-    public MainViewModelWorkspaceTests(ITestOutputHelper output) => _output = output;
-
     private const string AccountA = "76561198000000000";
     private const string AccountB = "76561198000000001";
 
@@ -373,7 +368,7 @@ public sealed class MainViewModelWorkspaceTests
     }
 
     [Fact]
-    public async Task Workspace_ShouldReportSyntheticLibraryPerformance()
+    public async Task Search_ShouldRestoreLargeLibraryWithoutLoadingMoreArtwork()
     {
         var games = Enumerable.Range(1, 1930).Select(id => Game((uint)id, $"Game {id:D4}",
             id <= 1266 ? OwnershipType.FamilyShared : OwnershipType.Owned,
@@ -381,15 +376,11 @@ public sealed class MainViewModelWorkspaceTests
         using var fixture = new Fixture(games);
         await fixture.ViewModel.InitializeAsync();
         var initialLookups = fixture.Art.Calls;
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
-        var watch = Stopwatch.StartNew();
-        for (var i = 0; i < 40; i++) fixture.ViewModel.SearchText = i % 2 == 0 ? "Game 1" : "";
-        watch.Stop();
-        var searchBytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        var searchLookups = fixture.Art.Calls - initialLookups;
+        fixture.ViewModel.SearchText = "Game 1930";
+        fixture.ViewModel.VisibleGames.Should().ContainSingle().Which.AppId.Should().Be(1930);
+        fixture.ViewModel.SearchText = "";
         fixture.ViewModel.VisibleGames.Should().HaveCount(1930);
-        searchLookups.Should().Be(0);
-        _output.WriteLine($"games=1930; family=1266; installed=14; search_updates=40; elapsed_ms={watch.Elapsed.TotalMilliseconds:F3}; allocated_bytes={searchBytes}; initial_art_lookups={initialLookups}; search_art_lookups={searchLookups}");
+        fixture.Art.Calls.Should().Be(initialLookups);
     }
 
     private static async Task ExecuteAsync(AsyncRelayCommand command)
