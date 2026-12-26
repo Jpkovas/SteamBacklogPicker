@@ -5,7 +5,7 @@
         <ResourceDictionary>
             <!-- Palette (mirrors the WPF Themes/Palette.xaml) -->
             <Color x:Key="SystemAccentColor">#2D7FF9</Color>
-            <SolidColorBrush x:Key="AppBackgroundBrush">#0A0D12</SolidColorBrush>
+            <SolidColorBrush x:Key="AppBackgroundBrush">#10141D</SolidColorBrush>
             <SolidColorBrush x:Key="AppBackgroundDeepBrush">#070A0E</SolidColorBrush>
             <SolidColorBrush x:Key="SurfaceBrush">#11151D</SolidColorBrush>
             <SolidColorBrush x:Key="SurfaceAltBrush">#171D28</SolidColorBrush>
@@ -16,10 +16,41 @@
             <SolidColorBrush x:Key="AccentDeepBrush">#1F5FD6</SolidColorBrush>
             <SolidColorBrush x:Key="SuccessBrush">#3DDC97</SolidColorBrush>
             <SolidColorBrush x:Key="TextPrimaryBrush">#F2F6FB</SolidColorBrush>
-            <SolidColorBrush x:Key="TextSecondaryBrush">#93A3B8</SolidColorBrush>
-            <SolidColorBrush x:Key="TextMutedBrush">#5C6B80</SolidColorBrush>
+            <SolidColorBrush x:Key="TextSecondaryBrush">#A9B6C9</SolidColorBrush>
+            <SolidColorBrush x:Key="TextMutedBrush">#8E9FB7</SolidColorBrush>
             <SolidColorBrush x:Key="TagBrush">#1A2433</SolidColorBrush>
             <SolidColorBrush x:Key="TagBorderBrush">#2C3A50</SolidColorBrush>
+            <!-- One hue for every single-series bar. 3:1 or better against the card surface. -->
+            <SolidColorBrush x:Key="DataBarBrush">#4A8FF2</SolidColorBrush>
+            <SolidColorBrush x:Key="BaselineBrush">#32405A</SolidColorBrush>
+            <!-- The theme would paint the search box black while it has the focus. -->
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver">#151C29</SolidColorBrush>
+            <SolidColorBrush x:Key="TextControlBackgroundFocused">#111722</SolidColorBrush>
+            <!-- It would also answer the pointer in neutral grays, and turn a list black. -->
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonBackgroundPressed">#11151D</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonBackgroundDisabled">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonBorderBrushDisabled">#32405A</SolidColorBrush>
+            <SolidColorBrush x:Key="ButtonForegroundDisabled">#A9B6C9</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBackgroundPressed">#11151D</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBackgroundPressed">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed">#2D7FF9</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBackgroundDisabled">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled">#252E3E</SolidColorBrush>
+            <!-- Open lists, menus and tips would be gray as well. -->
+            <SolidColorBrush x:Key="ComboBoxDropDownBackground">#171D28</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush">#32405A</SolidColorBrush>
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver">#1F2735</SolidColorBrush>
+            <SolidColorBrush x:Key="ToolTipBackground">#1A2432</SolidColorBrush>
+            <SolidColorBrush x:Key="ToolTipBorderBrush">#3E506A</SolidColorBrush>
+            <SolidColorBrush x:Key="ToolTipForeground">#DCE7F7</SolidColorBrush>
 
             <LinearGradientBrush x:Key="CardGradientBrush" StartPoint="0%,0%" EndPoint="0%,100%">
                 <GradientStop Color="#131923" Offset="0" />
@@ -35,6 +66,40 @@
                 <GradientStop Color="#5AA0FF" Offset="0" />
                 <GradientStop Color="#3D8BFF" Offset="1" />
             </LinearGradientBrush>
+
+            <!-- Fades artwork into whatever is behind it, so text next to it keeps a plain background. -->
+            <LinearGradientBrush x:Key="ArtworkFadeMask" StartPoint="0%,50%" EndPoint="100%,50%">
+                <GradientStop Color="#00000000" Offset="0" />
+                <GradientStop Color="#30000000" Offset="0.2" />
+                <GradientStop Color="#FF000000" Offset="0.6" />
+            </LinearGradientBrush>
+
+            <!-- A radio button in the shape of a pill, for one choice among a few. -->
+            <ControlTheme x:Key="ChipTheme" TargetType="RadioButton">
+                <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBorderStrongBrush}" />
+                <Setter Property="Foreground" Value="#CDD8E9" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="Padding" Value="14,0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="18" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </Style>
+                <Style Selector="^:checked">
+                    <Setter Property="Background" Value="#203353" />
+                    <Setter Property="BorderBrush" Value="#789CD4" />
+                    <Setter Property="Foreground" Value="#D5E5FC" />
+                </Style>
+            </ControlTheme>
         </ResourceDictionary>
     </Styles.Resources>
 
@@ -43,9 +108,8 @@
         <Setter Property="Background" Value="{DynamicResource CardGradientBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="18" />
-        <Setter Property="Padding" Value="24" />
-        <Setter Property="BoxShadow" Value="0 7 28 0 #61000000" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="20" />
     </Style>
 
     <Style Selector="Border.headerBar">
@@ -115,14 +179,20 @@
         <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
     </Style>
 
+    <!-- Avalonia stretches button content by default, which leaves the text at the top of a tall button. -->
+    <Style Selector="Button">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
     <!-- Primary button -->
     <Style Selector="Button.primary">
         <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="FontSize" Value="16" />
-        <Setter Property="CornerRadius" Value="12" />
-        <Setter Property="Padding" Value="22,13" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Padding" Value="18,0" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="Cursor" Value="Hand" />
@@ -136,9 +206,8 @@
         <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
-        <Setter Property="Opacity" Value="0.72" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <!-- Secondary button -->
@@ -147,8 +216,9 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="Padding" Value="18,11" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="16,0" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBorderBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -191,9 +261,190 @@
     <Style Selector="ComboBox">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBorderBrush}" />
-        <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
 
+    <Style Selector="Button.nav">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="#CDD8E9" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="Margin" Value="0,3" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.nav.active">
+        <Setter Property="Background" Value="#203353" />
+        <Setter Property="Foreground" Value="#BBD6FF" />
+    </Style>
+    <Style Selector="Path.navIcon">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{Binding $parent[Button].Foreground}" />
+    </Style>
+    <Style Selector="TextBlock.kicker">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="#9FBAE4" />
+    </Style>
+    <Style Selector="TextBox.field">
+        <Setter Property="Background" Value="#111722" />
+        <Setter Property="Foreground" Value="#F2F6FB" />
+        <Setter Property="BorderBrush" Value="#45536B" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="CheckBox.check">
+        <Setter Property="Foreground" Value="#CDD8E9" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Margin" Value="0,8,20,8" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBoxItem">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+    <!-- The card shows where the pointer and the keyboard are. The item around it also covers the gap between two rows. -->
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.gameCard">
+        <Setter Property="Height" Value="NaN" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <!-- Quiet until the game has a status, or a whole library of them would shout. -->
+    <Style Selector="Button.gameCard.status">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+    <Style Selector="Button.gameCard.status.classified">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem:focus Button.gameCard:not(.status)">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        <Setter Property="BorderBrush" Value="#8BB8FF" />
+    </Style>
+    <Style Selector="Button.segment, ToggleButton.filterToggle">
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="#171D28" />
+        <Setter Property="BorderBrush" Value="#32405A" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="#CDD8E9" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.filterToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#203353" />
+        <Setter Property="BorderBrush" Value="#789CD4" />
+        <Setter Property="Foreground" Value="#D5E5FC" />
+    </Style>
+    <Style Selector="Button.segment.active, ToggleButton.filterToggle:checked">
+        <Setter Property="Background" Value="#203353" />
+        <Setter Property="BorderBrush" Value="#789CD4" />
+        <Setter Property="Foreground" Value="#D5E5FC" />
+    </Style>
+    <Style Selector="Button.segment">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <!-- Right after a click the pointer is still there, and the choice has to show already. -->
+    <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.segment.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#203353" />
+    </Style>
+    <!-- A report whose lines open something. The highlight of a line reaches past its text, and lists clip their items. -->
+    <Style Selector="ItemsControl.rows">
+        <Setter Property="Margin" Value="-8,12,-8,0" />
+    </Style>
+    <Style Selector="Button.row">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <Style Selector="TextBlock.outcome">
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.outcome.played">
+        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+    </Style>
+    <Style Selector="Border.keycap">
+        <Setter Property="Background" Value="{DynamicResource TagBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TagBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1,1,1,2" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="9,3" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="CheckBox.compactCheck">
+        <!-- The box sits in the first 32 pixels of the template, so a taller control would push the text below it. -->
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Margin" Value="0,4,8,4" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="MenuItem">
+        <Setter Property="MinHeight" Value="40" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter">
+        <Setter Property="MinWidth" Value="210" />
+        <Setter Property="Background" Value="#171D28" />
+        <Setter Property="BorderBrush" Value="#32405A" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <!-- Opacity feedback only: no layout animation, perpetual timers or page-wide motion. -->
+    <Style Selector="Button, ToggleButton">
+        <Setter Property="RenderTransform" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Window:not(.motion-enabled) Button, Window:not(.motion-enabled) ToggleButton">
+        <Setter Property="Transitions" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Window.motion-enabled Button, Window.motion-enabled ToggleButton">
+        <Setter Property="Transitions">
+            <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button:pointerover, ToggleButton:pointerover">
+        <Setter Property="Opacity" Value="0.94" />
+    </Style>
+    <Style Selector="Button:pressed, ToggleButton:pressed">
+        <Setter Property="Opacity" Value="0.82" />
+    </Style>
+    <Style Selector="Button:disabled, ToggleButton:disabled">
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
 </Styles>

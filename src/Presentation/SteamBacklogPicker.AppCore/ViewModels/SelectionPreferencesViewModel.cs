@@ -5,13 +5,22 @@ using System.Linq;
 using Domain;
 using Domain.Selection;
 using SteamBacklogPicker.UI.Services.Localization;
+using SteamBacklogPicker.UI.Services.Store;
 
 namespace SteamBacklogPicker.UI.ViewModels;
 
-public sealed class SelectionPreferencesViewModel : ObservableObject
+public sealed class SelectionPreferencesViewModel : ObservableObject, IDisposable
 {
+    private const int TagOptionLimit = 80;
+    private static readonly int[] ReviewSteps = { 70, 80, 90, 95 };
+
     private readonly ISelectionEngine _selectionEngine;
     private readonly ILocalizationService _localizationService;
+    private readonly GameTextFormatter _text;
+    private IReadOnlyDictionary<StoreTerm, int> _termCounts = new Dictionary<StoreTerm, int>();
+    private DrawMode _drawMode;
+    private bool _requireInterfaceLanguage;
+    private bool _requireControllerSupport;
     private bool _requireInstalled;
     private bool _excludeDeckUnsupported;
     private bool _requireMacCompatible;
@@ -23,23 +32,82 @@ public sealed class SelectionPreferencesViewModel : ObservableObject
     private bool _includeOther;
     private bool _includeSteam = true;
     private bool _isHydrating;
-    private readonly ObservableCollection<string> _collectionOptions = new();
+    private readonly SnapshotCollection<string> _collectionOptions = new();
     private string _noCollectionOption = string.Empty;
     private string _selectedCollection = string.Empty;
+    private string? _lastSaveError;
 
-    public SelectionPreferencesViewModel(ISelectionEngine selectionEngine, ILocalizationService localizationService)
+    public SelectionPreferencesViewModel(
+        ISelectionEngine selectionEngine,
+        ILocalizationService localizationService,
+        StoreVocabulary? vocabulary = null)
     {
         _selectionEngine = selectionEngine ?? throw new ArgumentNullException(nameof(selectionEngine));
         _localizationService = localizationService ?? throw new ArgumentNullException(nameof(localizationService));
+        _text = new GameTextFormatter(localizationService, vocabulary ?? StoreVocabulary.Default);
         _localizationService.LanguageChanged += OnLanguageChanged;
+
+        PlaytimeChoices = new ChoiceList<PlaytimeBand?>(band => UpdatePreferences(p => p.Filters.Playtime = band));
+        PlayerChoices = new ChoiceList<PlayerMode>(mode => UpdatePreferences(p => p.Filters.Players = mode));
+        ReviewChoices = new ChoiceList<int?>(minimum => UpdatePreferences(p => p.Filters.MinimumReviewPercentage = minimum));
+        TermChoices = new ChoiceList<StoreTerm>(term => UpdatePreferences(p => SetRequiredTerm(p.Filters, term)));
 
         UpdateNoCollectionOption();
 
         var preferences = _selectionEngine.GetPreferences();
+        RebuildChoices(preferences.Filters);
         Apply(preferences);
     }
 
+    public ChoiceList<PlaytimeBand?> PlaytimeChoices { get; }
+
+    public ChoiceList<PlayerMode> PlayerChoices { get; }
+
+    public ChoiceList<int?> ReviewChoices { get; }
+
+    /// <summary>Genres and the most common tags of the current library.</summary>
+    public ChoiceList<StoreTerm> TermChoices { get; }
+
+    /// <summary>How the next game is chosen. It narrows the draw, never the library.</summary>
+    public DrawMode DrawMode
+    {
+        get => _drawMode;
+        set
+        {
+            if (SetProperty(ref _drawMode, value) && !_isHydrating)
+            {
+                UpdatePreferences(p => p.DrawMode = value);
+            }
+        }
+    }
+
+    /// <summary>Requires support for the language of the interface.</summary>
+    public bool RequireInterfaceLanguage
+    {
+        get => _requireInterfaceLanguage;
+        set
+        {
+            if (SetProperty(ref _requireInterfaceLanguage, value) && !_isHydrating)
+            {
+                UpdatePreferences(p => p.Filters.RequiredLanguage = value ? InterfaceLanguage : null);
+            }
+        }
+    }
+
+    public bool RequireControllerSupport
+    {
+        get => _requireControllerSupport;
+        set
+        {
+            if (SetProperty(ref _requireControllerSupport, value) && !_isHydrating)
+            {
+                UpdatePreferences(p => p.Filters.RequireControllerSupport = value);
+            }
+        }
+    }
+
     public event EventHandler<SelectionPreferences>? PreferencesChanged;
+    public string? LastSaveError { get => _lastSaveError; private set => SetProperty(ref _lastSaveError, value); }
 
     public bool RequireInstalled
     {
@@ -156,6 +224,10 @@ public sealed class SelectionPreferencesViewModel : ObservableObject
         get => _selectedCollection;
         set
         {
+            // Rebuilding ComboBox items can send a temporary null through a TwoWay binding.
+            // Hydration restores its captured selection explicitly; this is not a user edit.
+            if (_isHydrating) return;
+
             var noCollection = _noCollectionOption;
             var desired = string.IsNullOrWhiteSpace(value) ? noCollection : value;
             if (string.Equals(desired, noCollection, StringComparison.OrdinalIgnoreCase))
@@ -163,7 +235,7 @@ public sealed class SelectionPreferencesViewModel : ObservableObject
                 desired = noCollection;
             }
 
-            if (SetProperty(ref _selectedCollection, desired) && !_isHydrating)
+            if (SetProperty(ref _selectedCollection, desired))
             {
                 UpdatePreferences(p => p.Filters.RequiredCollection = desired == noCollection ? null : desired);
             }
@@ -192,6 +264,13 @@ public sealed class SelectionPreferencesViewModel : ObservableObject
             RequireInstalled = preferences.Filters.RequireInstalled;
             ExcludeDeckUnsupported = preferences.Filters.ExcludeDeckUnsupported;
             RequireMacCompatible = preferences.Filters.RequireMacCompatible;
+            RequireInterfaceLanguage = preferences.Filters.RequiredLanguage is not null;
+            RequireControllerSupport = preferences.Filters.RequireControllerSupport;
+            DrawMode = preferences.DrawMode;
+            PlaytimeChoices.Select(preferences.Filters.Playtime);
+            PlayerChoices.Select(preferences.Filters.Players);
+            SelectOrAdd(ReviewChoices, preferences.Filters.MinimumReviewPercentage, ReviewOptions);
+            SelectOrAdd(TermChoices, RequiredTerm(preferences.Filters), TermOptions);
 
             var categories = preferences.Filters.IncludedCategories ?? new List<ProductCategory>();
             IncludeGames = categories.Contains(ProductCategory.Game);
@@ -218,9 +297,10 @@ public sealed class SelectionPreferencesViewModel : ObservableObject
                 _collectionOptions.Add(requiredCollection);
             }
 
-            SelectedCollection = string.IsNullOrWhiteSpace(requiredCollection)
+            var selection = string.IsNullOrWhiteSpace(requiredCollection)
                 ? _noCollectionOption
-                : requiredCollection;
+                : _collectionOptions.First(option => string.Equals(option, requiredCollection, StringComparison.OrdinalIgnoreCase));
+            SetProperty(ref _selectedCollection, selection, nameof(SelectedCollection));
         }
         finally
         {
@@ -232,62 +312,172 @@ public sealed class SelectionPreferencesViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(collections);
 
+        var previousSelection = string.IsNullOrWhiteSpace(_selectedCollection) ? _noCollectionOption : _selectedCollection;
         var normalized = collections
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Select(name => name.Trim())
+            .Where(name => !string.Equals(name, _noCollectionOption, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
+        // A partial metadata snapshot must not discard a collection the user selected earlier.
+        if (!string.Equals(previousSelection, _noCollectionOption, StringComparison.OrdinalIgnoreCase)
+            && !normalized.Contains(previousSelection, StringComparer.OrdinalIgnoreCase))
+        {
+            normalized.Add(previousSelection);
+        }
+
+        normalized.Insert(0, _noCollectionOption);
+        var selection = normalized.First(option => string.Equals(option, previousSelection, StringComparison.OrdinalIgnoreCase));
+        ReplaceCollectionOptions(normalized, selection);
+    }
+
+    private void ReplaceCollectionOptions(IReadOnlyList<string> options, string selection)
+    {
+        if (_collectionOptions.SequenceEqual(options, StringComparer.Ordinal))
+        {
+            SetProperty(ref _selectedCollection, selection, nameof(SelectedCollection));
+            return;
+        }
+
+        var wasHydrating = _isHydrating;
         _isHydrating = true;
         try
         {
-            _collectionOptions.Clear();
-            _collectionOptions.Add(_noCollectionOption);
-
-            foreach (var name in normalized)
-            {
-                _collectionOptions.Add(name);
-            }
-
-            var matchingSelection = _collectionOptions
-                .FirstOrDefault(option => string.Equals(option, _selectedCollection, StringComparison.OrdinalIgnoreCase));
-
-            if (matchingSelection is null)
-            {
-                _selectedCollection = _noCollectionOption;
-                OnPropertyChanged(nameof(SelectedCollection));
-            }
-            else if (!string.Equals(matchingSelection, _selectedCollection, StringComparison.Ordinal))
-            {
-                _selectedCollection = matchingSelection;
-                OnPropertyChanged(nameof(SelectedCollection));
-            }
+            // Invalidate the binding's cached source value before Reset, so restoring the same
+            // collection name still reaches controls that lost SelectedItem during the rebuild.
+            _selectedCollection = string.Empty;
+            OnPropertyChanged(nameof(SelectedCollection));
+            _collectionOptions.ReplaceWith(options);
+            _selectedCollection = selection;
+            // The control lost its selection during Reset even when the model value is unchanged.
+            OnPropertyChanged(nameof(SelectedCollection));
         }
         finally
         {
-            _isHydrating = false;
+            _isHydrating = wasHydrating;
         }
+    }
 
-        // If the selection was reset to "No collection", ensure the filter is cleared
-        if (string.Equals(_selectedCollection, _noCollectionOption, StringComparison.Ordinal))
-        {
-            UpdatePreferences(p => p.Filters.RequiredCollection = null);
-        }
+    /// <summary>Lists the genres and tags that exist in the library, with how many games each one has.</summary>
+    public void UpdateStoreTerms(IEnumerable<GameEntry> library)
+    {
+        _termCounts = StoreTerm.Count(library);
+        var selected = RequiredTerm(_selectionEngine.GetPreferences().Filters);
+        TermChoices.Replace(TermOptions(selected), selected);
     }
 
     public void RefreshLocalization()
     {
         UpdateNoCollectionOption();
+        var filters = _selectionEngine.GetPreferences().Filters;
+        RebuildChoices(filters);
+        // The option reads "in my language", so it has to follow the language when it changes.
+        if (filters.RequiredLanguage is { } required && required != InterfaceLanguage)
+        {
+            UpdatePreferences(p => p.Filters.RequiredLanguage = InterfaceLanguage);
+        }
+    }
+
+    public void ResetFilters() => ReplaceFilters(new SelectionFilters());
+
+    public void ReplaceFilters(SelectionFilters filters)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+        UpdatePreferences(p => p.Filters = filters);
+    }
+
+    private string InterfaceLanguage => SteamLanguages.FromInterface(_localizationService.CurrentLanguage);
+
+    private void RebuildChoices(SelectionFilters filters)
+    {
+        PlaytimeChoices.Replace(
+            PlaytimeBands.All
+                .Select(band => new Choice<PlaytimeBand?>(band, _text.PlaytimeBand(band)))
+                .Prepend(new Choice<PlaytimeBand?>(null, _localizationService.GetString("Filters_PlaytimeAny"))),
+            filters.Playtime);
+        PlayerChoices.Replace(
+            Enum.GetValues<PlayerMode>().Select(mode => new Choice<PlayerMode>(mode, _localizationService.GetString("Players_" + mode))),
+            filters.Players);
+        ReviewChoices.Replace(ReviewOptions(filters.MinimumReviewPercentage), filters.MinimumReviewPercentage);
+        var term = RequiredTerm(filters);
+        TermChoices.Replace(TermOptions(term), term);
+    }
+
+    private IEnumerable<Choice<int?>> ReviewOptions(int? selected)
+        => ReviewSteps
+            // A value typed in the settings file is still a valid choice.
+            .Concat(selected is { } custom ? new[] { custom } : Array.Empty<int>())
+            .Distinct()
+            .Order()
+            .Select(step => new Choice<int?>(step, _localizationService.GetString("Filters_ReviewAtLeast", _text.Percentage(step))))
+            .Prepend(new Choice<int?>(null, _localizationService.GetString("Filters_ReviewAny")));
+
+    private IEnumerable<Choice<StoreTerm>> TermOptions(StoreTerm selected)
+    {
+        var genres = NameTerms(_termCounts.Where(term => term.Key.Kind == StoreTermKind.Genre)).ToArray();
+        // Steam also has a tag for almost every genre. Listing both would only look like a bug.
+        var genreNames = genres.Select(genre => genre.Name).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        var tags = NameTerms(_termCounts.Where(term => term.Key.Kind == StoreTermKind.Tag))
+            .Where(tag => !genreNames.Contains(tag.Name))
+            .OrderByDescending(tag => tag.Games)
+            .Take(TagOptionLimit);
+        var options = genres.OrderBy(genre => genre.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Concat(tags.OrderBy(tag => tag.Name, StringComparer.CurrentCultureIgnoreCase))
+            .Select(term => new Choice<StoreTerm>(term.Term, $"{term.Name} ({_text.Number(term.Games)})"))
+            .Prepend(new Choice<StoreTerm>(default, _localizationService.GetString("Filters_TermAny")))
+            .ToList();
+        // A partial library must not discard the filter the user picked earlier.
+        if (options.All(option => option.Value != selected))
+        {
+            options.Add(new Choice<StoreTerm>(selected, $"{NameOf(selected) ?? selected.Id.ToString()} ({_text.Number(_termCounts.GetValueOrDefault(selected))})"));
+        }
+
+        return options;
+    }
+
+    private IEnumerable<(StoreTerm Term, string Name, int Games)> NameTerms(IEnumerable<KeyValuePair<StoreTerm, int>> terms)
+        => terms
+            .Select(term => (term.Key, Name: NameOf(term.Key), term.Value))
+            .Where(term => term.Name is not null)
+            .Select(term => (term.Key, term.Name!, term.Value));
+
+    private string? NameOf(StoreTerm term) => term.Kind == StoreTermKind.Genre ? _text.Genre(term.Id) : _text.Tag(term.Id);
+
+    private static StoreTerm RequiredTerm(SelectionFilters filters)
+        => filters.RequiredGenreId is { } genre ? StoreTerm.Genre(genre)
+            : filters.RequiredTagId is { } tag ? StoreTerm.Tag(tag)
+            : default;
+
+    private static void SetRequiredTerm(SelectionFilters filters, StoreTerm term)
+    {
+        filters.RequiredGenreId = term.Kind == StoreTermKind.Genre ? term.Id : null;
+        filters.RequiredTagId = term.Kind == StoreTermKind.Tag ? term.Id : null;
+    }
+
+    private static void SelectOrAdd<T>(ChoiceList<T> choices, T value, Func<T, IEnumerable<Choice<T>>> options)
+    {
+        if (choices.Contains(value)) choices.Select(value);
+        else choices.Replace(options(value), value);
     }
 
     private void UpdatePreferences(Action<SelectionPreferences> updater)
     {
         var preferences = _selectionEngine.GetPreferences();
         updater(preferences);
-        _selectionEngine.UpdatePreferences(preferences);
-        Apply(preferences);
-        PreferencesChanged?.Invoke(this, preferences);
+        try
+        {
+            _selectionEngine.UpdatePreferences(preferences);
+            LastSaveError = null;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            LastSaveError = ex.Message;
+        }
+        var effective = _selectionEngine.GetPreferences();
+        Apply(effective);
+        PreferencesChanged?.Invoke(this, effective);
     }
 
     private void UpdateCategoryPreferences()
@@ -364,24 +554,26 @@ public sealed class SelectionPreferencesViewModel : ObservableObject
         var previousNoCollection = _noCollectionOption;
         var previousSelection = _selectedCollection;
 
-        _noCollectionOption = _localizationService.GetString("Filters_NoCollection");
+        var noCollection = _localizationService.GetString("Filters_NoCollection");
+        if (_collectionOptions.Count > 0 && string.Equals(previousNoCollection, noCollection, StringComparison.Ordinal)) return;
 
         var isNoneSelected = string.IsNullOrWhiteSpace(previousSelection) ||
                              string.Equals(previousSelection, previousNoCollection, StringComparison.OrdinalIgnoreCase);
 
-        if (_collectionOptions.Count == 0)
+        var options = _collectionOptions.ToList();
+        if (options.Count == 0)
         {
-            _collectionOptions.Add(_noCollectionOption);
+            options.Add(noCollection);
         }
         else
         {
-            _collectionOptions[0] = _noCollectionOption;
+            options[0] = noCollection;
         }
 
-        if (isNoneSelected)
-        {
-            _selectedCollection = _noCollectionOption;
-            OnPropertyChanged(nameof(SelectedCollection));
-        }
+        var selection = isNoneSelected ? noCollection : previousSelection;
+        if (!options.Contains(selection, StringComparer.Ordinal)) options.Add(selection);
+        _noCollectionOption = noCollection;
+        ReplaceCollectionOptions(options, selection);
     }
+    public void Dispose() => _localizationService.LanguageChanged -= OnLanguageChanged;
 }

@@ -8,6 +8,9 @@ Objetivo: executar jornadas de usuário críticas e validar paridade funcional e
 | --- | --- | --- |
 | Filtrar biblioteca | Abrir filtros, aplicar tags + instalado, confirmar contagem de resultados | Contagem e comportamento coerentes com os filtros aplicados |
 | Sortear jogo | Acionar sorteio, repetir 3 vezes | Cada sorteio retorna título válido sem travar a UI |
+| Buscar e classificar | Abrir a Biblioteca, buscar por nome, classificar pelo teclado e desfazer | Mesma lista em todas as plataformas, e a classificação volta ao valor anterior |
+| Conectar a família | Em Configurações, conectar ao Steam e aprovar o QR pelo celular | Jogos da família aparecem como compartilhados, e nenhuma credencial fica em disco |
+| Exportar a biblioteca | Logo depois da sincronização, exportar em CSV e em JSON | A mesma quantidade de jogos nos dois arquivos, com `ownership` preenchido |
 | Abrir jogo | Com um jogo sorteado, acionar `Abrir no Steam` | Cliente Steam recebe comando para o appid correto |
 | Modo offline | Fechar rede/usar Steam offline, repetir sorteio e leitura de biblioteca | App usa cache local e informa fallback sem erro crítico |
 | Logs e diagnóstico | Forçar erro controlado (ex.: caminho inválido) e revisar log | Log local registra falha com contexto útil |

@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SteamBacklogPicker.Linux.Views.DrawModePicker">
+    <StackPanel Spacing="10">
+        <TextBlock Text="{DynamicResource Draw_ModeLabel}" Classes="kicker" />
+        <ItemsControl x:Name="ModeList" ItemsSource="{Binding DrawModes}" AutomationProperties.Name="{DynamicResource Draw_ModeLabel}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <RadioButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding IsSelected, Mode=OneWay}" Command="{Binding $parent[UserControl].DataContext.SelectDrawModeCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding AccessibleName}" AutomationProperties.HelpText="{Binding Description}" ToolTip.Tip="{Binding Description}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Label}" />
+                            <TextBlock Text="{Binding CountText}" Foreground="{DynamicResource TextMutedBrush}" />
+                        </StackPanel>
+                    </RadioButton>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

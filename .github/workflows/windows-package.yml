@@ -1,0 +1,51 @@
+name: Windows package
+
+# Builds only the Windows portable package for an existing tag or ref. Use it to finish
+# a release when another platform's hosted runner is unavailable; release.yml stays the
+# normal path and still requires every platform.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag or commit to package (e.g. v0.6.0)
+        required: true
+        type: string
+      version:
+        description: Package version (MAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package Windows x64 portable app
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Package self-contained Windows x64 portable app
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ inputs.version }}
+        run: ./scripts/package-windows.ps1 -Version $env:PACKAGE_VERSION -OutputDirectory ./artifacts/windows
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: steambacklogpicker-windows-x64-portable
+          path: |
+            artifacts/windows/*.zip
+            artifacts/windows/*.sha256
+          if-no-files-found: error
+          retention-days: 7

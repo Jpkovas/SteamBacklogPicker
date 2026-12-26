@@ -1,4 +1,5 @@
 using Domain;
+using SteamBacklogPicker.UI.Services.Localization;
 using SteamBacklogPicker.UI.Services.Notifications;
 using Tmds.DBus.Protocol;
 
@@ -7,10 +8,12 @@ namespace SteamBacklogPicker.Linux.Services.Notifications;
 public sealed class LinuxToastNotificationService : IToastNotificationService
 {
     private readonly IFreedesktopNotificationClient _notificationClient;
+    private readonly ILocalizationService _localizationService;
 
-    public LinuxToastNotificationService(IFreedesktopNotificationClient notificationClient)
+    public LinuxToastNotificationService(IFreedesktopNotificationClient notificationClient, ILocalizationService localizationService)
     {
         _notificationClient = notificationClient ?? throw new ArgumentNullException(nameof(notificationClient));
+        _localizationService = localizationService ?? throw new ArgumentNullException(nameof(localizationService));
     }
 
     public void ShowGameSelected(GameEntry game, string? imagePath)
@@ -21,8 +24,8 @@ public sealed class LinuxToastNotificationService : IToastNotificationService
         {
             _notificationClient.Show(
                 "Steam Backlog Picker",
-                game.Title,
-                string.Empty,
+                _localizationService.GetString("Notifications_GameDrawn"),
+                EscapeMarkup(game.Title),
                 imagePath,
                 TimeSpan.FromMilliseconds(1500));
         }
@@ -31,6 +34,9 @@ public sealed class LinuxToastNotificationService : IToastNotificationService
             // Optional feature in environments without Freedesktop notification support.
         }
     }
+
+    /// <summary>Desktops read the body as markup, so a title with "&amp;" or "&lt;" would arrive mutilated.</summary>
+    private static string EscapeMarkup(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 }
 
 public interface IFreedesktopNotificationClient

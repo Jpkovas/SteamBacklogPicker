@@ -2,15 +2,78 @@ import AppKit
 import Foundation
 import SwiftUI
 
+/// Everything on screen follows from here. The extensions of this class group what the player can do.
 @MainActor
 final class AppStore: ObservableObject {
-    @Published var library: [GameEntry] = []
-    @Published var selectedGame: GameEntry?
+    @Published var library: [GameEntry] = [] {
+        didSet {
+            derived = Derived()
+            storeTerms = nil
+        }
+    }
+    @Published var selectedGame: GameEntry? {
+        didSet {
+            // The buttons of a finished duel act on the selected game, so the result ends when they differ.
+            if let champion = duel?.champion, champion.id != selectedGame?.id {
+                endDuel()
+            }
+        }
+    }
     @Published var statusMessage = ""
     @Published var isRefreshing = false
     @Published var isDrawing = false
+    /// The title that the suspense is showing.
+    @Published var suspenseTitle: String?
+    @Published var isExporting = false
+    @Published var sync = SyncStatus()
+    /// Whose library this is: a Steam account, or `SteamAccount.local`.
+    @Published var account = SteamAccount.local
+    /// What the player decided and drew with this account.
+    @Published var decisions = BacklogStore.Account() {
+        didSet { derived = Derived() }
+    }
+    /// The latest classification, while it can still be taken back.
+    @Published var classificationToUndo: Classification?
+    @Published var query = LibraryQuery() {
+        didSet {
+            guard query != oldValue else { return }
+            derived = Derived()
+            updateEligibilitySummary()
+        }
+    }
+    @Published var settings: AppSettings {
+        didSet {
+            guard settings != oldValue else { return }
+            derived = Derived()
+            save(settings, forKey: Self.settingsKey)
+            // A reading in progress ends by looking at the current choice.
+            if settings.isNetworkEnabled != oldValue.isNetworkEnabled, !isRefreshing {
+                completeLibrary()
+            }
+        }
+    }
+    @Published var page = AppPage.discover {
+        didSet {
+            guard page != oldValue else { return }
+            showsAdvancedFilters = false
+            // A result is read once. Coming back to the page means wanting another duel.
+            if duel?.champion != nil {
+                endDuel()
+            }
+        }
+    }
+    /// Whether the filters behind "more filters" are open.
+    @Published var showsAdvancedFilters = false
+    /// The row that the arrows reached in the library. Only the menu bar asks for it, so a step redraws nothing.
+    var highlightedGameId: GameEntry.ID?
+    /// The search field takes the focus, and this back, as soon as it can.
+    @Published var isSearchWanted = false
+    @Published var duel: DuelBracket?
+    /// The bracket before each choice, latest last.
+    @Published var previousDuels: [DuelBracket] = []
     @Published var preferences: SelectionPreferences {
         didSet {
+            derived = Derived()
             var normalized = preferences.normalized()
             if oldValue.seed != normalized.seed {
                 normalized.randomPosition = 0
@@ -23,66 +86,130 @@ final class AppStore: ObservableObject {
                 refreshSeededRandomFromPreferences()
             }
             trimHistory()
-            savePreferences()
+            save(preferences, forKey: Self.preferencesKey)
             updateEligibilitySummary()
         }
     }
     @Published var language: AppLanguage {
         didSet {
+            derived = Derived()
             if persistState {
                 userDefaults.set(language.rawValue, forKey: Self.languageKey)
             }
+            // The filter reads "in my language", so it has to follow the language when it changes.
+            if preferences.filters.requiredLanguage != nil, preferences.filters.requiredLanguage != language.steamCode {
+                preferences.filters.requiredLanguage = language.steamCode
+            }
             applyStatus()
             languageDidChange?()
+            if language != oldValue, !isRefreshing {
+                completeLibrary()
+            }
         }
     }
 
     private static let preferencesKey = "SteamBacklogPicker.SelectionPreferences"
     private static let historyKey = "SteamBacklogPicker.SelectionHistory"
     private static let languageKey = "SteamBacklogPicker.Language"
+    private static let settingsKey = "SteamBacklogPicker.Settings"
 
-    private enum StatusState {
+    enum StatusState {
         case loadingLibrary
         case drawing
         case drawn(String)
+        case duelWon(String)
         case noGamesFound
         case noMatches(total: Int)
         case allEligible(total: Int)
         case filtered(eligible: Int, total: Int)
+        case refreshFailed
+        case canceled
+        case classified
+        case exported(games: Int, path: String)
+        case exportCanceled
+        case exportFailed(String)
         case raw(String)
     }
 
-    private let loadLibraryAction: @Sendable () throws -> [GameEntry]
-    private let openURL: (URL) -> Bool
-    private let notificationSender: GameNotificationSending
+    /// How a game was drawn. Odds are nil when every candidate had the same chance.
+    struct DrawOutcome {
+        let gameId: String
+        let candidates: Int
+        let odds: Double?
+    }
+
+    struct Classification: Equatable {
+        let appId: UInt32
+        let previous: BacklogStatus
+    }
+
+    /// What follows from the state above. Views ask for it over and over, so it stays until something changes.
+    struct Derived {
+        var eligible: [GameEntry]?
+        var visible: [GameEntry]?
+        var dailyPicks: [GameEntry]?
+    }
+
+    let loadLibraryAction: (@Sendable () throws -> [GameEntry])?
+    let synchronizer: LibrarySynchronizer
+    let openURL: (URL) -> Bool
+    let notificationSender: GameNotificationSending
     private let updateChecker: AppUpdateChecking
-    private let diagnosticLogger: DiagnosticLogging
-    private let randomDouble: () -> Double
-    private let drawDelayNanoseconds: UInt64
+    let diagnosticLogger: DiagnosticLogging
+    let randomDouble: () -> Double
+    let drawDelayNanoseconds: UInt64
     private let persistState: Bool
     private let userDefaults: UserDefaults
-    private var statusState: StatusState = .loadingLibrary
-    private var history: [SelectionHistoryEntry]
+    let now: () -> Date
+    var lastDraw: DrawOutcome?
+    /// Every draw of this computer, latest last. It serves the exclusion of recent games.
+    private(set) var history: [SelectionHistoryEntry] {
+        didSet { derived = Derived() }
+    }
+    var backlog: BacklogStore
+    /// Games that came up since the app opened. They wait until the others had their turn.
+    var drawnCycle = Set<String>()
+    var derived = Derived()
+    /// How many games of the library carry each genre and tag.
+    var storeTerms: [StoreTerm: Int]?
+    var searchIndex = LibrarySearchIndex()
+    /// The library without what only the family adds. Every answer about the family starts from it.
+    var localLibrary: LibrarySnapshot?
+    /// The part of a synchronization that needs the network.
+    var completion: Task<Void, Never>?
+    var login: Task<Void, Never>?
+    var readsAgain = false
+    private(set) var statusState: StatusState = .loadingLibrary
     private var seededRandom: DotNetCompatibleRandom?
     private var seededRandomSeed: Int?
     private var seededRandomPosition = 0
     var languageDidChange: (() -> Void)?
+    /// The window follows the motion settings of the system.
+    var isMotionAllowed: () -> Bool = { false }
+    /// Asks where to save a file with this name. Nil when the player gave up.
+    var chooseExportFile: (String, LibraryExportFormat) async -> URL? = { _, _ in nil }
 
+    /// Without a synchronizer and a backlog file of its own, a store keeps nothing outside the user defaults.
     init(
-        loadLibrary: @escaping @Sendable () throws -> [GameEntry] = { try SteamLibraryService().loadLibrary() },
+        loadLibrary: (@Sendable () throws -> [GameEntry])? = nil,
+        synchronizer: LibrarySynchronizer = LibrarySynchronizer(),
+        backlogURL: URL? = nil,
         openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
         notificationSender: GameNotificationSending = MacGameNotificationService(),
         updateChecker: AppUpdateChecking = NoOpMacAppUpdateService(),
         diagnosticLogger: DiagnosticLogging = MacDiagnosticLogger(),
         randomDouble: @escaping () -> Double = { Double.random(in: 0..<1) },
-        drawDelayNanoseconds: UInt64 = 850_000_000,
+        drawDelayNanoseconds: UInt64 = 0,
         initialPreferences: SelectionPreferences? = nil,
         initialHistory: [SelectionHistoryEntry]? = nil,
+        initialSettings: AppSettings? = nil,
         initialLanguage: AppLanguage? = nil,
         persistState: Bool = true,
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        now: @escaping () -> Date = { Date() }
     ) {
         loadLibraryAction = loadLibrary
+        self.synchronizer = synchronizer
         self.openURL = openURL
         self.notificationSender = notificationSender
         self.updateChecker = updateChecker
@@ -91,20 +218,23 @@ final class AppStore: ObservableObject {
         self.drawDelayNanoseconds = drawDelayNanoseconds
         self.persistState = persistState
         self.userDefaults = userDefaults
-        preferences = (initialPreferences ?? (persistState ? Self.loadPreferences(from: userDefaults) : SelectionPreferences())).normalized()
-        history = initialHistory ?? (persistState ? Self.loadHistory(from: userDefaults) : [])
-        language = initialLanguage ?? (persistState ? Self.loadLanguage(from: userDefaults) : AppLanguage.preferred())
+        self.now = now
+        func saved<Value: Decodable>(_ key: String) -> Value? {
+            guard persistState, let data = userDefaults.data(forKey: key) else { return nil }
+            return try? JSONDecoder().decode(Value.self, from: data)
+        }
+        preferences = (initialPreferences ?? saved(Self.preferencesKey) ?? SelectionPreferences()).normalized()
+        settings = initialSettings ?? saved(Self.settingsKey) ?? AppSettings()
+        let history = initialHistory ?? saved(Self.historyKey) ?? []
+        self.history = history
+        language = initialLanguage
+            ?? (persistState ? userDefaults.string(forKey: Self.languageKey).flatMap(AppLanguage.init(rawValue:)) : nil)
+            ?? AppLanguage.preferred()
+        backlog = BacklogStore(url: backlogURL, unclaimedDraws: history.reversed().compactMap(BacklogDraw.init))
+        decisions = backlog.account(SteamAccount.local)
         trimHistory()
         refreshSeededRandomFromPreferences()
         applyStatus()
-    }
-
-    var canDraw: Bool {
-        !eligibleGames().isEmpty && !isDrawing && !isRefreshing
-    }
-
-    var canRefresh: Bool {
-        !isRefreshing
     }
 
     var canLaunchSelectedGame: Bool {
@@ -113,18 +243,6 @@ final class AppStore: ObservableObject {
 
     var canInstallSelectedGame: Bool {
         selectedGame.map(canInstall) ?? false
-    }
-
-    var collectionOptions: [String] {
-        var values: [String] = []
-        for tag in library.flatMap(\.tags) {
-            appendCollectionOption(tag, to: &values)
-        }
-        if let requiredCollection = preferences.filters.requiredCollection,
-           !requiredCollection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            appendCollectionOption(requiredCollection, to: &values)
-        }
-        return [text("Filters_NoCollection")] + values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     var selectedGameTags: [String] {
@@ -140,68 +258,15 @@ final class AppStore: ObservableObject {
         Localization.gameCount(count, language: language)
     }
 
-    func refreshLibrary() async {
-        guard !isRefreshing else { return }
-
-        isRefreshing = true
-        defer { isRefreshing = false }
-
-        diagnosticLogger.info("Refreshing Steam library.")
-        setStatus(.loadingLibrary)
-        selectedGame = nil
-        library = []
-
-        do {
-            let loadLibraryAction = loadLibraryAction
-            library = try await Task.detached(priority: .userInitiated) {
-                try loadLibraryAction()
-            }.value
-            diagnosticLogger.info("Loaded \(library.count) Steam library entries.")
-            clearMissingCollectionFilterIfNeeded()
-            updateEligibilitySummary()
-        } catch {
-            library = []
-            selectedGame = nil
-            preferences.filters.requiredCollection = nil
-            diagnosticLogger.error("Steam library refresh failed: \(error.localizedDescription)")
-            setStatus(.raw(error.localizedDescription))
-        }
+    var formatter: GameTextFormatter {
+        GameTextFormatter(language: language)
     }
 
     func checkForUpdates() async {
         await updateChecker.checkForUpdates()
     }
 
-    func drawGame() async {
-        guard !isDrawing, !isRefreshing else { return }
-
-        if library.isEmpty {
-            await refreshLibrary()
-            guard !library.isEmpty else { return }
-        }
-
-        isDrawing = true
-        defer { isDrawing = false }
-
-        selectedGame = nil
-        setStatus(.drawing)
-
-        if drawDelayNanoseconds > 0 {
-            try? await Task.sleep(nanoseconds: drawDelayNanoseconds)
-        }
-
-        let candidates = eligibleGames()
-        guard !candidates.isEmpty else {
-            updateEligibilitySummary()
-            return
-        }
-
-        let selected = chooseGame(from: candidates)
-        selectedGame = selected
-        registerSelection(selected)
-        setStatus(.drawn(selected.title))
-        notificationSender.showGameSelected(selected, title: text("Notifications_GameDrawn"))
-    }
+    // MARK: Actions on the selected game
 
     func openSelectedGame() {
         guard let game = selectedGame else {
@@ -259,65 +324,18 @@ final class AppStore: ObservableObject {
         openSteamURL("steam://install/\(appId)", action: "install")
     }
 
-    func bindingForCategory(_ category: ProductCategory) -> Binding<Bool> {
-        Binding(
-            get: { self.preferences.filters.includedCategories.contains(category) },
-            set: { isIncluded in
-                if isIncluded {
-                    self.preferences.filters.includedCategories.insert(category)
-                } else {
-                    self.preferences.filters.includedCategories.remove(category)
-                }
-            }
-        )
+    var canShowSelectedGameInSteam: Bool {
+        selectedGame?.storefront == .steam && selectedGame?.steamAppId != nil
     }
 
-    func selectedCollectionBinding() -> Binding<String> {
-        Binding(
-            get: {
-                self.preferences.filters.requiredCollection ?? self.text("Filters_NoCollection")
-            },
-            set: { value in
-                let none = self.text("Filters_NoCollection")
-                self.preferences.filters.requiredCollection = value == none || value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
-            }
-        )
+    func openStorePage() {
+        guard canShowSelectedGameInSteam, let appId = selectedGame?.steamAppId else { return }
+        openSteamURL("steam://store/\(appId)", action: "store")
     }
 
-    func eligibleGames() -> [GameEntry] {
-        let excluded = excludedGameIds()
-        return library.filter { game in
-            if excluded.contains(game.id) {
-                return false
-            }
-
-            if preferences.filters.requireInstalled && !(game.installState == .installed || game.installState == .shared) {
-                return false
-            }
-
-            if preferences.filters.excludeDeckUnsupported && game.deckCompatibility == .unsupported {
-                return false
-            }
-
-            if preferences.filters.requireMacCompatible && !game.supportedPlatforms.contains(.macOS) {
-                return false
-            }
-
-            if preferences.filters.filterByStorefront && !preferences.filters.includedStorefronts.contains(game.storefront) {
-                return false
-            }
-
-            let category = normalizedFilterCategory(game.productCategory)
-            if !preferences.filters.includedCategories.contains(category) {
-                return false
-            }
-
-            if let required = preferences.filters.requiredCollection, !required.isEmpty {
-                return game.tags.contains { $0.caseInsensitiveCompare(required) == .orderedSame }
-            }
-
-            return true
-        }
+    func showInSteamLibrary() {
+        guard canShowSelectedGameInSteam, let appId = selectedGame?.steamAppId else { return }
+        openSteamURL("steam://nav/games/details/\(appId)", action: "library")
     }
 
     func installStateText(_ game: GameEntry) -> String {
@@ -361,28 +379,15 @@ final class AppStore: ObservableObject {
         diagnosticLogger.info("Opening Steam \(action) URL: \(value)")
         if !openURL(url) {
             diagnosticLogger.error("Opening Steam \(action) URL failed: \(value)")
+            // The result of a duel has the same buttons, and no place for the message.
+            page = .discover
             setStatus(.raw(text("GameLaunch_OpenFailed")))
         }
     }
 
-    private func normalizedFilterCategory(_ category: ProductCategory) -> ProductCategory {
-        switch category {
-        case .unknown:
-            return .game
-        case .dlc:
-            return .other
-        default:
-            return category
-        }
-    }
+    // MARK: Random numbers
 
-    private func chooseGame(from candidates: [GameEntry]) -> GameEntry {
-        let value = max(0, min(nextRandomDouble(), 0.999_999_999_999))
-        let index = min(candidates.count - 1, Int((value * Double(candidates.count)).rounded(.down)))
-        return candidates[index]
-    }
-
-    private func nextRandomDouble() -> Double {
+    func nextRandomDouble() -> Double {
         guard let seed = preferences.seed else {
             seededRandom = nil
             seededRandomSeed = nil
@@ -432,7 +437,9 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func setStatus(_ state: StatusState) {
+    // MARK: Status
+
+    func setStatus(_ state: StatusState) {
         statusState = state
         applyStatus()
     }
@@ -445,6 +452,8 @@ final class AppStore: ObservableObject {
             statusMessage = text("Status_Drawing")
         case let .drawn(title):
             statusMessage = Localization.format("Status_Drawn", language: language, title)
+        case let .duelWon(title):
+            statusMessage = Localization.format("Status_DuelWon", language: language, title)
         case .noGamesFound:
             statusMessage = text("Status_NoGamesFound")
         case let .noMatches(total):
@@ -462,6 +471,18 @@ final class AppStore: ObservableObject {
                 gameCount(eligible),
                 gameCount(total)
             )
+        case .refreshFailed:
+            statusMessage = text("Workspace_RefreshFailed")
+        case .canceled:
+            statusMessage = text("Workspace_Canceled")
+        case .classified:
+            statusMessage = text("Workspace_BacklogSaved")
+        case let .exported(games, path):
+            statusMessage = Localization.format("Workspace_ExportDone", language: language, gameCount(games), path)
+        case .exportCanceled:
+            statusMessage = text("Workspace_ExportCanceled")
+        case let .exportFailed(reason):
+            statusMessage = Localization.format("Workspace_ExportFailed", language: language, reason)
         case let .raw(message):
             statusMessage = message
         }
@@ -471,7 +492,7 @@ final class AppStore: ObservableObject {
         count == 1 ? "\(prefix)_Singular" : "\(prefix)_Plural"
     }
 
-    private func appendCollectionOption(_ value: String, to values: inout [String]) {
+    func appendCollectionOption(_ value: String, to values: inout [String]) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if values.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
@@ -480,54 +501,10 @@ final class AppStore: ObservableObject {
         values.append(trimmed)
     }
 
-    private func updateEligibilitySummary() {
-        let eligible = eligibleGames()
-        let total = library.count
+    // MARK: What stays on this computer
 
-        if let selectedGame, !eligible.contains(where: { $0.id == selectedGame.id }) {
-            self.selectedGame = nil
-        }
-
-        if total == 0 {
-            setStatus(.noGamesFound)
-        } else if eligible.isEmpty {
-            setStatus(.noMatches(total: total))
-        } else if eligible.count == total {
-            setStatus(.allEligible(total: total))
-        } else {
-            setStatus(.filtered(eligible: eligible.count, total: total))
-        }
-    }
-
-    private func clearMissingCollectionFilterIfNeeded() {
-        guard let required = preferences.filters.requiredCollection, !required.isEmpty else {
-            return
-        }
-
-        var matchingCollection: String?
-        for game in library {
-            if let tag = game.tags.first(where: { $0.caseInsensitiveCompare(required) == .orderedSame }) {
-                matchingCollection = tag
-                break
-            }
-        }
-
-        if let matchingCollection {
-            if matchingCollection != required {
-                preferences.filters.requiredCollection = matchingCollection
-            }
-        } else {
-            preferences.filters.requiredCollection = nil
-        }
-    }
-
-    private func excludedGameIds() -> Set<String> {
-        let count = max(0, min(preferences.recentGameExclusionCount, history.count))
-        guard count > 0 else { return [] }
-        return Set(history.suffix(count).map(\.gameId))
-    }
-
-    private func registerSelection(_ game: GameEntry) {
+    /// Adds a game to the latest ones, which the player can keep out of the next draws.
+    func remember(_ game: GameEntry, at date: Date) {
         let limit = max(0, preferences.historyLimit)
         if limit == 0 {
             history = []
@@ -535,63 +512,32 @@ final class AppStore: ObservableObject {
             while history.count >= limit {
                 history.removeFirst()
             }
-            history.append(SelectionHistoryEntry(gameId: game.id, title: game.title, selectedAt: Date()))
+            history.append(SelectionHistoryEntry(gameId: game.id, title: game.title, selectedAt: date))
         }
-        saveHistory()
+        save(history, forKey: Self.historyKey)
+    }
+
+    func forgetHistory() {
+        history = []
+        save(history, forKey: Self.historyKey)
     }
 
     private func trimHistory() {
         let limit = max(0, preferences.historyLimit)
         if limit == 0 {
             if !history.isEmpty {
-                history = []
-                saveHistory()
+                forgetHistory()
             }
             return
         }
 
         guard history.count > limit else { return }
         history.removeFirst(history.count - limit)
-        saveHistory()
+        save(history, forKey: Self.historyKey)
     }
 
-    private func savePreferences() {
-        guard persistState else { return }
-        guard let data = try? JSONEncoder().encode(preferences) else { return }
-        userDefaults.set(data, forKey: Self.preferencesKey)
-    }
-
-    private func saveHistory() {
-        guard persistState else { return }
-        guard let data = try? JSONEncoder().encode(history) else { return }
-        userDefaults.set(data, forKey: Self.historyKey)
-    }
-
-    private static func loadPreferences(from userDefaults: UserDefaults) -> SelectionPreferences {
-        guard
-            let data = userDefaults.data(forKey: preferencesKey),
-            let decoded = try? JSONDecoder().decode(SelectionPreferences.self, from: data)
-        else {
-            return SelectionPreferences()
-        }
-        return decoded
-    }
-
-    private static func loadLanguage(from userDefaults: UserDefaults) -> AppLanguage {
-        if let code = userDefaults.string(forKey: languageKey), let saved = AppLanguage(rawValue: code) {
-            return saved
-        }
-
-        return AppLanguage.preferred()
-    }
-
-    private static func loadHistory(from userDefaults: UserDefaults) -> [SelectionHistoryEntry] {
-        guard
-            let data = userDefaults.data(forKey: historyKey),
-            let decoded = try? JSONDecoder().decode([SelectionHistoryEntry].self, from: data)
-        else {
-            return []
-        }
-        return decoded
+    private func save<Value: Encodable>(_ value: Value, forKey key: String) {
+        guard persistState, let data = try? JSONEncoder().encode(value) else { return }
+        userDefaults.set(data, forKey: key)
     }
 }

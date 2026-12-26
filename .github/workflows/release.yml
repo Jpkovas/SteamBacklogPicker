@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.version.outputs.value }}
+    steps:
+      - name: Validate version tag
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo 'Release tags must use vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          echo "value=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/dotnet.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+
+  linux-package:
+    needs: version
+    uses: ./.github/workflows/linux-release.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+      download_url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/SteamBacklogPicker-${{ needs.version.outputs.value }}-linux-x64.AppImage
+    secrets:
+      SBP_LINUX_UPDATE_PRIVATE_KEY: ${{ secrets.SBP_LINUX_UPDATE_PRIVATE_KEY }}
+
+  publish:
+    needs: [version, checks, linux-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: steambacklogpicker-windows-x64-portable
+          path: packages/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: steambacklogpicker-macos
+          path: packages/macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release-artifacts
+          path: packages/linux
+      - name: Verify packages and publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: bash scripts/publish-release.sh "$RELEASE_TAG" packages

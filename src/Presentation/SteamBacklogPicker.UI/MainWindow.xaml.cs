@@ -1,168 +1,221 @@
-using System;
+using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
-using System.Windows.Data;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using QRCoder;
+using QRCoder.Exceptions;
+using SteamBacklogPicker.UI.Services.Library;
 using SteamBacklogPicker.UI.ViewModels;
 
 namespace SteamBacklogPicker.UI;
 
 public partial class MainWindow : Window
 {
-    private const int DwmwaUseImmersiveDarkMode = 20;
-
     private readonly MainViewModel _viewModel;
-
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
-        _viewModel = viewModel;
-        DataContext = _viewModel;
+        _viewModel = viewModel; DataContext = viewModel;
         Loaded += OnLoaded;
+        // Changing the system setting takes the user out of this window, so coming back is the moment to read it again.
+        Activated += (_, _) => viewModel.IsMotionAllowed = VisualMotion.AnimationsEnabled;
+        viewModel.PropertyChanged += OnViewModelChanged;
+        PreviewKeyDown += OnPreviewKeyDown;
+        // An open list closes with the same key and comes first, so this one waits until the list let it pass.
+        KeyDown += OnEscapeKeyDown;
     }
-
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-
-        // Unsupported before Windows 10 20H1; failure leaves the default light title bar.
         var enabled = 1;
-        _ = DwmSetWindowAttribute(
-            new WindowInteropHelper(this).Handle,
-            DwmwaUseImmersiveDarkMode,
-            ref enabled,
-            sizeof(int));
+        _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref enabled, sizeof(int));
     }
-
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
-        await InitializeAsync();
+        try { await _viewModel.InitializeAsync(); }
+        catch (Exception ex) { _viewModel.StatusMessage = ex.Message; }
+    }
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(MainViewModel.QrChallengeUrl):
+                LoginQrImage.Source = CreateLoginQrImage(_viewModel.QrChallengeUrl);
+                break;
+            case nameof(MainViewModel.StatusMessage):
+                Announce(StatusText);
+                break;
+            case nameof(MainViewModel.DuelProgress):
+                Announce(DuelPage.ProgressText);
+                break;
+            // In a small window the draw would otherwise happen below the fold.
+            case nameof(MainViewModel.IsRevealing) when _viewModel.IsRevealing:
+                ScrollTo(RevealText, margin: 90);
+                break;
+            case nameof(MainViewModel.IsDrawing) when !_viewModel.IsDrawing:
+                ScrollTo(HeroActions);
+                break;
+        }
     }
 
-    private async Task InitializeAsync()
+    // Posted, so the control already has its place in the new layout.
+    private void ScrollTo(FrameworkElement control, double margin = 0) => Dispatcher.InvokeAsync(
+        () => control.BringIntoView(new Rect(0, -margin, control.ActualWidth, control.ActualHeight + 2 * margin)), DispatcherPriority.Background);
+
+    // WPF only marks a live region. Telling screen readers that its text changed is up to the application.
+    private void Announce(UIElement region) => Dispatcher.InvokeAsync(() =>
     {
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(region)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }, DispatcherPriority.Background);
+
+    internal static BitmapSource? CreateLoginQrImage(string? url)
+    {
+        if (url is not { Length: > 0 and < 4096 }) return null;
+        // The ephemeral challenge is rendered in memory and never written to disk or diagnostics.
         try
         {
-            await _viewModel.InitializeAsync();
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.Q);
+            using var qr = new PngByteQRCode(data);
+            using var input = new MemoryStream(qr.GetGraphic(8));
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.StreamSource = input; bitmap.EndInit();
+            bitmap.Freeze(); return bitmap;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is DataTooLongException or ArgumentException or IOException or NotSupportedException)
+        { return null; }
+    }
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var control = Keyboard.Modifiers == ModifierKeys.Control;
+        if (e.Key == Key.F && control)
         {
-            _viewModel.StatusMessage = ex.Message;
+            _viewModel.NavigateCommand.Execute("library"); SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true;
         }
+        else if (e.Key == Key.Escape) return;
+        // Holding a key would otherwise decide a whole duel at once.
+        else if (e.IsRepeat && _viewModel.IsDuelPage && e.Key is Key.Left or Key.Right or Key.Back or Key.Enter or Key.Space) e.Handled = true;
+        else if (control || Keyboard.Modifiers == ModifierKeys.None) e.Handled = _viewModel.RunShortcut(e.Key.ToString(), control);
     }
 
-    private void OnCoverImageTargetUpdated(object sender, DataTransferEventArgs e)
+    private void OnEscapeKeyDown(object sender, KeyEventArgs e)
     {
-        if (sender is not Image image)
-        {
-            return;
-        }
-
-        image.Tag = null;
-        image.Visibility = Visibility.Visible;
-        ApplyRoundedClip(image.Parent as Border);
+        if (e.Key != Key.Escape) return;
+        var hadFilters = _viewModel.AdvancedFilters;
+        e.Handled = _viewModel.RunShortcut("Escape", control: false);
+        // The focus would otherwise vanish with the panel.
+        if (hadFilters) FiltersButton.Focus();
     }
 
-    private void OnCoverImageFailed(object sender, ExceptionRoutedEventArgs e)
+    private void OnRowKeyDown(object sender, KeyEventArgs e)
     {
-        if (sender is not Image image)
-        {
-            return;
-        }
-
-        var steamAppId = _viewModel.SelectedGame.SteamAppId;
-        if (steamAppId is null or 0)
-        {
-            image.Source = null;
-            image.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        var nextStage = GetNextFallbackStage(image.Tag as string);
-        if (nextStage is null)
-        {
-            image.Tag = "exhausted";
-            image.Source = null;
-            image.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        var nextUri = BuildCoverUri(nextStage, steamAppId.Value);
-        if (!Uri.TryCreate(nextUri, UriKind.Absolute, out var uri))
-        {
-            image.Tag = "exhausted";
-            image.Source = null;
-            image.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        image.Tag = nextStage;
-        image.Source = CreateBitmap(uri);
-        image.Visibility = Visibility.Visible;
-        ApplyRoundedClip(image.Parent as Border);
+        // Rows keep the focus instead of handing it to their buttons, so the arrows can walk through the list.
+        if (e.Key != Key.Enter || e.OriginalSource is not ListBoxItem { DataContext: { } game }) return;
+        _viewModel.SelectGameCommand.Execute(game);
         e.Handled = true;
     }
 
-    private static string? GetNextFallbackStage(string? currentStage) => currentStage switch
+    private void OnRowContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        null => "header",
-        "header" => "capsule",
-        "capsule" => "steamdb",
-        "steamdb" => "portrait",
-        _ => null,
-    };
-
-    private static string BuildCoverUri(string stage, uint appId) => stage switch
-    {
-        "header" => $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/header.jpg",
-        "capsule" => $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/capsule_616x353.jpg",
-        "steamdb" => $"https://steamdb.info/static/cdn/steam/apps/{appId}/header.jpg",
-        "portrait" => $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/library_600x900.jpg",
-        _ => string.Empty,
-    };
-
-    private static BitmapImage CreateBitmap(Uri uri)
-    {
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.UriSource = uri;
-        bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-        bitmap.EndInit();
-        return bitmap;
+        if (e.OriginalSource is not FrameworkElement { DataContext: LibraryCardViewModel card } source) return;
+        // WPF reports a position outside of the control when the keyboard asked for the menu.
+        var fromKeyboard = e.CursorLeft < 0 && e.CursorTop < 0;
+        ShowStatusMenu(fromKeyboard ? FindStatusButton(source) ?? source : source, card, fromKeyboard, atPointer: !fromKeyboard);
+        e.Handled = true;
     }
 
-    private void OnCoverContainerSizeChanged(object sender, SizeChangedEventArgs e)
+    private void OnCardStatusClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Border border)
-        {
-            ApplyRoundedClip(border);
-        }
+        if (sender is not Button { DataContext: LibraryCardViewModel card } button) return;
+        ShowStatusMenu(button, card, fromKeyboard: IsUsingKeyboard, atPointer: false);
     }
 
-    private static void ApplyRoundedClip(Border? border)
+    private void ShowStatusMenu(FrameworkElement target, LibraryCardViewModel card, bool fromKeyboard, bool atPointer)
     {
-        if (border is null)
+        // Built on demand: a menu per row would multiply the cost of scrolling a large library.
+        var menu = new ContextMenu
         {
-            return;
+            PlacementTarget = target,
+            Placement = atPointer ? PlacementMode.MousePoint : PlacementMode.Custom,
+            CustomPopupPlacementCallback = AlignToRightEdge,
+        };
+        foreach (var choice in _viewModel.StatusChoices)
+        {
+            if (choice.Value == BacklogStatus.None) menu.Items.Add(new Separator());
+            var item = new MenuItem { Header = choice.Label, IsCheckable = true, IsChecked = choice.Value == card.Status };
+            item.Click += (_, _) =>
+            {
+                var row = LibraryList.Items.IndexOf(card);
+                _viewModel.SetBacklogStatus(card, choice.Value);
+                FocusRow(row);
+            };
+            menu.Items.Add(item);
         }
 
-        var width = border.ActualWidth;
-        var height = border.ActualHeight;
+        Open(menu, fromKeyboard);
+    }
 
-        if (width <= 0 || height <= 0)
+    private static bool IsUsingKeyboard => InputManager.Current.MostRecentInputDevice is KeyboardDevice;
+
+    private static void Open(ContextMenu menu, bool fromKeyboard)
+    {
+        menu.IsOpen = true;
+        // Someone at the keyboard needs a place to start from.
+        if (fromKeyboard) menu.Dispatcher.InvokeAsync(() => ((MenuItem)menu.Items[0]).Focus(), DispatcherPriority.Input);
+    }
+
+    private static CustomPopupPlacement[] AlignToRightEdge(Size menu, Size target, Point offset) => new[]
+    {
+        new CustomPopupPlacement(new Point(target.Width - menu.Width, target.Height), PopupPrimaryAxis.Horizontal),
+        new CustomPopupPlacement(new Point(target.Width - menu.Width, -menu.Height), PopupPrimaryAxis.Horizontal),
+    };
+
+    private static Button? FindStatusButton(DependencyObject element)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
         {
-            border.Clip = null;
-            return;
+            var child = VisualTreeHelper.GetChild(element, index);
+            if (child is Button { Name: "StatusButton" } button) return button;
+            if (FindStatusButton(child) is { } nested) return nested;
         }
 
-        border.Clip = new RectangleGeometry(new Rect(0, 0, width, height), 16, 16);
+        return null;
+    }
+
+    // A new status replaces the rows, and the focused one with them. A game that left the filter gives its place to the next.
+    private void FocusRow(int row) => Dispatcher.InvokeAsync(() =>
+    {
+        if (row < 0 || LibraryList.Items.Count == 0) return;
+        row = Math.Min(row, LibraryList.Items.Count - 1);
+        LibraryList.ScrollIntoView(LibraryList.Items[row]);
+        LibraryList.UpdateLayout();
+        (LibraryList.ItemContainerGenerator.ContainerFromIndex(row) as ListBoxItem)?.Focus();
+    }, DispatcherPriority.Background);
+
+    private void OnBacklogMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        Open(menu, IsUsingKeyboard);
+    }
+    protected override void OnClosed(EventArgs e)
+    {
+        _viewModel.PropertyChanged -= OnViewModelChanged;
+        _viewModel.Dispose();
+        LoginQrImage.Source = null;
+        base.OnClosed(e);
     }
 }

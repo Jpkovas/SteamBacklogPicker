@@ -1,5 +1,20 @@
 import Foundation
 
+indirect enum AppInfoFixtureValue {
+    case text(String)
+    case number(Int)
+    case object([(String, AppInfoFixtureValue)])
+
+    static func list(_ values: [Int]) -> AppInfoFixtureValue {
+        .object(values.enumerated().map { (String($0.offset), .number($0.element)) })
+    }
+
+    var keys: [String] {
+        guard case let .object(children) = self else { return [] }
+        return children.flatMap { [$0.0] + $0.1.keys }
+    }
+}
+
 struct AppInfoFixtureEntry {
     var appId: UInt32
     var name: String
@@ -8,6 +23,10 @@ struct AppInfoFixtureEntry {
     var categoryIds: [Int] = []
     var deckCategory: Int?
     var osList: String?
+    /// More fields of the "common" section, written as given.
+    var common: [(String, AppInfoFixtureValue)] = []
+    /// Raw bytes between the end of "common" and the end of the app.
+    var afterCommon = Data()
 }
 
 enum AppInfoFixtureFactory {
@@ -38,7 +57,6 @@ enum AppInfoFixtureFactory {
             data.append(payload)
         }
 
-        data.appendUInt32(0)
         data.appendUInt32(0)
 
         let stringTableOffset = data.count
@@ -75,6 +93,9 @@ enum AppInfoFixtureFactory {
                 if !strings.contains(key) {
                     strings.append(key)
                 }
+            }
+            for key in AppInfoFixtureValue.object(entry.common).keys where !strings.contains(key) {
+                strings.append(key)
             }
         }
 
@@ -124,9 +145,31 @@ enum AppInfoFixtureFactory {
             payload.append(0x08)
         }
 
+        appendChildren(entry.common, to: &payload, strings: strings)
         payload.append(0x08)
+        payload.append(entry.afterCommon)
         payload.append(0x08)
         return payload
+    }
+
+    private static func appendChildren(_ children: [(String, AppInfoFixtureValue)], to payload: inout Data, strings: [String]) {
+        for (key, value) in children {
+            switch value {
+            case let .text(text):
+                payload.append(0x01)
+                payload.appendUInt32(index(key, in: strings))
+                payload.appendNullTerminatedString(text)
+            case let .number(number):
+                payload.append(0x02)
+                payload.appendUInt32(index(key, in: strings))
+                payload.appendUInt32(UInt32(truncatingIfNeeded: number))
+            case let .object(children):
+                payload.append(0x00)
+                payload.appendUInt32(index(key, in: strings))
+                appendChildren(children, to: &payload, strings: strings)
+                payload.append(0x08)
+            }
+        }
     }
 
     private static func index(_ value: String, in strings: [String]) -> UInt32 {
@@ -155,7 +198,6 @@ enum AppInfoFixtureFactory {
         data.appendUInt32(UInt32(60 + payload.count))
         data.append(Data(repeating: 0, count: 60))
         data.append(payload)
-        data.appendUInt32(0)
         data.appendUInt32(0)
 
         let stringTableOffset = data.count

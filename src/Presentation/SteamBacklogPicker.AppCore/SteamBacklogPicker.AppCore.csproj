@@ -8,7 +8,11 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Services\Store\store-vocabulary.tsv" LogicalName="SteamBacklogPicker.UI.Services.Store.store-vocabulary.tsv" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\Domain\Domain.csproj" />
+    <ProjectReference Include="..\..\Integration\SteamCatalog\SteamCatalog.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Telemetry\Telemetry.csproj" />
     <ProjectReference Include="..\..\Infrastructure\SteamDiscovery\SteamDiscovery.csproj" />
     <ProjectReference Include="..\..\Integration\SteamClientAdapter\SteamClientAdapter.csproj" />

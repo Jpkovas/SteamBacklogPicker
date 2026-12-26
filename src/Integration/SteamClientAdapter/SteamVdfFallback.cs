@@ -10,6 +10,7 @@ using Domain;
 using ValveFormatParser;
 using ValveKeyValue;
 using ZstdSharp;
+using static SteamClientAdapter.ValveNodeReader;
 
 namespace SteamClientAdapter;
 
@@ -24,6 +25,13 @@ public interface ISteamVdfFallback
     string? GetCurrentUserSteamId();
 
     IReadOnlyList<SteamCollectionDefinition> GetCollections();
+
+    /// <summary>
+    /// Store data that Steam already cached for apps outside the local profile, such as games shared by the family.
+    /// The result says nothing about ownership, installation or activity.
+    /// </summary>
+    IReadOnlyDictionary<uint, SteamAppDefinition> DescribeApps(IReadOnlyCollection<uint> appIds)
+        => new Dictionary<uint, SteamAppDefinition>();
 }
 
 public sealed class SteamVdfFallback : ISteamVdfFallback
@@ -33,119 +41,169 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
     private readonly ValveTextVdfParser _textParser;
     private readonly ValveBinaryVdfParser _binaryParser;
     private readonly ConcurrentDictionary<uint, bool> _familySharingCache = new();
-    private readonly Dictionary<uint, string> _appNames = new();
-    private readonly Dictionary<uint, string> _appTypes = new();
-    private readonly Dictionary<uint, IReadOnlyList<int>> _appCategories = new();
-    private readonly Dictionary<uint, SteamDeckCompatibility> _appDeckCompatibility = new();
-    private readonly Dictionary<uint, IReadOnlyList<SteamPlatform>> _appSupportedPlatforms = new();
+    private readonly Dictionary<uint, SteamAppDefinition> _appDetails = new();
+    private readonly HashSet<uint> _describedApps = new();
+    private readonly TimeProvider _time;
     private IReadOnlyList<SteamCollectionDefinition>? _collectionDefinitions;
-    private bool _appInfoLoaded;
-    private string? _currentSteamId;
+    private readonly object _syncRoot = new();
+    private string? _snapshotVersion;
+    private bool _snapshotReadFailed;
+    private string? _appInfoVersion;
+    private IReadOnlyDictionary<uint, SteamAppDefinition> _knownApps = new Dictionary<uint, SteamAppDefinition>();
 
     public SteamVdfFallback(
         string steamDirectory,
         IFileAccessor files,
         ValveTextVdfParser textParser,
-        ValveBinaryVdfParser binaryParser)
+        ValveBinaryVdfParser binaryParser,
+        TimeProvider? timeProvider = null)
     {
         _steamDirectory = steamDirectory ?? throw new ArgumentNullException(nameof(steamDirectory));
         _files = files ?? throw new ArgumentNullException(nameof(files));
         _textParser = textParser ?? throw new ArgumentNullException(nameof(textParser));
         _binaryParser = binaryParser ?? throw new ArgumentNullException(nameof(binaryParser));
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     public IReadOnlyCollection<uint> GetInstalledAppIds()
     {
-        return GetKnownApps()
-            .Values
-            .Where(app => app.IsInstalled)
-            .Select(app => app.AppId)
-            .ToArray();
+        // Profile flags describe cached history, not installation. Manifests and
+        // the native installation API are consumed by SteamAppManifestCache.
+        return Array.Empty<uint>();
     }
 
     public IReadOnlyDictionary<uint, SteamAppDefinition> GetKnownApps()
     {
-        return LoadAppDefinitions();
+        lock (_syncRoot)
+        {
+            _snapshotReadFailed = false;
+            var steamId = ResolveCurrentSteamId();
+            var version = BuildSnapshotVersion(steamId);
+            if (version is not null && version == _snapshotVersion)
+            {
+                return _knownApps;
+            }
+
+            _familySharingCache.Clear();
+            _collectionDefinitions = Array.Empty<SteamCollectionDefinition>();
+            _knownApps = steamId is null
+                ? new Dictionary<uint, SteamAppDefinition>()
+                : LoadAppDefinitions(steamId);
+            _snapshotVersion = _snapshotReadFailed ? null : version;
+            return _knownApps;
+        }
     }
 
     public string? GetCurrentUserSteamId()
     {
-        if (_currentSteamId is not null)
+        lock (_syncRoot)
         {
-            return _currentSteamId;
+            // Re-resolve rather than returning the previous account after Steam switches users.
+            return ResolveCurrentSteamId();
         }
-
-        // Ensure metadata is loaded so that we attempt to resolve the user id.
-        _ = GetKnownApps();
-        return _currentSteamId;
     }
 
     public IReadOnlyList<SteamCollectionDefinition> GetCollections()
     {
-        var cached = _collectionDefinitions;
-        if (cached is not null)
+        lock (_syncRoot)
         {
-            return cached;
+            _ = GetKnownApps();
+            return _collectionDefinitions ?? Array.Empty<SteamCollectionDefinition>();
         }
-
-        _ = GetKnownApps();
-        var steamId = GetCurrentUserSteamId();
-        if (string.IsNullOrWhiteSpace(steamId))
-        {
-            cached = Array.Empty<SteamCollectionDefinition>();
-        }
-        else
-        {
-            cached = LoadCollectionsFromCloudStorage(steamId!);
-        }
-
-        _collectionDefinitions = cached;
-        return cached;
     }
 
-    private IReadOnlyDictionary<uint, SteamAppDefinition> LoadAppDefinitions()
+    public IReadOnlyDictionary<uint, SteamAppDefinition> DescribeApps(IReadOnlyCollection<uint> appIds)
     {
-        var loginUsersPath = Path.Combine(_steamDirectory, "config", "loginusers.vdf");
-        if (!_files.FileExists(loginUsersPath))
+        ArgumentNullException.ThrowIfNull(appIds);
+        lock (_syncRoot)
         {
-            return new Dictionary<uint, SteamAppDefinition>();
+            EnsureAppInfoMetadataLoaded(appIds);
+            var described = new Dictionary<uint, SteamAppDefinition>();
+            foreach (var appId in appIds)
+            {
+                if (_appDetails.TryGetValue(appId, out var details)) described[appId] = details;
+            }
+            return described;
+        }
+    }
+
+    private string? ResolveCurrentSteamId()
+    {
+        var path = Path.Combine(_steamDirectory, "config", "loginusers.vdf");
+        if (!TryParseTextVdfFile(path, out var root))
+        {
+            return null;
         }
 
-        if (!TryParseTextVdfFile(loginUsersPath, out var loginUsers))
+        var users = FindChildCaseInsensitive(root, "users");
+        return users is null ? null : FindMostRecentUser(users);
+    }
+
+    private string? BuildSnapshotVersion(string? steamId)
+    {
+        var paths = new List<string>
         {
-            return new Dictionary<uint, SteamAppDefinition>();
+            Path.Combine(_steamDirectory, "config", "loginusers.vdf"),
+            Path.Combine(_steamDirectory, "appcache", "appinfo.vdf")
+        };
+        if (steamId is not null)
+        {
+            foreach (var candidate in GetUserDirectoryCandidates(steamId))
+            {
+                var user = Path.Combine(_steamDirectory, "userdata", candidate);
+                paths.Add(Path.Combine(user, "config", "localconfig.vdf"));
+                paths.Add(Path.Combine(user, "7", "remote", "sharedconfig.vdf"));
+                paths.Add(Path.Combine(user, "config", "cloudstorage", "cloud-storage-namespace-1.json"));
+                paths.AddRange(_files.EnumerateFiles(Path.Combine(user, "config", "librarycache"), "*.json"));
+            }
         }
 
-        var usersNode = loginUsers.FindPath("users") ?? FindChildCaseInsensitive(loginUsers, "users");
-        if (usersNode is null)
+        var version = new StringBuilder(steamId ?? "unknown");
+        foreach (var path in paths.OrderBy(path => path, StringComparer.Ordinal))
         {
-            return new Dictionary<uint, SteamAppDefinition>();
+            var stamp = _files.GetFileVersion(path);
+            if (stamp is null || (stamp == "missing" && _files.FileExists(path)))
+            {
+                return null;
+            }
+            version.Append('|').Append(path).Append(':').Append(stamp);
         }
+        return version.ToString();
+    }
 
-        var steamId = FindMostRecentUser(usersNode);
-        if (steamId is null)
-        {
-            return new Dictionary<uint, SteamAppDefinition>();
-        }
-        _currentSteamId = steamId;
-        _collectionDefinitions = null;
-
-        var definitions = LoadDefinitionsFromLocalConfig(steamId);
+    private IReadOnlyDictionary<uint, SteamAppDefinition> LoadAppDefinitions(string steamId)
+    {
+        var activity = new Dictionary<uint, AppActivity>();
+        var definitions = LoadDefinitionsFromLocalConfig(steamId, activity);
         AddLibraryCacheEntries(steamId, definitions);
-        var collections = LoadCollectionsFromSharedConfig(steamId);
-
-        foreach (var (appId, appCollections) in collections)
+        foreach (var (appId, collections) in LoadCollectionsFromSharedConfig(steamId))
         {
-            UpsertDefinition(definitions, appId, null, null, null, appCollections);
+            UpsertDefinition(definitions, appId, null, null, null, collections);
         }
 
-        AddFamilySharedAppInfoDefinitions(definitions);
-        ApplyAppMetadata(definitions);
+        _collectionDefinitions = LoadCollectionsFromCloudStorage(steamId);
+        foreach (var collection in _collectionDefinitions)
+        {
+            foreach (var appId in collection.ExplicitAppIds)
+            {
+                UpsertDefinition(definitions, appId, null, null, null, new[] { collection.Name });
+            }
+        }
 
+        ApplyAppMetadata(definitions);
+        ApplyActivity(definitions, activity);
+        ApplyAchievements(definitions, steamId);
+        foreach (var (appId, definition) in definitions.ToArray())
+        {
+            if (_familySharingCache.TryGetValue(appId, out var shared) && shared)
+            {
+                definitions[appId] = definition with { OwnershipType = OwnershipType.FamilyShared };
+            }
+        }
         return definitions;
     }
 
-    private Dictionary<uint, SteamAppDefinition> LoadDefinitionsFromLocalConfig(string steamId)
+    private Dictionary<uint, SteamAppDefinition> LoadDefinitionsFromLocalConfig(string steamId, Dictionary<uint, AppActivity> activity)
     {
         var definitions = new Dictionary<uint, SteamAppDefinition>();
 
@@ -168,7 +226,14 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
                 continue;
             }
 
-            var appsNode = FindLargestNumericChildrenNode(storeNode, "apps");
+            // Playtime and per-app settings live in different "apps" nodes, and the settings one is often larger.
+            var appsNodes = FindNodes(storeNode, "apps");
+            foreach (var appId in SteamActivityReader.Collect(appsNodes, _time.GetUtcNow(), activity))
+            {
+                UpsertDefinition(definitions, appId, null, false, null, null);
+            }
+
+            var appsNode = FindLargestNumericChildrenNode(appsNodes);
             if (appsNode is null)
             {
                 continue;
@@ -176,7 +241,7 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
 
             foreach (var (key, value) in appsNode.Children)
             {
-                if (!uint.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId))
+                if (!uint.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
                 {
                     continue;
                 }
@@ -185,13 +250,6 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
                 if (value.TryGetChild("name", out var nameNode))
                 {
                     name = nameNode.Value;
-                }
-
-                bool? isInstalled = null;
-                var installedNode = FindChildCaseInsensitive(value, "Installed") ?? FindChildCaseInsensitive(value, "installed");
-                if (installedNode is not null && installedNode.TryGetBoolean(out var installedFlag))
-                {
-                    isInstalled = installedFlag;
                 }
 
                 string? type = null;
@@ -206,7 +264,11 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
                     _familySharingCache[appId] = familyShared;
                 }
 
-                UpsertDefinition(definitions, appId, string.IsNullOrWhiteSpace(name) ? null : name, isInstalled ?? true, type, null);
+                UpsertDefinition(definitions, appId, string.IsNullOrWhiteSpace(name) ? null : name, false, type, null);
+                if ((TryFindBooleanFlag(value, "is_owned", out var owned) || TryFindBooleanFlag(value, "IsSubscribed", out owned)) && owned)
+                {
+                    definitions[appId] = definitions[appId] with { OwnershipType = OwnershipType.Owned };
+                }
             }
         }
 
@@ -218,27 +280,121 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
         foreach (var candidate in GetUserDirectoryCandidates(steamId))
         {
             var libraryCachePath = Path.Combine(_steamDirectory, "userdata", candidate, "config", "librarycache");
-            if (!Directory.Exists(libraryCachePath))
+            foreach (var path in _files.EnumerateFiles(libraryCachePath, "*.json"))
             {
-                continue;
-            }
-
-            foreach (var path in Directory.EnumerateFiles(libraryCachePath, "*.json", SearchOption.TopDirectoryOnly))
-            {
-                var fileName = Path.GetFileNameWithoutExtension(path);
-                if (!uint.TryParse(fileName, NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId))
-                {
-                    continue;
-                }
-
-                if (appId == 0)
+                if (!uint.TryParse(Path.GetFileNameWithoutExtension(path), NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
                 {
                     continue;
                 }
 
                 UpsertDefinition(definitions, appId, null, null, null, null);
+                try
+                {
+                    using var document = ReadJsonDocument(path);
+                    var name = FindJsonValue(document.RootElement, "name", "app_name", "display_name", "strName");
+                    var type = FindJsonValue(document.RootElement, "app_type", "type");
+                    UpsertDefinition(definitions, appId,
+                        name is { ValueKind: JsonValueKind.String } ? name.Value.GetString() : null,
+                        false,
+                        type is { ValueKind: JsonValueKind.String } ? type.Value.GetString() : null,
+                        null);
+                    var shared = FindJsonValue(document.RootElement, "IsSubscribedFromFamilySharing", "is_family_shared");
+                    var owned = FindJsonValue(document.RootElement, "is_owned", "IsSubscribed");
+                    if (JsonBoolean(shared) == true)
+                    {
+                        _familySharingCache[appId] = true;
+                    }
+                    else if (JsonBoolean(owned) == true)
+                    {
+                        definitions[appId] = definitions[appId] with { OwnershipType = OwnershipType.Owned };
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    _snapshotReadFailed = true;
+                    // A partial Steam cache must not discard unrelated entries.
+                }
+                catch (InvalidDataException)
+                {
+                    // An oversized file stays oversized. Skip it without disabling snapshot reuse.
+                }
             }
         }
+    }
+
+    private JsonDocument ReadJsonDocument(string path)
+    {
+        // Steam rewrites these files in place without shortening them, so the end of an older, longer text can follow the current one.
+        var reader = new Utf8JsonReader(ReadBoundedFile(path, 16 * 1024 * 1024).Span, new JsonReaderOptions { MaxDepth = 64 });
+        return JsonDocument.ParseValue(ref reader);
+    }
+
+    private ReadOnlyMemory<byte> ReadBoundedFile(string path, int maxBytes)
+    {
+        using var stream = _files.OpenRead(path);
+        if (stream.CanSeek && stream.Length > maxBytes) throw new InvalidDataException("Steam JSON cache exceeds the size limit.");
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = stream.Read(chunk, 0, chunk.Length)) != 0)
+        {
+            if (buffer.Length + read > maxBytes) throw new InvalidDataException("Steam JSON cache exceeds the size limit.");
+            buffer.Write(chunk, 0, read);
+        }
+        return buffer.GetBuffer().AsMemory(0, (int)buffer.Length);
+    }
+
+    private static readonly HashSet<string> AppMetadataContainers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "data", "appinfo", "common", "overview", "app_overview"
+    };
+
+    private static JsonElement? FindJsonValue(JsonElement root, params string[] names)
+    {
+        foreach (var metadata in EnumerateAppMetadataObjects(root))
+        {
+            foreach (var property in metadata.EnumerateObject())
+            {
+                if (names.Contains(property.Name, StringComparer.OrdinalIgnoreCase)) return property.Value;
+            }
+        }
+        return null;
+    }
+
+    private static IEnumerable<JsonElement> EnumerateAppMetadataObjects(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            yield return root;
+            foreach (var property in root.EnumerateObject())
+            {
+                if (!AppMetadataContainers.Contains(property.Name)) continue;
+                foreach (var metadata in EnumerateAppMetadataObjects(property.Value)) yield return metadata;
+            }
+        }
+        else if (root.ValueKind == JsonValueKind.Array)
+        {
+            // Steam also stores named cache sections as [name, payload] pairs.
+            foreach (var section in root.EnumerateArray())
+            {
+                if (section.ValueKind != JsonValueKind.Array || section.GetArrayLength() != 2 ||
+                    section[0].ValueKind != JsonValueKind.String ||
+                    !AppMetadataContainers.Contains(section[0].GetString()!)) continue;
+                foreach (var metadata in EnumerateAppMetadataObjects(section[1])) yield return metadata;
+            }
+        }
+    }
+
+    private static bool? JsonBoolean(JsonElement? value)
+    {
+        if (value is not { } element) return null;
+        return element.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Number when element.TryGetInt32(out var number) => number != 0,
+            _ => null
+        };
     }
 
     private Dictionary<uint, IReadOnlyList<string>> LoadCollectionsFromSharedConfig(string steamId)
@@ -279,12 +435,7 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
             }
 
             var appsNode = FindChildCaseInsensitive(storeNode, "apps");
-            if (appsNode is null)
-            {
-                continue;
-            }
-
-            foreach (var (appIdText, appNode) in appsNode.Children)
+            foreach (var (appIdText, appNode) in appsNode?.Children ?? new Dictionary<string, ValveKeyValueNode>())
             {
                 if (!uint.TryParse(appIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId))
                 {
@@ -454,96 +605,46 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
 
     public bool IsSubscribedFromFamilySharing(uint appId)
     {
-        EnsureAppInfoMetadataLoaded();
-
-        return _familySharingCache.TryGetValue(appId, out var isFamilyShared) && isFamilyShared;
+        lock (_syncRoot)
+        {
+            return GetKnownApps().TryGetValue(appId, out var app) && app.OwnershipType == OwnershipType.FamilyShared;
+        }
     }
 
-    private void EnsureAppInfoMetadataLoaded()
+    private void EnsureAppInfoMetadataLoaded(IEnumerable<uint> appIds)
     {
-        if (_appInfoLoaded)
-        {
-            return;
-        }
-
         var appInfoPath = Path.Combine(_steamDirectory, "appcache", "appinfo.vdf");
-        if (!_files.FileExists(appInfoPath))
+        var version = _files.GetFileVersion(appInfoPath);
+        if (version is null || version != _appInfoVersion)
+        {
+            _appDetails.Clear();
+            _describedApps.Clear();
+            _appInfoVersion = null;
+        }
+
+        var missing = appIds.Where(id => id != 0 && !_describedApps.Contains(id)).ToHashSet();
+        if (missing.Count == 0 || !_files.FileExists(appInfoPath))
         {
             return;
         }
 
-        var loaded = false;
         try
         {
             using var stream = _files.OpenRead(appInfoPath);
-            var entries = _binaryParser.ParseAppInfo(stream);
-            foreach (var (appId, node) in entries)
+            foreach (var (appId, node) in _binaryParser.ParseAppInfo(stream, new AppInfoScope(missing, "common")))
             {
-                if (TryGetFamilySharingFlag(node, out var flag))
-                {
-                    _familySharingCache[appId] = flag;
-                }
-
-                if (TryGetAppName(node, out var appName))
-                {
-                    _appNames[appId] = appName;
-                }
-
-                if (TryGetAppType(node, out var appType))
-                {
-                    _appTypes[appId] = appType;
-                }
-
-                var categories = ExtractStoreCategories(node);
-                if (categories.Count > 0)
-                {
-                    _appCategories[appId] = categories;
-                }
-
-                if (TryGetDeckCompatibility(node, out var compatibility))
-                {
-                    _appDeckCompatibility[appId] = compatibility;
-                }
-
-                var platforms = ExtractSupportedPlatforms(node);
-                if (platforms.Count > 0)
-                {
-                    _appSupportedPlatforms[appId] = platforms;
-                }
+                _appDetails[appId] = SteamStoreDataReader.Describe(appId, node);
             }
 
-            loaded = true;
+            // Remember the misses too, so an app without store data does not trigger another read.
+            _describedApps.UnionWith(missing);
+            _appInfoVersion = version;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or KeyValueException or ZstdException)
         {
+            _snapshotReadFailed = true;
             // Ignore appinfo parsing errors and continue with limited metadata.
         }
-
-        _appInfoLoaded = loaded;
-    }
-
-    private static bool TryGetFamilySharingFlag(ValveKeyValueNode node, out bool flag)
-    {
-        var stack = new Stack<ValveKeyValueNode>();
-        stack.Push(node);
-
-        while (stack.Count > 0)
-        {
-            var current = stack.Pop();
-            if (NameMatchesFlag(current.Name, "IsSubscribedFromFamilySharing") &&
-                current.TryGetBoolean(out flag))
-            {
-                return true;
-            }
-
-            foreach (var child in current.Children.Values)
-            {
-                stack.Push(child);
-            }
-        }
-
-        flag = false;
-        return false;
     }
 
     private static bool TryFindBooleanFlag(ValveKeyValueNode node, string flagName, out bool flag)
@@ -600,53 +701,19 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
         return builder.ToString();
     }
 
-    private bool TryGetAppName(ValveKeyValueNode node, out string name)
-    {
-        var common = FindChildCaseInsensitive(node, "common");
-        if (common is null)
-        {
-            name = string.Empty;
-            return false;
-        }
-
-        var nameNode = FindChildCaseInsensitive(common, "name");
-        if (nameNode is not null && !string.IsNullOrWhiteSpace(nameNode.Value))
-        {
-            name = nameNode.Value;
-            return true;
-        }
-
-        name = string.Empty;
-        return false;
-    }
-
-    private bool TryGetAppType(ValveKeyValueNode node, out string type)
-    {
-        var common = FindChildCaseInsensitive(node, "common");
-        if (common is null)
-        {
-            type = string.Empty;
-            return false;
-        }
-
-        var typeNode = FindChildCaseInsensitive(common, "type");
-        if (typeNode is not null && !string.IsNullOrWhiteSpace(typeNode.Value))
-        {
-            type = typeNode.Value;
-            return true;
-        }
-
-        type = string.Empty;
-        return false;
-    }
-
     private static string? FindMostRecentUser(ValveKeyValueNode usersNode)
     {
         string? candidate = null;
         DateTimeOffset mostRecentTimestamp = DateTimeOffset.MinValue;
 
-        foreach (var (steamId, node) in usersNode.Children)
+        foreach (var (rawSteamId, node) in usersNode.Children)
         {
+            if (!ulong.TryParse(rawSteamId, NumberStyles.None, CultureInfo.InvariantCulture, out var steamIdValue) ||
+                steamIdValue <= SteamIdOffset || steamIdValue - SteamIdOffset > uint.MaxValue)
+            {
+                continue;
+            }
+            var steamId = steamIdValue.ToString(CultureInfo.InvariantCulture);
             var timestampNode = FindChildCaseInsensitive(node, "Timestamp");
             if (timestampNode is not null &&
                 long.TryParse(timestampNode.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp))
@@ -681,61 +748,70 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
 
     private void ApplyAppMetadata(Dictionary<uint, SteamAppDefinition> definitions)
     {
-        EnsureAppInfoMetadataLoaded();
+        EnsureAppInfoMetadataLoaded(definitions.Keys);
         foreach (var (appId, definition) in definitions.ToArray())
         {
-            var updated = definition;
-
-            if (string.IsNullOrWhiteSpace(updated.Name) &&
-                _appNames.TryGetValue(appId, out var name) &&
-                !string.IsNullOrWhiteSpace(name))
+            if (!_appDetails.TryGetValue(appId, out var details)) continue;
+            definitions[appId] = definition with
             {
-                updated = updated with { Name = name };
-            }
-
-            if (string.IsNullOrWhiteSpace(updated.Type) &&
-                _appTypes.TryGetValue(appId, out var type) &&
-                !string.IsNullOrWhiteSpace(type))
-            {
-                updated = updated with { Type = type };
-            }
-
-            if (_appCategories.TryGetValue(appId, out var categoryList))
-            {
-                updated = updated with { StoreCategoryIds = categoryList };
-            }
-
-            if (_appDeckCompatibility.TryGetValue(appId, out var deckCompatibility))
-            {
-                updated = updated with { DeckCompatibility = deckCompatibility };
-            }
-
-            if (_appSupportedPlatforms.TryGetValue(appId, out var supportedPlatforms))
-            {
-                updated = updated with { SupportedPlatforms = supportedPlatforms };
-            }
-
-            definitions[appId] = updated;
+                Name = details.Name ?? definition.Name,
+                Type = details.Type ?? definition.Type,
+                StoreCategoryIds = details.StoreCategoryIds.Count > 0 ? details.StoreCategoryIds : definition.StoreCategoryIds,
+                DeckCompatibility = details.DeckCompatibility != SteamDeckCompatibility.Unknown
+                    ? details.DeckCompatibility
+                    : definition.DeckCompatibility,
+                SupportedPlatforms = details.SupportedPlatforms.Count > 0 ? details.SupportedPlatforms : definition.SupportedPlatforms,
+                Metadata = details.Metadata
+            };
         }
     }
 
-    private void AddFamilySharedAppInfoDefinitions(Dictionary<uint, SteamAppDefinition> definitions)
+    private static void ApplyActivity(Dictionary<uint, SteamAppDefinition> definitions, IReadOnlyDictionary<uint, AppActivity> activity)
     {
-        EnsureAppInfoMetadataLoaded();
-        foreach (var (appId, isFamilyShared) in _familySharingCache)
+        // Steam syncs playtime for the whole account. Once it has recorded anything, a missing record means "never opened".
+        // Without any record there is nothing to conclude, so the playtime stays unknown.
+        var accountHasActivity = activity.Values.Any(record => record.WasPlayed);
+        foreach (var (appId, definition) in definitions.ToArray())
         {
-            if (!isFamilyShared || definitions.ContainsKey(appId))
+            if (activity.TryGetValue(appId, out var record))
             {
-                continue;
+                definitions[appId] = definition with
+                {
+                    Playtime = record.Playtime ?? (accountHasActivity && !record.WasPlayed ? TimeSpan.Zero : null),
+                    RecentPlaytime = record.RecentPlaytime,
+                    LastPlayed = record.LastPlayed
+                };
             }
+            else if (accountHasActivity)
+            {
+                definitions[appId] = definition with { Playtime = TimeSpan.Zero };
+            }
+        }
+    }
 
-            UpsertDefinition(
-                definitions,
-                appId,
-                _appNames.TryGetValue(appId, out var name) ? name : null,
-                false,
-                _appTypes.TryGetValue(appId, out var type) ? type : null,
-                null);
+    private void ApplyAchievements(Dictionary<uint, SteamAppDefinition> definitions, string steamId)
+    {
+        // This single file covers the whole library and grows well past the limit used for per-app documents.
+        const int maxBytes = 64 * 1024 * 1024;
+        foreach (var candidate in GetUserDirectoryCandidates(steamId))
+        {
+            var path = Path.Combine(_steamDirectory, "userdata", candidate, "config", "librarycache", "achievement_progress.json");
+            if (!_files.FileExists(path)) continue;
+            try
+            {
+                foreach (var (appId, progress) in SteamActivityReader.ReadAchievements(ReadBoundedFile(path, maxBytes).Span))
+                {
+                    if (definitions.TryGetValue(appId, out var definition)) definitions[appId] = definition with { Achievements = progress };
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                _snapshotReadFailed = true;
+            }
+            catch (InvalidDataException)
+            {
+                // Achievements are optional. Continue without them.
+            }
         }
     }
 
@@ -763,10 +839,11 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
         string? type,
         IReadOnlyList<string>? collections)
     {
+        if (appId == 0) return;
         if (definitions.TryGetValue(appId, out var existing))
         {
             var updatedName = !string.IsNullOrWhiteSpace(name) ? name : existing.Name;
-            var updatedInstalled = isInstalled.HasValue ? (isInstalled.Value || existing.IsInstalled) : existing.IsInstalled;
+            var updatedInstalled = false;
             var updatedType = !string.IsNullOrWhiteSpace(type) ? type : existing.Type;
             IReadOnlyList<string> updatedCollections;
             if (collections is null || collections.Count == 0)
@@ -798,52 +875,10 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
             definitions[appId] = new SteamAppDefinition(
                 appId,
                 string.IsNullOrWhiteSpace(name) ? null : name,
-                isInstalled ?? false,
+                false,
                 string.IsNullOrWhiteSpace(type) ? null : type,
-                collections ?? Array.Empty<string>());
+                collections ?? Array.Empty<string>()) { InstallState = InstallState.Available };
         }
-    }
-
-    private static ValveKeyValueNode? FindChildCaseInsensitive(ValveKeyValueNode parent, string name)
-    {
-        foreach (var (key, child) in parent.Children)
-        {
-            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
-            {
-                return child;
-            }
-        }
-
-        return null;
-    }
-
-    private static ValveKeyValueNode? FindLargestNumericChildrenNode(ValveKeyValueNode parent, string name)
-    {
-        ValveKeyValueNode? best = null;
-        var bestCount = -1;
-
-        void Visit(ValveKeyValueNode current)
-        {
-            if (string.Equals(current.Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                var numericChildren = current.Children.Keys.Count(static key =>
-                    uint.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
-
-                if (numericChildren > bestCount)
-                {
-                    best = current;
-                    bestCount = numericChildren;
-                }
-            }
-
-            foreach (var child in current.Children.Values)
-            {
-                Visit(child);
-            }
-        }
-
-        Visit(parent);
-        return best;
     }
 
     private bool TryParseTextVdfFile(string path, out ValveKeyValueNode root)
@@ -857,11 +892,13 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
 
         try
         {
-            root = _textParser.Parse(_files.ReadAllText(path));
+            using var stream = _files.OpenRead(path);
+            root = _textParser.Parse(stream);
             return true;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
+            _snapshotReadFailed = true;
             return false;
         }
     }
@@ -883,20 +920,26 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
             JsonDocument document;
             try
             {
-                var json = _files.ReadAllText(cloudStoragePath);
-                document = JsonDocument.Parse(json);
+                document = ReadJsonDocument(cloudStoragePath);
             }
             catch (IOException)
             {
+                _snapshotReadFailed = true;
                 continue;
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or UnauthorizedAccessException)
+            {
+                _snapshotReadFailed = true;
+                continue;
+            }
+            catch (InvalidDataException)
             {
                 continue;
             }
 
             using (document)
             {
+                if (document.RootElement.ValueKind != JsonValueKind.Array) continue;
                 foreach (var entry in document.RootElement.EnumerateArray())
                 {
                     if (entry.ValueKind != JsonValueKind.Array || entry.GetArrayLength() != 2)
@@ -904,6 +947,7 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
                         continue;
                     }
 
+                    if (entry[0].ValueKind != JsonValueKind.String) continue;
                     var key = entry[0].GetString();
                     if (string.IsNullOrWhiteSpace(key) || !key.StartsWith("user-collections", StringComparison.OrdinalIgnoreCase))
                     {
@@ -936,7 +980,7 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
                         using var valueDocument = JsonDocument.Parse(rawValue);
                         var root = valueDocument.RootElement;
 
-                        if (!root.TryGetProperty("id", out var idElement))
+                        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("id", out var idElement) || idElement.ValueKind != JsonValueKind.String)
                         {
                             continue;
                         }
@@ -997,7 +1041,7 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
 
     private static CollectionFilterSpec? ParseFilterSpec(JsonElement root)
     {
-        if (!root.TryGetProperty("filterSpec", out var specElement) || specElement.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        if (!root.TryGetProperty("filterSpec", out var specElement) || specElement.ValueKind != JsonValueKind.Object)
         {
             return null;
         }
@@ -1020,7 +1064,7 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
             {
                 foreach (var optionElement in optionsElement.EnumerateArray())
                 {
-                    if (optionElement.TryGetInt32(out var option))
+                    if (optionElement.ValueKind == JsonValueKind.Number && optionElement.TryGetInt32(out var option))
                     {
                         options.Add(option);
                     }
@@ -1043,127 +1087,5 @@ public sealed class SteamVdfFallback : ISteamVdfFallback
         }
 
         return new CollectionFilterSpec(groups.ToArray());
-    }
-    private static IReadOnlyList<int> ExtractStoreCategories(ValveKeyValueNode node)
-    {
-        var common = FindChildCaseInsensitive(node, "common");
-        if (common is null)
-        {
-            return Array.Empty<int>();
-        }
-
-        var categoryNode = FindChildCaseInsensitive(common, "category");
-        if (categoryNode is null)
-        {
-            return Array.Empty<int>();
-        }
-
-        var categories = new List<int>();
-        foreach (var (key, child) in categoryNode.Children)
-        {
-            if (key is null)
-            {
-                continue;
-            }
-
-            if (!key.StartsWith("category_", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (!int.TryParse(key.AsSpan("category_".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var categoryId))
-            {
-                continue;
-            }
-
-            if (child.TryGetBoolean(out var flag) && !flag)
-            {
-                continue;
-            }
-
-            categories.Add(categoryId);
-        }
-
-        if (categories.Count == 0)
-        {
-            return Array.Empty<int>();
-        }
-
-        categories.Sort();
-        return categories;
-    }
-
-    private static bool TryGetDeckCompatibility(ValveKeyValueNode node, out SteamDeckCompatibility compatibility)
-    {
-        var common = FindChildCaseInsensitive(node, "common");
-        if (common is null)
-        {
-            compatibility = SteamDeckCompatibility.Unknown;
-            return false;
-        }
-
-        var deck = FindChildCaseInsensitive(common, "steam_deck_compatibility");
-        if (deck is null)
-        {
-            compatibility = SteamDeckCompatibility.Unknown;
-            return false;
-        }
-
-        var categoryNode = FindChildCaseInsensitive(deck, "category") ?? FindChildCaseInsensitive(deck, "overall_category");
-        if (categoryNode?.Value is null)
-        {
-            compatibility = SteamDeckCompatibility.Unknown;
-            return false;
-        }
-
-        if (!int.TryParse(categoryNode.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
-        {
-            compatibility = SteamDeckCompatibility.Unknown;
-            return false;
-        }
-
-        compatibility = value switch
-        {
-            1 => SteamDeckCompatibility.Verified,
-            2 => SteamDeckCompatibility.Playable,
-            3 => SteamDeckCompatibility.Unsupported,
-            _ => SteamDeckCompatibility.Unknown,
-        };
-
-        return compatibility != SteamDeckCompatibility.Unknown;
-    }
-
-    private static IReadOnlyList<SteamPlatform> ExtractSupportedPlatforms(ValveKeyValueNode node)
-    {
-        var common = FindChildCaseInsensitive(node, "common");
-        if (common is null)
-        {
-            return Array.Empty<SteamPlatform>();
-        }
-
-        var osList = FindChildCaseInsensitive(common, "oslist");
-        if (string.IsNullOrWhiteSpace(osList?.Value))
-        {
-            return Array.Empty<SteamPlatform>();
-        }
-
-        var platforms = new List<SteamPlatform>();
-        foreach (var item in osList.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var platform = item.ToLowerInvariant() switch
-            {
-                "windows" or "win" => SteamPlatform.Windows,
-                "macos" or "mac" or "osx" => SteamPlatform.MacOS,
-                "linux" or "steamdeck" => SteamPlatform.Linux,
-                _ => (SteamPlatform?)null,
-            };
-
-            if (platform.HasValue && !platforms.Contains(platform.Value))
-            {
-                platforms.Add(platform.Value);
-            }
-        }
-
-        return platforms;
     }
 }

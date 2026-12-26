@@ -1,36 +1,45 @@
 import Foundation
 
 struct SteamLibraryService {
+    /// Most apps without a type here are games that Steam has not described on this computer yet.
+    static let categoryWithoutType = ProductCategory.game
+
+    // Ordered by how well each picture fills a wide card.
+    private static let pictures = [
+        "header.jpg", "library_header.jpg", "capsule_616x353.jpg", "library_hero.jpg", "library_capsule.jpg", "library_600x900.jpg"
+    ]
+
     private let fileManager: FileManager
     private let steamDirectoryOverride: URL?
-    private let appNameResolver: SteamAppNameResolving
+    let appNameResolver: SteamAppNameResolving
+    private let now: () -> Date
     private let parser = VDFParser()
 
     init(
         fileManager: FileManager = .default,
         steamDirectory: URL? = nil,
-        appNameResolver: SteamAppNameResolving = SteamAppNameResolver()
+        appNameResolver: SteamAppNameResolving = SteamAppNameResolver(),
+        now: @escaping () -> Date = { Date() }
     ) {
         self.fileManager = fileManager
         steamDirectoryOverride = steamDirectory
         self.appNameResolver = appNameResolver
+        self.now = now
     }
 
-    func loadLibrary() throws -> [GameEntry] {
+    /// Everything that the files on this computer tell, with the names that the store gave earlier.
+    func readLocal() -> LibrarySnapshot {
         guard let steamDirectory = findSteamDirectory() else {
-            return []
+            return LibrarySnapshot()
         }
 
         let libraries = findLibraryFolders(steamDirectory: steamDirectory)
-        let metadata = loadMetadata(steamDirectory: steamDirectory)
+        let manifests = libraries.flatMap(loadManifests)
+        let metadata = loadMetadata(steamDirectory: steamDirectory, manifestAppIds: Set(manifests.map(\.appId)))
         var entries: [UInt32: GameEntry] = [:]
 
-        for library in libraries {
-            for entry in loadManifests(in: library, steamDirectory: steamDirectory, metadata: metadata) {
-                if let appId = entry.steamAppId {
-                    entries[appId] = entry
-                }
-            }
+        for manifest in manifests {
+            entries[manifest.appId] = makeManifestEntry(manifest, steamDirectory: steamDirectory, metadata: metadata)
         }
 
         for app in metadata.apps.values where entries[app.appId] == nil {
@@ -43,39 +52,54 @@ struct SteamLibraryService {
         }
 
         applyDynamicCollections(metadata.collectionDefinitions, entries: &entries)
-        resolveMissingNames(entries: &entries)
 
-        return entries.values.sorted(by: compareLibraryEntries)
+        let profile = metadata.currentUserId.flatMap(SteamAccount.normalized) ?? SteamAccount.local
+        var library = LibrarySnapshot(
+            profile: profile,
+            account: profile,
+            games: Array(entries.values),
+            unnamed: Set(entries.keys.filter { entries[$0]?.title == "App \($0)" }),
+            untyped: Set(entries.keys.filter { metadata.app($0)?.category == nil })
+        )
+        library.describe(appNameResolver.recallApps(library.unnamed.union(library.untyped)))
+        library.sort()
+        return library
     }
 
-    private func compareLibraryEntries(_ left: GameEntry, _ right: GameEntry) -> Bool {
-        let titleComparison = left.title.localizedCaseInsensitiveCompare(right.title)
-        if titleComparison != .orderedSame {
-            return titleComparison == .orderedAscending
-        }
+    /// Completes games that only the family has with the store data and the pictures that the Steam client keeps here.
+    func describeBorrowed(_ appIds: Set<UInt32>, in library: inout LibrarySnapshot) {
+        guard !appIds.isEmpty else { return }
+        let steamDirectory = findSteamDirectory()
+        let store = steamDirectory.map { SteamAppInfoParser().parseAppMetadata(from: Self.appInfo(in: $0), limitedTo: appIds) } ?? [:]
 
-        let storefrontComparison = storefrontRank(left.storefront) - storefrontRank(right.storefront)
-        if storefrontComparison != 0 {
-            return storefrontComparison < 0
+        for index in library.games.indices {
+            guard let appId = library.games[index].steamAppId, appIds.contains(appId) else { continue }
+            var game = library.games[index]
+            game.coverURLs = steamDirectory.map { findHeroImages(appId: appId, steamDirectory: $0, library: $0) }
+                ?? Self.remotePictures(of: appId)
+            game.coverURL = game.coverURLs.first
+            if let info = store[appId] {
+                var app = SteamAppMetadata(appId: appId, name: nil, type: nil, isFamilyShared: false)
+                app.apply(info)
+                game.storeCategoryIds = app.storeCategoryIds
+                game.deckCompatibility = app.deckCompatibility
+                game.supportedPlatforms = app.supportedPlatforms
+                game.metadata = app.store
+                if let name = app.name, library.unnamed.remove(appId) != nil {
+                    game.title = name
+                }
+                if let category = app.category, library.untyped.remove(appId) != nil {
+                    game.productCategory = category
+                }
+            }
+            library.games[index] = game
         }
-
-        let leftStoreId = left.steamAppId.map(String.init) ?? left.title.lowercased()
-        let rightStoreId = right.steamAppId.map(String.init) ?? right.title.lowercased()
-        let storeIdComparison = leftStoreId.localizedCaseInsensitiveCompare(rightStoreId)
-        if storeIdComparison != .orderedSame {
-            return storeIdComparison == .orderedAscending
-        }
-
-        return (left.steamAppId ?? 0) < (right.steamAppId ?? 0)
+        library.describe(appNameResolver.recallApps(appIds.intersection(library.unnamed.union(library.untyped))))
+        library.sort()
     }
 
-    private func storefrontRank(_ storefront: Storefront) -> Int {
-        switch storefront {
-        case .unknown:
-            return 0
-        case .steam:
-            return 1
-        }
+    private static func appInfo(in steamDirectory: URL) -> URL {
+        steamDirectory.appendingPathComponent("appcache/appinfo.vdf")
     }
 
     private func findSteamDirectory() -> URL? {
@@ -104,8 +128,7 @@ struct SteamLibraryService {
         let libraryFoldersURL = steamDirectory.appendingPathComponent("steamapps/libraryfolders.vdf")
 
         guard
-            let content = try? String(contentsOf: libraryFoldersURL, encoding: .utf8),
-            let root = try? parser.parse(content),
+            let root = try? parser.parseFile(libraryFoldersURL),
             let libraryFolders = root.child("LibraryFolders")
         else {
             return libraries
@@ -143,11 +166,7 @@ struct SteamLibraryService {
         return Array(NSOrderedSet(array: result)) as? [String] ?? result
     }
 
-    private func loadManifests(
-        in library: URL,
-        steamDirectory: URL,
-        metadata: SteamMetadata
-    ) -> [GameEntry] {
+    private func loadManifests(in library: URL) -> [SteamManifest] {
         let steamApps = library.appendingPathComponent("steamapps")
         guard let enumerator = try? fileManager.contentsOfDirectory(at: steamApps, includingPropertiesForKeys: nil) else {
             return []
@@ -158,53 +177,47 @@ struct SteamLibraryService {
                 return nil
             }
 
-            return loadManifest(
-                manifestURL,
-                steamDirectory: steamDirectory,
-                library: library,
-                metadata: metadata
-            )
+            guard
+                let root = try? parser.parseFile(manifestURL),
+                let appState = root.child("AppState"),
+                let appIdText = appState.child("appid")?.value,
+                let appId = UInt32(appIdText)
+            else {
+                return nil
+            }
+
+            return SteamManifest(appId: appId, appState: appState, library: library)
         }
     }
 
-    private func loadManifest(
-        _ manifestURL: URL,
-        steamDirectory: URL,
-        library: URL,
-        metadata: SteamMetadata
-    ) -> GameEntry? {
-        guard
-            let content = try? String(contentsOf: manifestURL, encoding: .utf8),
-            let root = try? parser.parse(content),
-            let appState = root.child("AppState"),
-            let appIdText = appState.child("appid")?.value,
-            let appId = UInt32(appIdText)
-        else {
-            return nil
-        }
-
-        let appMetadata = mergedAppMetadata(appId: appId, metadata: metadata)
+    private func makeManifestEntry(_ manifest: SteamManifest, steamDirectory: URL, metadata: SteamMetadata) -> GameEntry {
+        let appId = manifest.appId
+        let appState = manifest.appState
+        let appMetadata = metadata.app(appId)
         let title = appMetadata?.name
             ?? appState.child("name")?.value
             ?? appState.path("UserConfig", "name")?.value
             ?? "App \(appId)"
         let sizeOnDisk = appState.child("SizeOnDisk")?.value.flatMap(Int64.init)
-        let lastPlayed = appState.path("UserConfig", "LastPlayed")?.value
-            .flatMap(Int64.init)
-            .flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
-        let lastOwner = appState.child("LastOwner")?.value
-        let isFamilyShared = appMetadata?.isFamilyShared == true || isFamilySharedByOwner(lastOwner, currentUserId: metadata.currentUserId)
-        let installState = isFamilyShared ? InstallState.shared : InstallState.installed
+        // Each file learns about a session at its own pace, so the newest answer wins.
+        let lastPlayed = [
+            SteamActivityReader.sessionDate(appState.child("LastPlayed")),
+            SteamActivityReader.sessionDate(appState.path("UserConfig", "LastPlayed")),
+            appMetadata?.lastPlayed
+        ].compactMap { $0 }.max()
+        let ownership = appMetadata?.ownershipType ?? .unknown
+        let stateFlags = appState.child("StateFlags")?.value.flatMap(UInt32.init)
+        let installState: InstallState = stateFlags.map { ($0 & 4) != 0 ? .installed : .available } ?? .unknown
         let tags = Array(metadata.collections[appId] ?? []).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        let artworkURLs = findHeroImages(appId: appId, steamDirectory: steamDirectory, library: library)
+        let artworkURLs = findHeroImages(appId: appId, steamDirectory: steamDirectory, library: manifest.library)
 
         return GameEntry(
             storefront: .steam,
             steamAppId: appId,
             title: title,
-            ownershipType: isFamilyShared ? .familyShared : .owned,
+            ownershipType: ownership,
             installState: installState,
-            productCategory: appMetadata?.category ?? .game,
+            productCategory: appMetadata?.category ?? Self.categoryWithoutType,
             sizeOnDisk: sizeOnDisk,
             lastPlayed: lastPlayed,
             tags: tags,
@@ -212,7 +225,11 @@ struct SteamLibraryService {
             deckCompatibility: appMetadata?.deckCompatibility ?? .unknown,
             supportedPlatforms: appMetadata?.supportedPlatforms ?? [],
             coverURL: artworkURLs.first,
-            coverURLs: artworkURLs
+            coverURLs: artworkURLs,
+            playtimeMinutes: appMetadata?.playtimeMinutes,
+            recentPlaytimeMinutes: appMetadata?.recentPlaytimeMinutes,
+            achievements: appMetadata?.achievements,
+            metadata: appMetadata?.store ?? GameMetadata()
         )
     }
 
@@ -230,94 +247,64 @@ struct SteamLibraryService {
             storefront: .steam,
             steamAppId: app.appId,
             title: app.name ?? "App \(app.appId)",
-            ownershipType: app.isFamilyShared ? .familyShared : .owned,
-            installState: app.isFamilyShared ? .shared : .available,
-            productCategory: app.category,
+            ownershipType: app.ownershipType,
+            installState: .available,
+            productCategory: app.category ?? Self.categoryWithoutType,
             sizeOnDisk: nil,
-            lastPlayed: nil,
+            lastPlayed: app.lastPlayed,
             tags: tags,
             storeCategoryIds: app.storeCategoryIds,
             deckCompatibility: app.deckCompatibility,
             supportedPlatforms: app.supportedPlatforms,
             coverURL: artworkURLs.first,
-            coverURLs: artworkURLs
+            coverURLs: artworkURLs,
+            playtimeMinutes: app.playtimeMinutes,
+            recentPlaytimeMinutes: app.recentPlaytimeMinutes,
+            achievements: app.achievements,
+            metadata: app.store
         )
     }
 
-    private func mergedAppMetadata(appId: UInt32, metadata: SteamMetadata) -> SteamAppMetadata? {
-        var app = metadata.apps[appId]
-        guard let info = metadata.appInfo[appId] else {
-            return app
-        }
-
-        if app == nil {
-            app = SteamAppMetadata(appId: appId, name: nil, isInstalled: false, type: nil, isFamilyShared: false)
-        }
-        if info.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-            app?.name = info.name
-        }
-        if info.type?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-            app?.type = info.type
-        }
-        if !info.storeCategoryIds.isEmpty {
-            app?.storeCategoryIds = info.storeCategoryIds
-        }
-        if info.deckCompatibility != .unknown {
-            app?.deckCompatibility = info.deckCompatibility
-        }
-        if !info.supportedPlatforms.isEmpty {
-            app?.supportedPlatforms = info.supportedPlatforms
-        }
-        if info.isFamilyShared {
-            app?.isFamilyShared = true
-        }
-        return app
-    }
-
-    private func isFamilySharedByOwner(_ lastOwner: String?, currentUserId: String?) -> Bool {
-        guard let lastOwner, !lastOwner.isEmpty, let currentUserId, !currentUserId.isEmpty else {
-            return false
-        }
-        return lastOwner != currentUserId
-    }
-
     private func findHeroImages(appId: UInt32, steamDirectory: URL, library: URL) -> [URL] {
-        let candidateFiles = [
-            "\(appId)_header.jpg",
-            "\(appId)_capsule_616x353.jpg",
-            "\(appId)_library_hero.jpg",
-            "\(appId)_library_600x900.jpg",
-            "\(appId)/header.jpg",
-            "\(appId)/library_hero.jpg",
-            "\(appId)/library_600x900.jpg",
-            "\(appId)/capsule_616x353.jpg"
-        ]
-
         var urls: [URL] = []
         var seen = Set<URL>()
 
-        for root in [steamDirectory, library] {
-            for candidate in candidateFiles {
-                let url = root.appendingPathComponent("appcache/librarycache").appendingPathComponent(candidate)
-                if fileManager.fileExists(atPath: url.path), seen.insert(url).inserted {
+        for root in library == steamDirectory ? [steamDirectory] : [steamDirectory, library] {
+            let cache = root.appendingPathComponent("appcache/librarycache")
+            let folders = findPictureFolders(cache.appendingPathComponent(String(appId)))
+            for picture in Self.pictures {
+                // Older clients kept every picture in one folder.
+                let candidates = [cache.appendingPathComponent("\(appId)_\(picture)")]
+                    + folders.map { $0.appendingPathComponent(picture) }
+                for url in candidates where fileManager.fileExists(atPath: url.path) && seen.insert(url).inserted {
                     urls.append(url)
                 }
             }
         }
 
-        let remoteCandidates = [
+        return urls + Self.remotePictures(of: appId)
+    }
+
+    private static func remotePictures(of appId: UInt32) -> [URL] {
+        [
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/capsule_616x353.jpg",
-            "https://steamdb.info/static/cdn/steam/apps/\(appId)/header.jpg",
             "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appId)/library_600x900.jpg"
-        ]
-        for value in remoteCandidates {
-            if let url = URL(string: value), seen.insert(url).inserted {
-                urls.append(url)
-            }
+        ].compactMap(URL.init(string:))
+    }
+
+    /// The folder of the app and the ones inside it, newest first. Newer pictures have one each, named after their version.
+    private func findPictureFolders(_ folder: URL) -> [URL] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
+        guard let children = try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else {
+            return []
         }
 
-        return urls
+        let versions = children.compactMap { child -> (url: URL, modified: Date)? in
+            guard let values = try? child.resourceValues(forKeys: Set(keys)), values.isDirectory == true else { return nil }
+            return (child, values.contentModificationDate ?? .distantPast)
+        }
+        return [folder] + versions.sorted { $0.modified > $1.modified }.map(\.url)
     }
 
     private func applyDynamicCollections(
@@ -378,7 +365,7 @@ struct SteamLibraryService {
     private func matchesFilterOption(entry: GameEntry, option: Int) -> Bool {
         switch option {
         case 1:
-            return entry.installState == .installed || entry.installState == .shared
+            return entry.installState == .installed
         case 3:
             return supportsVr(entry.storeCategoryIds)
         case 7:
@@ -395,53 +382,79 @@ struct SteamLibraryService {
     private func supportsVr(_ categoryIds: [Int]) -> Bool {
         categoryIds.contains { categoryId in
             switch categoryId {
-            case 31, 32, 33, 34, 35, 36, 37, 38, 39, 52, 53, 54:
+            case 31, 52, 53, 54:
                 return true
             default:
                 return false
             }
         }
     }
+}
 
-    private func resolveMissingNames(entries: inout [UInt32: GameEntry]) {
-        let missingIds = Set(entries.compactMap { appId, entry in
-            entry.title == "App \(appId)" ? appId : nil
-        })
-        guard !missingIds.isEmpty else {
-            return
-        }
-
-        let resolvedNames = appNameResolver.resolveNames(for: missingIds)
-        for (appId, name) in resolvedNames {
-            guard var entry = entries[appId], entry.title == "App \(appId)" else {
-                continue
-            }
-            entry.title = name
-            entries[appId] = entry
-        }
-    }
+private struct SteamManifest {
+    var appId: UInt32
+    var appState: VDFNode
+    var library: URL
 }
 
 private struct SteamMetadata {
     var currentUserId: String?
     var apps: [UInt32: SteamAppMetadata] = [:]
     var appInfo: [UInt32: SteamAppInfoMetadata] = [:]
+    var activity: [UInt32: AppActivity] = [:]
     var collections: [UInt32: Set<String>] = [:]
     var collectionDefinitions: [SteamCollectionDefinition] = []
+
+    /// Apps outside the profile, such as the ones another account installed, are known only by their store data.
+    func app(_ appId: UInt32) -> SteamAppMetadata? {
+        if let app = apps[appId] {
+            return app
+        }
+        guard let info = appInfo[appId] else {
+            return nil
+        }
+        var app = SteamAppMetadata(appId: appId, name: nil, type: nil, isFamilyShared: false)
+        app.apply(info)
+        return app
+    }
 }
 
 private struct SteamAppMetadata {
     var appId: UInt32
     var name: String?
-    var isInstalled: Bool
     var type: String?
     var isFamilyShared: Bool
+    var ownershipType: OwnershipType = .unknown
     var storeCategoryIds: [Int] = []
     var deckCompatibility: SteamDeckCompatibility = .unknown
     var supportedPlatforms: Set<SteamPlatform> = []
+    var store = GameMetadata()
+    var playtimeMinutes: Int?
+    var recentPlaytimeMinutes: Int?
+    var lastPlayed: Date?
+    var achievements: AchievementProgress?
 
-    var category: ProductCategory {
+    var category: ProductCategory? {
         ProductCategory.fromSteamType(type)
+    }
+
+    mutating func apply(_ info: SteamAppInfoMetadata) {
+        if info.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            name = info.name
+        }
+        if info.type?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            type = info.type
+        }
+        if !info.storeCategoryIds.isEmpty {
+            storeCategoryIds = info.storeCategoryIds
+        }
+        if info.deckCompatibility != .unknown {
+            deckCompatibility = info.deckCompatibility
+        }
+        if !info.supportedPlatforms.isEmpty {
+            supportedPlatforms = info.supportedPlatforms
+        }
+        store = info.store
     }
 }
 
@@ -463,40 +476,40 @@ private struct SteamCollectionFilterGroup {
 }
 
 private extension SteamLibraryService {
-    func loadMetadata(steamDirectory: URL) -> SteamMetadata {
-        guard
-            let loginUsers = parseFile(steamDirectory.appendingPathComponent("config/loginusers.vdf")),
-            let users = loginUsers.child("users"),
-            let steamId = findMostRecentUser(in: users)
-        else {
-            return SteamMetadata()
-        }
+    func loadMetadata(steamDirectory: URL, manifestAppIds: Set<UInt32>) -> SteamMetadata {
+        let steamId = parseFile(steamDirectory.appendingPathComponent("config/loginusers.vdf"))?
+            .child("users")
+            .flatMap(findMostRecentUser)
+        let candidates = steamId.map(userDirectoryCandidates) ?? []
 
         var metadata = SteamMetadata(currentUserId: steamId)
-        for candidate in userDirectoryCandidates(steamId: steamId) {
+        for candidate in candidates {
             mergeLocalConfig(steamDirectory: steamDirectory, candidate: candidate, metadata: &metadata)
             mergeSharedConfig(steamDirectory: steamDirectory, candidate: candidate, metadata: &metadata)
             mergeLibraryCache(steamDirectory: steamDirectory, candidate: candidate, metadata: &metadata)
             mergeCloudCollections(steamDirectory: steamDirectory, candidate: candidate, metadata: &metadata)
         }
-        mergeAppInfo(steamDirectory: steamDirectory, metadata: &metadata)
+        mergeAppInfo(steamDirectory: steamDirectory, manifestAppIds: manifestAppIds, metadata: &metadata)
+        applyActivity(to: &metadata)
+        for candidate in candidates {
+            mergeAchievements(steamDirectory: steamDirectory, candidate: candidate, metadata: &metadata)
+        }
         return metadata
     }
 
     func parseFile(_ url: URL) -> VDFNode? {
-        guard let content = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return try? parser.parse(content)
+        return try? parser.parseFile(url)
     }
 
     func findMostRecentUser(in users: VDFNode) -> String? {
         let explicit = users.allChildren.first { user in
-            user.child("MostRecent")?.value == "1"
+            UInt64(user.name) != nil && user.child("MostRecent")?.value == "1"
         }
         if let explicit {
             return explicit.name
         }
 
-        return users.allChildren.max { left, right in
+        return users.allChildren.filter { UInt64($0.name) != nil }.max { left, right in
             let leftTimestamp = Int(left.child("Timestamp")?.value ?? "") ?? 0
             let rightTimestamp = Int(right.child("Timestamp")?.value ?? "") ?? 0
             return leftTimestamp < rightTimestamp
@@ -514,19 +527,27 @@ private extension SteamLibraryService {
     func mergeLocalConfig(steamDirectory: URL, candidate: String, metadata: inout SteamMetadata) {
         guard
             let root = parseFile(steamDirectory.appendingPathComponent("userdata/\(candidate)/config/localconfig.vdf")),
-            let store = root.child("UserLocalConfigStore"),
-            let apps = findLargestNumericChildrenNode(named: "apps", in: store)
+            let store = root.child("UserLocalConfigStore")
         else {
             return
         }
 
-        for appNode in apps.allChildren {
+        let appsNodes = store.descendants(named: "apps")
+        SteamActivityReader.collect(from: appsNodes, now: now(), into: &metadata.activity)
+        for (appId, record) in metadata.activity where record.wasPlayed {
+            upsertApp(appId, metadata: &metadata)
+        }
+
+        for appNode in findLargestNumericChildrenNode(in: appsNodes)?.allChildren ?? [] {
             guard let appId = UInt32(appNode.name) else { continue }
-            var app = metadata.apps[appId] ?? SteamAppMetadata(appId: appId, name: nil, isInstalled: false, type: nil, isFamilyShared: false)
+            var app = metadata.apps[appId] ?? SteamAppMetadata(appId: appId, name: nil, type: nil, isFamilyShared: false)
             app.name = appNode.child("name")?.value ?? app.name
             app.type = appNode.child("AppType")?.value ?? appNode.child("type")?.value ?? app.type
-            app.isInstalled = appNode.child("Installed")?.value.flatMap(parseBool) ?? appNode.child("installed")?.value.flatMap(parseBool) ?? app.isInstalled
-            app.isFamilyShared = appNode.child("IsSubscribedFromFamilySharing")?.value.flatMap(parseBool) ?? app.isFamilyShared
+            app.isFamilyShared = appNode.child("IsSubscribedFromFamilySharing")?.value.flatMap(parseBool) ?? false
+            let owned = ["is_owned", "owned", "IsSubscribed"].contains { key in
+                appNode.child(key)?.value.flatMap(parseBool) == true
+            }
+            app.ownershipType = app.isFamilyShared ? .familyShared : (owned ? .owned : .unknown)
             metadata.apps[appId] = app
         }
     }
@@ -583,59 +604,58 @@ private extension SteamLibraryService {
                 continue
             }
 
-            var app = metadata.apps[appId] ?? SteamAppMetadata(appId: appId, name: nil, isInstalled: false, type: nil, isFamilyShared: false)
+            var app = metadata.apps[appId] ?? SteamAppMetadata(appId: appId, name: nil, type: nil, isFamilyShared: false)
             if let data = try? Data(contentsOf: file),
-               let json = try? JSONSerialization.jsonObject(with: data) {
-                app.name = findString(in: json, keys: ["name", "strName", "app_name", "display_name"]) ?? app.name
-                app.type = findString(in: json, keys: ["app_type", "AppType", "type"]) ?? app.type
-                app.isInstalled = findBool(in: json, keys: ["is_installed", "installed", "Installed"]) ?? app.isInstalled
+               let json = SteamJSON.read(data) {
+                let records = SteamJSON.appRecords(in: json)
+                app.name = findString(in: records, keys: ["name", "app_name", "display_name", "strName"]) ?? app.name
+                app.type = findString(in: records, keys: ["app_type", "AppType", "type"]) ?? app.type
+                let family = findBool(in: records, keys: ["IsSubscribedFromFamilySharing", "is_family_shared"])
+                let owned = findBool(in: records, keys: ["is_owned", "owned", "IsSubscribed"])
+                if family == true { app.ownershipType = .familyShared }
+                else if owned == true, app.ownershipType == .unknown { app.ownershipType = .owned }
             }
             metadata.apps[appId] = app
         }
     }
 
-    func mergeAppInfo(steamDirectory: URL, metadata: inout SteamMetadata) {
-        let appInfoURL = steamDirectory.appendingPathComponent("appcache/appinfo.vdf")
-        let appInfo = SteamAppInfoParser().parseAppMetadata(from: appInfoURL)
-        metadata.appInfo = appInfo
+    func mergeAppInfo(steamDirectory: URL, manifestAppIds: Set<UInt32>, metadata: inout SteamMetadata) {
+        metadata.appInfo = SteamAppInfoParser().parseAppMetadata(
+            from: Self.appInfo(in: steamDirectory),
+            limitedTo: manifestAppIds.union(metadata.apps.keys)
+        )
+        for (appId, info) in metadata.appInfo {
+            metadata.apps[appId]?.apply(info)
+        }
+    }
 
-        for info in appInfo.values where info.isFamilyShared && metadata.apps[info.appId] == nil {
-            metadata.apps[info.appId] = SteamAppMetadata(
-                appId: info.appId,
-                name: info.name,
-                isInstalled: false,
-                type: info.type,
-                isFamilyShared: true,
-                storeCategoryIds: info.storeCategoryIds,
-                deckCompatibility: info.deckCompatibility,
-                supportedPlatforms: info.supportedPlatforms
-            )
+    /// Steam syncs playtime for the whole account. Once it has recorded anything, a missing record means "never opened".
+    /// Without any record there is nothing to conclude, so the playtime stays unknown.
+    func applyActivity(to metadata: inout SteamMetadata) {
+        let accountHasActivity = metadata.activity.values.contains(where: \.wasPlayed)
+        for appId in metadata.apps.keys {
+            let record = metadata.activity[appId]
+            let wasPlayed = record?.wasPlayed ?? false
+            metadata.apps[appId]?.playtimeMinutes = record?.playtimeMinutes ?? (accountHasActivity && !wasPlayed ? 0 : nil)
+            metadata.apps[appId]?.recentPlaytimeMinutes = record?.recentPlaytimeMinutes
+            metadata.apps[appId]?.lastPlayed = record?.lastPlayed
+        }
+    }
+
+    func mergeAchievements(steamDirectory: URL, candidate: String, metadata: inout SteamMetadata) {
+        // This single file covers the whole library and grows well past the per-app documents next to it.
+        let maximumBytes = 64 * 1024 * 1024
+        let url = steamDirectory
+            .appendingPathComponent("userdata/\(candidate)/config/librarycache/achievement_progress.json")
+        guard
+            let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maximumBytes,
+            let data = try? Data(contentsOf: url)
+        else {
+            return
         }
 
-        for appId in metadata.apps.keys {
-            guard let info = appInfo[appId], var app = metadata.apps[appId] else {
-                continue
-            }
-
-            if info.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-                app.name = info.name
-            }
-            if info.type?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-                app.type = info.type
-            }
-            if !info.storeCategoryIds.isEmpty {
-                app.storeCategoryIds = info.storeCategoryIds
-            }
-            if info.deckCompatibility != .unknown {
-                app.deckCompatibility = info.deckCompatibility
-            }
-            if !info.supportedPlatforms.isEmpty {
-                app.supportedPlatforms = info.supportedPlatforms
-            }
-            if info.isFamilyShared {
-                app.isFamilyShared = true
-            }
-            metadata.apps[appId] = app
+        for (appId, progress) in SteamActivityReader.achievements(from: data) {
+            metadata.apps[appId]?.achievements = progress
         }
     }
 
@@ -645,7 +665,7 @@ private extension SteamLibraryService {
 
         guard
             let data = try? Data(contentsOf: url),
-            let root = try? JSONSerialization.jsonObject(with: data) as? [Any]
+            let root = SteamJSON.read(data) as? [Any]
         else {
             return
         }
@@ -696,7 +716,7 @@ private extension SteamLibraryService {
 
     func upsertApp(_ appId: UInt32, metadata: inout SteamMetadata) {
         if metadata.apps[appId] == nil {
-            metadata.apps[appId] = SteamAppMetadata(appId: appId, name: nil, isInstalled: false, type: nil, isFamilyShared: false)
+            metadata.apps[appId] = SteamAppMetadata(appId: appId, name: nil, type: nil, isFamilyShared: false)
         }
     }
 
@@ -711,26 +731,9 @@ private extension SteamLibraryService {
         return lookup
     }
 
-    func findLargestNumericChildrenNode(named name: String, in node: VDFNode) -> VDFNode? {
-        var best: VDFNode?
-        var bestCount = -1
-
-        func visit(_ current: VDFNode) {
-            if current.name.caseInsensitiveCompare(name) == .orderedSame {
-                let count = current.allChildren.filter { UInt32($0.name) != nil }.count
-                if count > bestCount {
-                    best = current
-                    bestCount = count
-                }
-            }
-
-            for child in current.allChildren {
-                visit(child)
-            }
-        }
-
-        visit(node)
-        return best
+    func findLargestNumericChildrenNode(in nodes: [VDFNode]) -> VDFNode? {
+        func count(_ node: VDFNode) -> Int { node.children.keys.filter { UInt32($0) != nil }.count }
+        return nodes.max { count($0) < count($1) }
     }
 
     func collectAppIds(from node: VDFNode, inMembershipContext: Bool = false) -> Set<UInt32> {
@@ -818,50 +821,28 @@ private extension SteamLibraryService {
         }
     }
 
-    func findString(in json: Any, keys: Set<String>) -> String? {
-        if let dictionary = json as? [String: Any] {
+    func findString(in records: [[String: Any]], keys: [String]) -> String? {
+        for record in records {
             for key in keys {
-                if let value = dictionary[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if let value = record[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     return value
-                }
-            }
-            for value in dictionary.values {
-                if let found = findString(in: value, keys: keys) {
-                    return found
-                }
-            }
-        } else if let array = json as? [Any] {
-            for value in array {
-                if let found = findString(in: value, keys: keys) {
-                    return found
                 }
             }
         }
         return nil
     }
 
-    func findBool(in json: Any, keys: Set<String>) -> Bool? {
-        if let dictionary = json as? [String: Any] {
+    func findBool(in records: [[String: Any]], keys: [String]) -> Bool? {
+        for record in records {
             for key in keys {
-                if let value = dictionary[key] as? Bool {
+                if let value = record[key] as? Bool {
                     return value
                 }
-                if let value = dictionary[key] as? String, let parsed = parseBool(value) {
+                if let value = record[key] as? String, let parsed = parseBool(value) {
                     return parsed
                 }
-                if let value = dictionary[key] as? NSNumber {
+                if let value = record[key] as? NSNumber {
                     return value.boolValue
-                }
-            }
-            for value in dictionary.values {
-                if let found = findBool(in: value, keys: keys) {
-                    return found
-                }
-            }
-        } else if let array = json as? [Any] {
-            for value in array {
-                if let found = findBool(in: value, keys: keys) {
-                    return found
                 }
             }
         }

@@ -43,19 +43,24 @@ public sealed class SelectionEngine : ISelectionEngine
 
         lock (_syncRoot)
         {
-            var cloned = preferences.Clone();
-            cloned.Normalize();
-
-            var previousSeed = _state.Preferences.Seed;
-            _state.Preferences = cloned;
-            if (previousSeed != cloned.Seed)
+            var previous = CopyState();
+            try
             {
-                _state.RandomPosition = 0;
-                RefreshSeededRandomFromState();
-            }
+                var cloned = preferences.Clone();
+                cloned.Normalize();
 
-            TrimHistory();
-            SaveSettings();
+                var previousSeed = _state.Preferences.Seed;
+                _state.Preferences = cloned;
+                if (previousSeed != cloned.Seed)
+                {
+                    _state.RandomPosition = 0;
+                    RefreshSeededRandomFromState();
+                }
+
+                TrimHistory();
+                SaveSettings();
+            }
+            catch { RestoreState(previous); throw; }
         }
     }
 
@@ -78,12 +83,15 @@ public sealed class SelectionEngine : ISelectionEngine
     {
         lock (_syncRoot)
         {
-            _state.History.Clear();
-            SaveSettings();
+            var previous = CopyState();
+            try { _state.History.Clear(); SaveSettings(); }
+            catch { RestoreState(previous); throw; }
         }
     }
 
-    public GameEntry PickNext(IEnumerable<GameEntry> games)
+    public GameEntry PickNext(IEnumerable<GameEntry> games) => PickNext(games, weight: null);
+
+    public GameEntry PickNext(IEnumerable<GameEntry> games, Func<GameEntry, double>? weight)
     {
         ArgumentNullException.ThrowIfNull(games);
 
@@ -95,10 +103,28 @@ public sealed class SelectionEngine : ISelectionEngine
                 throw new InvalidOperationException("No games available after applying the current selection filters.");
             }
 
-            var selected = ChooseGame(candidates);
-            RegisterSelection(selected);
-            SaveSettings();
-            return selected;
+            var previous = CopyState();
+            try
+            {
+                var selected = ChooseGame(candidates, weight);
+                RegisterSelection(selected);
+                SaveSettings();
+                return selected;
+            }
+            catch { RestoreState(previous); throw; }
+        }
+    }
+
+    public void RecordSelection(GameEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        lock (_syncRoot)
+        {
+            // The player already decided, so neither the filters nor the random sequence take part.
+            var previous = CopyState();
+            try { RegisterSelection(game); SaveSettings(); }
+            catch { RestoreState(previous); throw; }
         }
     }
 
@@ -130,6 +156,10 @@ public sealed class SelectionEngine : ISelectionEngine
         catch (IOException)
         {
             // If reading fails, fall back to defaults.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // An unavailable user settings file must not prevent opening the library.
         }
         catch (JsonException)
         {
@@ -169,9 +199,24 @@ public sealed class SelectionEngine : ISelectionEngine
         }
     }
 
+    private SelectionSettings CopyState() => new()
+    {
+        Preferences = _state.Preferences.Clone(),
+        History = new List<SelectionHistoryEntry>(_state.History),
+        RandomPosition = _state.RandomPosition
+    };
+
+    private void RestoreState(SelectionSettings previous)
+    {
+        _state = previous;
+        // Rebuild lazily on the next seeded draw; a failed commit must not advance its sequence.
+        ResetSeededRandom();
+    }
+
     private static string BuildDefaultSettingsPath()
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        // By default .NET reports a folder that does not exist yet as no folder, and a new Linux account may have none.
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify);
         if (string.IsNullOrWhiteSpace(appData))
         {
             appData = Path.GetTempPath();
@@ -185,6 +230,7 @@ public sealed class SelectionEngine : ISelectionEngine
         settings.Preferences ??= new SelectionPreferences();
         settings.Preferences.Normalize();
         settings.History ??= new List<SelectionHistoryEntry>();
+        settings.History.RemoveAll(entry => entry is null);
         foreach (var entry in settings.History)
         {
             entry.Title ??= string.Empty;
@@ -251,7 +297,7 @@ public sealed class SelectionEngine : ISelectionEngine
                 continue;
             }
 
-            if (filters.RequireInstalled && game.InstallState is not (InstallState.Installed or InstallState.Shared))
+            if (filters.RequireInstalled && game.InstallState != InstallState.Installed)
             {
                 continue;
             }
@@ -287,6 +333,11 @@ public sealed class SelectionEngine : ISelectionEngine
                 }
             }
 
+            if (!filters.MatchesStoreData(game))
+            {
+                continue;
+            }
+
             results.Add(game);
         }
 
@@ -316,13 +367,13 @@ public sealed class SelectionEngine : ISelectionEngine
         return set;
     }
 
-    private GameEntry ChooseGame(IReadOnlyList<GameEntry> candidates)
+    private GameEntry ChooseGame(IReadOnlyList<GameEntry> candidates, Func<GameEntry, double>? weight)
     {
         var weights = new double[candidates.Count];
         double total = 0;
         for (var i = 0; i < candidates.Count; i++)
         {
-            weights[i] = Math.Max(0, GetWeight(candidates[i]));
+            weights[i] = GetWeight(candidates[i], weight);
             total += weights[i];
         }
 
@@ -340,19 +391,31 @@ public sealed class SelectionEngine : ISelectionEngine
 
         var threshold = NextRandom() * total;
         var cumulative = 0d;
+        var lastPossible = 0;
         for (var i = 0; i < candidates.Count; i++)
         {
+            // A zero weight means "never", even when the threshold lands exactly on the boundary.
+            if (weights[i] <= 0)
+            {
+                continue;
+            }
+
+            lastPossible = i;
             cumulative += weights[i];
-            if (threshold <= cumulative || i == candidates.Count - 1)
+            if (threshold <= cumulative)
             {
                 return candidates[i];
             }
         }
 
-        return candidates[^1];
+        return candidates[lastPossible];
     }
 
-    private static double GetWeight(GameEntry game) => 1d;
+    private static double GetWeight(GameEntry game, Func<GameEntry, double>? weight)
+    {
+        var value = weight?.Invoke(game) ?? 1d;
+        return double.IsFinite(value) ? Math.Max(0, value) : 0;
+    }
 
     private double NextRandom()
     {

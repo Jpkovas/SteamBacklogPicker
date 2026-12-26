@@ -9,6 +9,7 @@ public sealed record class SteamAppDefinition
     private IReadOnlyList<string> _collections = Array.Empty<string>();
     private IReadOnlyList<int> _storeCategoryIds = Array.Empty<int>();
     private IReadOnlyList<SteamPlatform> _supportedPlatforms = Array.Empty<SteamPlatform>();
+    private GameMetadata _metadata = GameMetadata.Empty;
 
     public SteamAppDefinition(uint AppId, string? Name, bool IsInstalled, string? Type, IReadOnlyList<string>? Collections)
     {
@@ -23,7 +24,12 @@ public sealed record class SteamAppDefinition
 
     public string? Name { get; init; }
 
+    // Historical profile flag retained for compatibility; it is not installation evidence.
     public bool IsInstalled { get; init; }
+
+    public InstallState InstallState { get; init; } = InstallState.Unknown;
+
+    public OwnershipType OwnershipType { get; init; } = OwnershipType.Unknown;
 
     public string? Type { get; init; }
 
@@ -46,4 +52,19 @@ public sealed record class SteamAppDefinition
         get => _supportedPlatforms;
         init => _supportedPlatforms = value ?? Array.Empty<SteamPlatform>();
     }
+
+    public GameMetadata Metadata
+    {
+        get => _metadata;
+        init => _metadata = value ?? GameMetadata.Empty;
+    }
+
+    /// <summary>Lifetime playtime of the current account. Null means that Steam has no activity data at all.</summary>
+    public TimeSpan? Playtime { get; init; }
+
+    public TimeSpan? RecentPlaytime { get; init; }
+
+    public DateTimeOffset? LastPlayed { get; init; }
+
+    public AchievementProgress? Achievements { get; init; }
 }

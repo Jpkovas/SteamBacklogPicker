@@ -19,6 +19,7 @@ public sealed class SteamLibraryLocator : ISteamLibraryLocator, IDisposable
     private FileSystemWatcher? _watcher;
     private string? _libraryFilePath;
     private IReadOnlyList<string> _cachedLibraries = Array.Empty<string>();
+    private (long Length, DateTime LastWriteUtc)? _cachedFileStamp;
     private bool _initialized;
 
     public SteamLibraryLocator(ISteamInstallPathProvider installPathProvider, ISteamLibraryFoldersParser parser)
@@ -50,6 +51,12 @@ public sealed class SteamLibraryLocator : ISteamLibraryLocator, IDisposable
     {
         lock (_syncRoot)
         {
+            if (!_initialized)
+            {
+                InitializeWatcherNoLock();
+                _initialized = true;
+                return;
+            }
             UpdateCacheNoLock();
         }
     }
@@ -206,6 +213,7 @@ public sealed class SteamLibraryLocator : ISteamLibraryLocator, IDisposable
     private void UpdateCacheNoLock()
     {
         var filePath = _libraryFilePath;
+        _cachedFileStamp = null;
         if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
         {
             _cachedLibraries = Array.Empty<string>();
@@ -214,17 +222,22 @@ public sealed class SteamLibraryLocator : ISteamLibraryLocator, IDisposable
 
         try
         {
-            var content = File.ReadAllText(filePath);
-            var parsed = _parser.Parse(content);
+            // Stamp before reading: a watcher event can parse a file that is still being written,
+            // and a later read must notice that the file moved on since this snapshot.
+            _cachedFileStamp = ReadFileStamp(filePath);
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var parsed = _parser.Parse(stream);
             _cachedLibraries = parsed.ToArray();
         }
         catch (IOException)
         {
-            // keep previous cache on transient IO errors
+            // keep previous cache on transient IO errors, but retry on the next read
+            _cachedFileStamp = null;
         }
         catch (UnauthorizedAccessException)
         {
-            // keep previous cache on permission issues
+            // keep previous cache on permission issues, but retry on the next read
+            _cachedFileStamp = null;
         }
         catch (FormatException)
         {
@@ -235,8 +248,18 @@ public sealed class SteamLibraryLocator : ISteamLibraryLocator, IDisposable
     private void EnsureTrackedLibraryFileNoLock()
     {
         var filePath = _libraryFilePath;
-        if (string.IsNullOrEmpty(filePath) || File.Exists(filePath))
+        if (string.IsNullOrEmpty(filePath))
         {
+            return;
+        }
+
+        if (File.Exists(filePath))
+        {
+            if (!Nullable.Equals(_cachedFileStamp, TryReadFileStamp(filePath)))
+            {
+                UpdateCacheNoLock();
+            }
+
             return;
         }
 
@@ -267,6 +290,28 @@ public sealed class SteamLibraryLocator : ISteamLibraryLocator, IDisposable
         catch (UnauthorizedAccessException)
         {
             // keep previous cache on permission issues
+        }
+    }
+
+    private static (long Length, DateTime LastWriteUtc) ReadFileStamp(string filePath)
+    {
+        var info = new FileInfo(filePath);
+        return (info.Length, info.LastWriteTimeUtc);
+    }
+
+    private static (long Length, DateTime LastWriteUtc)? TryReadFileStamp(string filePath)
+    {
+        try
+        {
+            return ReadFileStamp(filePath);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

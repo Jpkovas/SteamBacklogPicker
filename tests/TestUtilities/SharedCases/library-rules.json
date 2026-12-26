@@ -1,0 +1,247 @@
+{
+  "about": "How the Windows, Linux and macOS apps filter, search, sort and suggest games, what they call the kinds of app that Steam names, and what they make of the answer about a Steam family. LibraryRuleTests.cs and LibraryRuleTests.swift read this file. A change here has to pass in both.",
+  "now": "2026-12-20T15:00:00Z",
+  "games": [
+    {"id": 140, "title": "Astral Café", "owner": "owned", "installed": true, "size": 2000000000, "minutes": 0, "reviews": 96, "reviewScore": 9, "genres": [4, 23], "tags": [1664], "developer": "Dois Vinténs", "released": "2021-03-09T00:00:00Z", "languages": ["english", "brazilian"], "controller": "full", "players": [2], "platforms": ["windows", "macOS"], "deck": "verified", "collections": ["Backlog", "Short"]},
+    {"id": 20, "title": "Brass Monsoon", "owner": "familyShared", "minutes": 0, "reviews": 87, "reviewScore": 8, "genres": [1, 3], "tags": [29482], "developer": "FromAfar, Inc.", "released": "2022-02-25T00:00:00Z", "languages": ["english", "Brazilian"], "controller": "partial", "players": [2, 1], "platforms": ["windows"], "deck": "playable"},
+    {"id": 30, "title": "Captain’s Log® II", "owner": "owned", "status": "Playing", "minutes": 5400, "idleDays": 40, "reviews": 88, "reviewScore": 8, "genres": [3], "developer": "Gear & Tide", "released": "2015-05-19T00:00:00Z", "languages": ["english"], "players": [2, 9, 38], "platforms": ["windows"], "deck": "unsupported"},
+    {"id": 40, "title": "Couch Kart", "owner": "owned", "status": "WantToPlay", "installed": true, "size": 9000000000, "minutes": 300, "recentMinutes": 120, "idleDays": 3, "reviews": 71, "reviewScore": 6, "genres": [9], "developer": "Hairpin", "released": "2023-08-01T00:00:00Z", "languages": ["english", "brazilian"], "controller": "full", "players": [1, 24, 37], "platforms": ["windows", "linux"], "deck": "verified", "collections": ["backlog"]},
+    {"id": 50, "title": "Dune Tractor", "owner": "owned", "status": "Later", "minutes": 45, "idleDays": 200, "reviews": 64, "reviewScore": 5, "genres": [28], "developer": "Pomar Digital", "released": "2020-10-10T00:00:00Z", "languages": ["english"], "players": [2], "platforms": ["windows", "macOS"]},
+    {"id": 60, "title": "Ember Harbor", "owner": "familyShared", "status": "Completed", "minutes": 1300, "idleDays": 90, "reviews": 91, "reviewScore": 8, "genres": [25], "developer": "Two Moths", "players": [2], "platforms": ["windows"]},
+    {"id": 70, "title": "Half-Moon Harbor", "owner": "owned", "status": "Hidden", "minutes": 610, "idleDays": 400, "genres": [1], "players": [2], "platforms": ["windows"]},
+    {"id": 80, "title": "Lantern Music", "owner": "owned", "category": "soundtrack"},
+    {"id": 90, "title": "Map Editor", "owner": "owned", "category": "tool", "minutes": 90, "idleDays": 10},
+    {"id": 100, "title": "Night Expansion", "owner": "owned", "category": "dlc"},
+    {"id": 110, "title": "S.I.G.N.A.L.: Last Call", "owner": "owned", "installed": true, "size": 5000000000, "minutes": 1500, "idleDays": 700, "reviews": 95, "reviewScore": 9, "genres": [25], "tags": [1716], "developer": "Redline", "released": "2019-11-05T00:00:00Z", "languages": ["english"], "controller": "partial", "players": [2, 39], "platforms": ["windows", "macOS", "linux"], "deck": "verified"},
+    {"id": 120, "title": "Signal Lost", "owner": "unknown"},
+    {"id": 150, "title": "Untyped", "owner": "owned", "category": "unknown", "minutes": 7000, "recentMinutes": 500, "idleDays": 1, "reviews": 90, "players": [2, 27]},
+    {"id": 160, "title": "Zebra Adventure", "owner": "owned", "minutes": 20, "idleDays": 15, "reviews": 88, "genres": [4], "developer": "Two Moths", "released": "2015-05-19T00:00:00Z", "players": [2], "platforms": ["windows"]}
+  ],
+  "queries": [
+    {"why": "Finished, hidden and postponed games stay out until someone asks for them.", "games": [140, 20, 30, 40, 110, 120, 150, 160]},
+    {"why": "Every status brings them back.", "status": "All", "games": [140, 20, 30, 40, 50, 60, 70, 110, 120, 150, 160]},
+    {"status": "WantToPlay", "games": [40]},
+    {"status": "Playing", "games": [30]},
+    {"status": "Completed", "games": [60]},
+    {"status": "Later", "games": [50]},
+    {"status": "Hidden", "games": [70]},
+    {"why": "Nobody said whose Signal Lost is, so it belongs to neither side.", "owner": "Owned", "games": [140, 30, 40, 110, 150, 160]},
+    {"owner": "Family", "status": "All", "games": [20, 60]},
+    {"filters": {"installed": true}, "games": [140, 40, 110]},
+    {"why": "Unknown compatibility is not a refusal.", "filters": {"deck": true}, "games": [140, 20, 40, 110, 120, 150, 160]},
+    {"why": "Unknown platforms are not a promise.", "filters": {"mac": true}, "status": "All", "games": [140, 50, 110]},
+    {"why": "Collections ignore case.", "filters": {"collection": "BACKLOG"}, "games": [140, 40]},
+    {"why": "An app of unknown type counts as a game.", "filters": {"categories": ["game"]}, "games": [140, 20, 30, 40, 110, 120, 150, 160]},
+    {"filters": {"categories": ["soundtrack"]}, "games": [80]},
+    {"filters": {"categories": ["tool"]}, "games": [90]},
+    {"why": "Expansions count as other content.", "filters": {"categories": ["other"]}, "games": [100]},
+    {"why": "Without any content type there is nothing left.", "filters": {"categories": []}, "games": []},
+    {"filters": {"playtime": "NeverPlayed"}, "status": "All", "games": [140, 20]},
+    {"filters": {"playtime": "UnderOneHour"}, "status": "All", "games": [50, 160]},
+    {"filters": {"playtime": "OneToFiveHours"}, "status": "All", "games": []},
+    {"filters": {"playtime": "FiveToTwentyHours"}, "status": "All", "games": [40, 70]},
+    {"filters": {"playtime": "TwentyToHundredHours"}, "status": "All", "games": [30, 60, 110]},
+    {"filters": {"playtime": "OverHundredHours"}, "status": "All", "games": [150]},
+    {"filters": {"players": "SinglePlayer"}, "games": [140, 20, 30, 110, 150, 160]},
+    {"filters": {"players": "LocalMultiplayer"}, "games": [40, 110]},
+    {"why": "Older pages only say multiplayer, which counts as online unless it is a couch game.", "filters": {"players": "OnlineMultiplayer"}, "games": [20, 30, 150]},
+    {"filters": {"players": "Cooperative"}, "games": [30, 110]},
+    {"filters": {"genre": 1}, "status": "All", "games": [20, 70]},
+    {"filters": {"tag": 1716}, "games": [110]},
+    {"why": "A game without reviews does not reach any minimum.", "filters": {"reviews": 88}, "status": "All", "games": [140, 30, 60, 110, 150, 160]},
+    {"filters": {"gameLanguage": "brazilian"}, "games": [140, 20, 40]},
+    {"filters": {"controller": true}, "games": [140, 20, 40, 110]},
+    {"why": "Filters add up.", "filters": {"controller": true, "reviews": 90, "players": "SinglePlayer"}, "owner": "Owned", "games": [140, 110]},
+    {"why": "Accents do not matter.", "search": "cafe", "games": [140]},
+    {"why": "Nor does the order of the words.", "search": "CAFÉ astral", "games": [140]},
+    {"why": "Nor do apostrophes and trademarks.", "search": "captains log ii", "games": [30]},
+    {"search": "captain's", "games": [30]},
+    {"why": "Nor do dots.", "search": "signal", "games": [110, 120]},
+    {"search": "s.i.g.n.a.l.", "games": [110, 120]},
+    {"why": "Hyphens separate words.", "search": "moon half", "status": "All", "games": [70]},
+    {"why": "The number of the app works too.", "search": "110", "games": [110]},
+    {"why": "Studios match from the start of a word.", "search": "fromaf", "games": [20]},
+    {"search": "afar", "games": []},
+    {"why": "Tags match in the language on screen.", "search": "souls", "games": [20]},
+    {"why": "Action is not simulation.", "search": "ação", "language": "pt-BR", "status": "All", "games": [20, 70]},
+    {"search": "simulacao", "language": "pt-BR", "status": "All", "games": [50]},
+    {"why": "Names come before genres.", "search": "adventure", "status": "All", "games": [160, 60, 110]},
+    {"why": "One letter only looks at names.", "search": "z", "games": [160]},
+    {"why": "Every word has to match.", "search": "moths harbor", "status": "All", "games": [60]},
+    {"search": "moths signal", "games": []},
+    {"status": "All", "sort": "Title", "games": [140, 20, 30, 40, 50, 60, 70, 110, 120, 150, 160]},
+    {"status": "All", "sort": "MostPlayed", "games": [150, 30, 110, 60, 70, 40, 50, 160, 140, 20, 120]},
+    {"status": "All", "sort": "LeastPlayed", "games": [140, 20, 160, 50, 40, 70, 60, 110, 30, 150, 120]},
+    {"status": "All", "sort": "RecentlyPlayed", "games": [150, 40, 160, 30, 60, 50, 70, 110, 140, 20, 120]},
+    {"status": "All", "sort": "LongestUntouched", "games": [110, 70, 50, 60, 30, 160, 40, 150, 140, 20, 120]},
+    {"status": "All", "sort": "BestReviewed", "games": [140, 110, 60, 30, 20, 40, 50, 150, 160, 70, 120]},
+    {"status": "All", "sort": "NewestRelease", "games": [40, 20, 140, 50, 110, 30, 160, 60, 70, 120, 150]},
+    {"status": "All", "sort": "LargestInstall", "games": [40, 110, 140, 20, 30, 50, 60, 70, 120, 150, 160]},
+    {"why": "A chosen order wins over the match.", "search": "adventure", "status": "All", "sort": "MostPlayed", "games": [110, 60, 160]}
+  ],
+  "suggestions": [
+    {"now": "2026-12-20T15:00:00Z", "utcOffsetHours": 0, "games": [140, 40, 20, 120, 160, 110, 30, 100, 70, 80, 50, 90, 60, 150]},
+    {"now": "2026-12-20T00:00:00Z", "utcOffsetHours": 0, "games": [140, 40, 20, 120, 160, 110, 30, 100, 70, 80, 50, 90, 60, 150]},
+    {"now": "2026-12-21T02:30:00Z", "utcOffsetHours": -3, "games": [140, 40, 20, 120, 160, 110, 30, 100, 70, 80, 50, 90, 60, 150]},
+    {"now": "2026-12-21T02:30:00Z", "utcOffsetHours": 0, "games": [20, 40, 110, 140, 100, 50, 120, 160, 30, 60, 70, 80, 90, 150]},
+    {"now": "2027-01-01T12:00:00Z", "utcOffsetHours": 9, "games": [40, 140, 20, 160, 110, 80, 90, 30, 120, 100, 60, 50, 70, 150]},
+    {"now": "2028-02-29T12:00:00Z", "utcOffsetHours": -11, "games": [110, 140, 40, 160, 20, 120, 80, 100, 50, 30, 60, 70, 90, 150]}
+  ],
+  "types": [
+    {"name": "Game", "category": "game"},
+    {"name": " game ", "category": "game"},
+    {"name": "Music", "category": "soundtrack"},
+    {"name": "musicalbum", "category": "soundtrack"},
+    {"name": "Application", "category": "software"},
+    {"name": "Tool", "category": "tool"},
+    {"name": "Series", "category": "video"},
+    {"name": "Video", "category": "video"},
+    {"name": "DLC", "category": "dlc"},
+    {"name": "Demo", "category": "other"},
+    {"name": "Something New", "category": "other"},
+    {"name": "Unknown", "category": "game"},
+    {"name": "", "category": "game"}
+  ],
+  "families": [
+    {
+      "why": "The answer names the games of the family and tells whose each one is.",
+      "library": [
+        {"id": 10, "title": "Owned Together", "owner": "unknown", "installed": true, "minutes": 30},
+        {"id": 20, "title": "Borrowed Before", "owner": "familyShared", "minutes": 5},
+        {"id": 30, "title": "Known Only Here", "owner": "unknown"},
+        {"id": 40, "title": "No Longer Shared", "owner": "familyShared", "minutes": 70},
+        {"id": 50, "title": "App 50", "owner": "unknown", "category": "unknown"}
+      ],
+      "answer": [
+        {"id": 10, "name": "Owned Together", "type": 1, "owners": ["me", "relative"]},
+        {"id": 20, "name": "Borrowed Before", "type": 1, "owners": ["relative"]},
+        {"id": 50, "name": "Named by the Family", "type": 1, "owners": ["relative"]},
+        {"id": 60, "name": "Never Opened Here", "type": 1, "owners": ["relative"]},
+        {"id": 70, "name": "Kept by Its Publisher", "type": 1, "owners": ["relative"], "excluded": 1},
+        {"id": 80, "name": "Kept, but Mine", "type": 1, "owners": ["me"], "excluded": 1},
+        {"id": 90, "name": "Without an Owner", "type": 1, "owners": []},
+        {"id": 100, "name": "", "type": 1, "owners": ["relative"]},
+        {"id": 0, "name": "Nothing", "type": 1, "owners": ["relative"]}
+      ],
+      "result": [
+        {"id": 100, "title": "App 100", "owner": "familyShared", "category": "game", "minutes": 0},
+        {"id": 20, "title": "Borrowed Before", "owner": "familyShared", "category": "game", "minutes": 5},
+        {"id": 80, "title": "Kept, but Mine", "owner": "owned", "category": "game", "minutes": 0},
+        {"id": 30, "title": "Known Only Here", "owner": "unknown", "category": "game"},
+        {"id": 50, "title": "Named by the Family", "owner": "familyShared", "category": "game"},
+        {"id": 60, "title": "Never Opened Here", "owner": "familyShared", "category": "game", "minutes": 0},
+        {"id": 40, "title": "No Longer Shared", "owner": "unknown", "category": "game", "minutes": 70},
+        {"id": 10, "title": "Owned Together", "owner": "owned", "category": "game", "installed": true, "minutes": 30},
+        {"id": 90, "title": "Without an Owner", "owner": "unknown", "category": "game", "minutes": 0}
+      ]
+    },
+    {
+      "why": "Every type of app that Steam numbers.",
+      "library": [
+        {"id": 300, "title": "Tool Known Here", "owner": "unknown", "category": "tool"}
+      ],
+      "answer": [
+        {"id": 200, "name": "Game", "type": 1, "owners": ["relative"]},
+        {"id": 201, "name": "Application", "type": 2, "owners": ["relative"]},
+        {"id": 202, "name": "Tool", "type": 4, "owners": ["relative"]},
+        {"id": 203, "name": "Demo", "type": 8, "owners": ["relative"]},
+        {"id": 204, "name": "Deprecated", "type": 16, "owners": ["relative"]},
+        {"id": 205, "name": "Expansion", "type": 32, "owners": ["relative"]},
+        {"id": 206, "name": "Guide", "type": 64, "owners": ["relative"]},
+        {"id": 207, "name": "Driver", "type": 128, "owners": ["relative"]},
+        {"id": 208, "name": "Config", "type": 256, "owners": ["relative"]},
+        {"id": 209, "name": "Hardware", "type": 512, "owners": ["relative"]},
+        {"id": 210, "name": "Franchise", "type": 1024, "owners": ["relative"]},
+        {"id": 211, "name": "Video", "type": 2048, "owners": ["relative"]},
+        {"id": 212, "name": "Plugin", "type": 4096, "owners": ["relative"]},
+        {"id": 213, "name": "Album", "type": 8192, "owners": ["relative"]},
+        {"id": 214, "name": "Series", "type": 16384, "owners": ["relative"]},
+        {"id": 215, "name": "Comic", "type": 32768, "owners": ["relative"]},
+        {"id": 216, "name": "Beta", "type": 65536, "owners": ["relative"]},
+        {"id": 217, "name": "Not Told", "type": 0, "owners": ["relative"]},
+        {"id": 300, "name": "Tool Known Here", "type": 0, "owners": ["me"]}
+      ],
+      "result": [
+        {"id": 213, "title": "Album", "owner": "familyShared", "category": "soundtrack"},
+        {"id": 201, "title": "Application", "owner": "familyShared", "category": "software"},
+        {"id": 216, "title": "Beta", "owner": "familyShared", "category": "other"},
+        {"id": 215, "title": "Comic", "owner": "familyShared", "category": "other"},
+        {"id": 208, "title": "Config", "owner": "familyShared", "category": "other"},
+        {"id": 203, "title": "Demo", "owner": "familyShared", "category": "other"},
+        {"id": 204, "title": "Deprecated", "owner": "familyShared", "category": "other"},
+        {"id": 207, "title": "Driver", "owner": "familyShared", "category": "other"},
+        {"id": 205, "title": "Expansion", "owner": "familyShared", "category": "dlc"},
+        {"id": 210, "title": "Franchise", "owner": "familyShared", "category": "other"},
+        {"id": 200, "title": "Game", "owner": "familyShared", "category": "game"},
+        {"id": 206, "title": "Guide", "owner": "familyShared", "category": "other"},
+        {"id": 209, "title": "Hardware", "owner": "familyShared", "category": "other"},
+        {"id": 217, "title": "Not Told", "owner": "familyShared", "category": "unknown"},
+        {"id": 212, "title": "Plugin", "owner": "familyShared", "category": "other"},
+        {"id": 214, "title": "Series", "owner": "familyShared", "category": "video"},
+        {"id": 202, "title": "Tool", "owner": "familyShared", "category": "tool"},
+        {"id": 300, "title": "Tool Known Here", "owner": "owned", "category": "tool"},
+        {"id": 211, "title": "Video", "owner": "familyShared", "category": "video"}
+      ]
+    },
+    {
+      "why": "An earlier answer still names the games, and proves nothing about who may play them.",
+      "outdated": true,
+      "library": [
+        {"id": 10, "title": "Mine for Sure", "owner": "owned", "minutes": 30},
+        {"id": 20, "title": "Borrowed Before", "owner": "familyShared", "minutes": 5}
+      ],
+      "answer": [
+        {"id": 10, "name": "Mine for Sure", "type": 1, "owners": ["relative"]},
+        {"id": 20, "name": "Borrowed Before", "type": 1, "owners": ["relative"]},
+        {"id": 60, "name": "Never Opened Here", "type": 1, "owners": ["me"]}
+      ],
+      "result": [
+        {"id": 20, "title": "Borrowed Before", "owner": "unknown", "category": "game", "minutes": 5},
+        {"id": 10, "title": "Mine for Sure", "owner": "owned", "category": "game", "minutes": 30},
+        {"id": 60, "title": "Never Opened Here", "owner": "unknown", "category": "game", "minutes": 0}
+      ]
+    },
+    {
+      "why": "Without a family nothing is shared.",
+      "withoutFamily": true,
+      "library": [
+        {"id": 10, "title": "Mine", "owner": "owned"},
+        {"id": 20, "title": "Shared Once", "owner": "familyShared"}
+      ],
+      "answer": [],
+      "result": [
+        {"id": 10, "title": "Mine", "owner": "owned", "category": "game"},
+        {"id": 20, "title": "Shared Once", "owner": "unknown", "category": "game"}
+      ]
+    },
+    {
+      "why": "Nobody knows what was opened when Steam keeps no activity here.",
+      "library": [
+        {"id": 10, "title": "Installed Only", "owner": "unknown", "installed": true}
+      ],
+      "answer": [
+        {"id": 60, "name": "Shared", "type": 1, "owners": ["relative"]}
+      ],
+      "result": [
+        {"id": 10, "title": "Installed Only", "owner": "unknown", "category": "game", "installed": true},
+        {"id": 60, "title": "Shared", "owner": "familyShared", "category": "game"}
+      ]
+    },
+    {
+      "why": "Someone else's connection sees what is installed here, without what the profile of this computer did with it.",
+      "anotherProfile": true,
+      "library": [
+        {"id": 10, "title": "Installed Here", "owner": "owned", "installed": true, "minutes": 90},
+        {"id": 20, "title": "Only in the Profile", "owner": "owned", "minutes": 5}
+      ],
+      "answer": [
+        {"id": 10, "name": "Installed Here", "type": 1, "owners": ["relative"]},
+        {"id": 60, "name": "Shared with Them", "type": 1, "owners": ["relative"]}
+      ],
+      "result": [
+        {"id": 10, "title": "Installed Here", "owner": "familyShared", "category": "game", "installed": true},
+        {"id": 60, "title": "Shared with Them", "owner": "familyShared", "category": "game"}
+      ]
+    }
+  ]
+}

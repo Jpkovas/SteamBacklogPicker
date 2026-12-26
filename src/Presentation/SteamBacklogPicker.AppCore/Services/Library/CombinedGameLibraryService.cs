@@ -65,7 +65,7 @@ public sealed class CombinedGameLibraryService : IGameLibraryService
         var installState = PrioritizeInstallState(current.InstallState, incoming.InstallState);
         var category = incoming.ProductCategory != ProductCategory.Unknown ? incoming.ProductCategory : current.ProductCategory;
         var sizeOnDisk = incoming.SizeOnDisk ?? current.SizeOnDisk;
-        var lastPlayed = incoming.LastPlayed ?? current.LastPlayed;
+        var lastPlayed = GameEntryEnrichment.Latest(current.LastPlayed, incoming.LastPlayed);
         var deck = incoming.DeckCompatibility != SteamDeckCompatibility.Unknown
             ? incoming.DeckCompatibility
             : current.DeckCompatibility;
@@ -82,6 +82,10 @@ public sealed class CombinedGameLibraryService : IGameLibraryService
             ProductCategory = category,
             SizeOnDisk = sizeOnDisk,
             LastPlayed = lastPlayed,
+            Playtime = GameEntryEnrichment.Longest(current.Playtime, incoming.Playtime),
+            RecentPlaytime = GameEntryEnrichment.Longest(current.RecentPlaytime, incoming.RecentPlaytime),
+            Achievements = incoming.Achievements ?? current.Achievements,
+            Metadata = incoming.Metadata == GameMetadata.Empty ? current.Metadata : incoming.Metadata,
             Tags = tags,
             StoreCategoryIds = categories,
             DeckCompatibility = deck,
@@ -101,6 +105,10 @@ public sealed class CombinedGameLibraryService : IGameLibraryService
             return left;
         }
 
+        // Generated placeholders must never beat a real (possibly shorter) title.
+        static bool IsPlaceholder(string title) => title.StartsWith("App ", StringComparison.OrdinalIgnoreCase)
+            && uint.TryParse(title.AsSpan(4), out _);
+        if (IsPlaceholder(left) != IsPlaceholder(right)) return IsPlaceholder(left) ? right : left;
         return right.Length > left.Length ? right : left;
     }
 
@@ -129,12 +137,12 @@ public sealed class CombinedGameLibraryService : IGameLibraryService
 
     private static InstallState PrioritizeInstallState(InstallState current, InstallState incoming)
     {
-        var ranked = new[] { InstallState.Installed, InstallState.Shared, InstallState.Available, InstallState.Unknown };
+        var ranked = new[] { InstallState.Installed, InstallState.Available, InstallState.Unknown };
         var currentRank = Array.IndexOf(ranked, current);
         var incomingRank = Array.IndexOf(ranked, incoming);
         if (incomingRank < 0)
         {
-            return current;
+            return currentRank < 0 ? InstallState.Unknown : current;
         }
 
         if (currentRank < 0)

@@ -14,8 +14,8 @@
     <Color x:Key="AccentDeepColor">#1F5FD6</Color>
     <Color x:Key="SuccessColor">#3DDC97</Color>
     <Color x:Key="TextPrimaryColor">#F2F6FB</Color>
-    <Color x:Key="TextSecondaryColor">#93A3B8</Color>
-    <Color x:Key="TextMutedColor">#5C6B80</Color>
+    <Color x:Key="TextSecondaryColor">#A9B6C9</Color>
+    <Color x:Key="TextMutedColor">#8E9FB7</Color>
 
     <!-- Brushes -->
     <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}" />
@@ -38,7 +38,18 @@
     <SolidColorBrush x:Key="TagBrush" Color="#1A2433" />
     <SolidColorBrush x:Key="TagBorderBrush" Color="#2C3A50" />
 
+    <!-- One hue for every single-series bar. 3:1 or better against the card surface. -->
+    <SolidColorBrush x:Key="DataBarBrush" Color="#4A8FF2" />
+    <SolidColorBrush x:Key="BaselineBrush" Color="#32405A" />
+
     <!-- Gradients -->
+    <!-- Fades artwork into whatever is behind it, so text next to it keeps a plain background. -->
+    <LinearGradientBrush x:Key="ArtworkFadeMask" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#00000000" Offset="0" />
+        <GradientStop Color="#30000000" Offset="0.2" />
+        <GradientStop Color="#FF000000" Offset="0.6" />
+    </LinearGradientBrush>
+
     <LinearGradientBrush x:Key="WindowGradientBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#0D1119" Offset="0" />
         <GradientStop Color="#0A0D12" Offset="0.4" />

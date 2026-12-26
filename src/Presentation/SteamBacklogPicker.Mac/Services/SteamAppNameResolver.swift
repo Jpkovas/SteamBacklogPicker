@@ -1,165 +1,281 @@
 import Foundation
 
+struct SteamAppDescription: Equatable {
+    let name: String
+    /// Spelled as in the store data that Steam keeps on this computer.
+    let type: String?
+}
+
+/// What Steam said about a group of apps. One that it does not know is simply missing.
+struct SteamAppAnswers: Equatable {
+    var apps: [UInt32: SteamAppDescription] = [:]
+    /// Whether every app got an answer, even if only "unknown".
+    var isComplete = true
+    /// Whether nobody answered about any of them, as without a network.
+    var isSilent = false
+}
+
 protocol SteamAppNameResolving {
-    func resolveNames(for appIds: Set<UInt32>) -> [UInt32: String]
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers
+    /// What earlier answers told, no matter how old. Asks nobody.
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription]
+}
+
+extension SteamAppNameResolving {
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] { [:] }
+}
+
+/// Steam's services number the types that the store data on this computer spells out.
+enum SteamAppType {
+    private static let names = [1: "game", 2: "application", 4: "tool", 8: "demo", 32: "dlc", 2048: "video", 8192: "music", 16384: "series"]
+
+    static func name(_ number: Int) -> String {
+        names[number] ?? "other"
+    }
 }
 
 struct SteamAppNameResolver: SteamAppNameResolving {
+    private static let batchSize = 100
+
     private let fileManager: FileManager
     private let cacheURL: URL
-    private let endpointURL: URL
+    private let language: String
+    private let cacheTTL: TimeInterval
+    private let now: () -> Date
+    private let isCancelled: () -> Bool
+    private let sessionConfiguration: () -> URLSessionConfiguration
+    private let timeout: TimeInterval
+    private let maximumConcurrentRequests: Int
 
-    init(
-        fileManager: FileManager = .default,
-        cacheURL: URL? = nil,
-        endpointURL: URL = URL(string: "https://store.steampowered.com/api/appdetails")!
-    ) {
+    init(fileManager: FileManager = .default, cacheURL: URL? = nil,
+         language: String = "english", cacheTTL: TimeInterval = 7 * 24 * 60 * 60,
+         now: @escaping () -> Date = Date.init, isCancelled: @escaping () -> Bool = { false },
+         timeout: TimeInterval = 25, maximumConcurrentRequests: Int = 4,
+         sessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral }) {
         self.fileManager = fileManager
-        self.endpointURL = endpointURL
-
-        if let cacheURL {
-            self.cacheURL = cacheURL
-        } else {
-            let supportDirectory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
-            self.cacheURL = supportDirectory
-                .appendingPathComponent("SteamBacklogPicker", isDirectory: true)
-                .appendingPathComponent("steam-app-names.json")
-        }
+        self.language = language.lowercased()
+        self.cacheTTL = max(0, cacheTTL)
+        self.now = now
+        self.isCancelled = isCancelled
+        self.timeout = max(0, timeout)
+        self.maximumConcurrentRequests = max(1, min(8, maximumConcurrentRequests))
+        self.sessionConfiguration = sessionConfiguration
+        self.cacheURL = cacheURL ?? AppFiles.directory(fileManager: fileManager)
+            .appendingPathComponent("steam-app-names.json", isDirectory: false)
     }
 
-    func resolveNames(for appIds: Set<UInt32>) -> [UInt32: String] {
-        guard !appIds.isEmpty else {
-            return [:]
-        }
+    private struct CacheEntry: Codable {
+        let name: String
+        /// Missing in the entries of earlier versions.
+        let type: String?
+        let language: String
+        let fetchedAt: Date
+    }
 
+    func describeApps(_ appIds: Set<UInt32>) -> SteamAppAnswers {
+        guard !appIds.isEmpty, !isCancelled() else { return SteamAppAnswers(isComplete: appIds.isEmpty) }
+        let timestamp = now()
+        // Old entries stay in the file until newer ones replace them: this group may be the only one that gets an answer.
         var cache = loadCache()
-        var result = names(for: appIds, in: cache)
-        let unresolved = appIds.subtracting(result.keys)
-        guard !unresolved.isEmpty else {
-            return result
+        var result = find(appIds, in: cache) { entry in
+            let age = timestamp.timeIntervalSince(entry.fetchedAt)
+            return age >= 0 && age < cacheTTL
         }
+        let incomplete = appIds.filter { result[$0]?.type == nil }
+        guard !incomplete.isEmpty else { return SteamAppAnswers(apps: result) }
+        let fetched = fetchDescriptions(of: incomplete)
+        for (appId, app) in fetched.apps {
+            result[appId] = app
+            cache[cacheKey(appId)] = CacheEntry(name: app.name, type: app.type, language: language, fetchedAt: timestamp)
+        }
+        if !fetched.apps.isEmpty { saveCache(cache) }
+        return SteamAppAnswers(
+            apps: result,
+            isComplete: fetched.answered.isSuperset(of: incomplete),
+            isSilent: fetched.answered.isEmpty
+        )
+    }
 
-        guard let fetched = fetchAppDetails(matching: unresolved) else {
-            return result
-        }
+    func recallApps(_ appIds: Set<UInt32>) -> [UInt32: SteamAppDescription] {
+        appIds.isEmpty ? [:] : find(appIds, in: loadCache()) { _ in true }
+    }
 
-        for (appId, name) in fetched {
-            cache[appId] = name
-            result[appId] = name
+    private func find(
+        _ appIds: Set<UInt32>, in cache: [String: CacheEntry], where isUsable: (CacheEntry) -> Bool
+    ) -> [UInt32: SteamAppDescription] {
+        var result: [UInt32: SteamAppDescription] = [:]
+        for appId in appIds {
+            if let entry = cache[cacheKey(appId)], entry.language == language, isUsable(entry) {
+                result[appId] = SteamAppDescription(name: entry.name, type: entry.type)
+            }
         }
-        saveCache(cache)
         return result
     }
 
-    private func names(for appIds: Set<UInt32>, in cache: [UInt32: String]) -> [UInt32: String] {
-        Dictionary(uniqueKeysWithValues: appIds.compactMap { appId in
-            guard let name = cache[appId], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return nil
-            }
-            return (appId, name)
-        })
+    private func cacheKey(_ appId: UInt32) -> String { "\(language):\(appId)" }
+
+    private func loadCache() -> [String: CacheEntry] {
+        guard let data = try? Data(contentsOf: cacheURL),
+              data.count <= 16 * 1024 * 1024,
+              let cache = try? JSONDecoder().decode([String: CacheEntry].self, from: data) else { return [:] }
+        return cache
     }
 
-    private func loadCache() -> [UInt32: String] {
-        guard
-            let data = try? Data(contentsOf: cacheURL),
-            let raw = try? JSONDecoder().decode([String: String].self, from: data)
-        else {
-            return [:]
-        }
-
-        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in
-            UInt32(key).map { ($0, value) }
-        })
-    }
-
-    private func saveCache(_ cache: [UInt32: String]) {
-        let raw = Dictionary(uniqueKeysWithValues: cache.map { (String($0.key), $0.value) })
-        guard let data = try? JSONEncoder().encode(raw) else {
-            return
-        }
-
+    private func saveCache(_ cache: [String: CacheEntry]) {
+        guard let data = try? JSONEncoder().encode(cache) else { return }
         do {
             try fileManager.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: cacheURL, options: .atomic)
         } catch {
-            // Name cache is an optimization; library loading must not fail if it cannot be written.
+            // A cache write failure must not prevent library loading.
         }
     }
 
-    private func fetchAppDetails(matching unresolved: Set<UInt32>) -> [UInt32: String]? {
-        if endpointURL.isFileURL {
-            guard let data = try? Data(contentsOf: endpointURL) else {
-                return nil
-            }
-            return parseAppDetails(data: data, matching: unresolved)
-        }
-
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 8
-        configuration.timeoutIntervalForResource = 20
+    private func fetchDescriptions(of appIds: Set<UInt32>) -> StoreAnswers {
+        let configuration = sessionConfiguration()
+        configuration.timeoutIntervalForRequest = min(8, timeout)
+        configuration.timeoutIntervalForResource = timeout
         let session = URLSession(configuration: configuration)
-        let group = DispatchGroup()
-        let lock = NSLock()
-        var result: [UInt32: String] = [:]
+        defer { session.invalidateAndCancel() }
+        let deadline = DispatchTime.now() + timeout
 
-        for appId in unresolved {
-            guard let url = appDetailsURL(appId: appId) else {
-                continue
-            }
+        let ids = appIds.sorted()
+        let batches = stride(from: 0, to: ids.count, by: Self.batchSize).map { ids[$0..<min($0 + Self.batchSize, ids.count)] }
+        let together = ask(batches.compactMap(batchQuery), in: session, until: deadline)
+        // The batch service is undocumented and may refuse one day. The store takes one app per request and limits how many it answers.
+        let refused = ids.filter { !together.answered.contains($0) }
+        let alone = ask(refused.compactMap(singleQuery), in: session, until: deadline)
+        return StoreAnswers(
+            apps: together.apps.merging(alone.apps) { batch, _ in batch },
+            answered: together.answered.union(alone.answered)
+        )
+    }
 
-            group.enter()
-            session.dataTask(with: url) { data, _, _ in
-                defer { group.leave() }
-                guard let data, let name = parseAppDetails(data: data, matching: [appId])?[appId] else {
-                    return
+    private func ask(_ queries: [StoreQuery], in session: URLSession, until deadline: DispatchTime) -> StoreAnswers {
+        let work = NameResolutionWork(queries: queries)
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = maximumConcurrentRequests
+        for _ in 0..<min(maximumConcurrentRequests, queries.count) {
+            queue.addOperation {
+                while !isCancelled(), DispatchTime.now() < deadline, let query = work.next() {
+                    let completed = DispatchSemaphore(value: 0)
+                    let task = session.dataTask(with: query.url) { data, response, error in
+                        defer { completed.signal() }
+                        guard error == nil, let response = response as? HTTPURLResponse,
+                              (200..<300).contains(response.statusCode), let data,
+                              data.count <= 2 * 1024 * 1024,
+                              let apps = query.read(data) else { return }
+                        work.record(apps, to: query)
+                    }
+                    task.resume()
+                    while !isCancelled(), DispatchTime.now() < deadline {
+                        if completed.wait(timeout: min(deadline, .now() + 0.1)) == .success { break }
+                    }
+                    task.cancel()
                 }
-
-                lock.lock()
-                result[appId] = name
-                lock.unlock()
-            }.resume()
-        }
-
-        _ = group.wait(timeout: .now() + 25)
-        session.invalidateAndCancel()
-
-        return result.isEmpty ? nil : result
-    }
-
-    private func appDetailsURL(appId: UInt32) -> URL? {
-        var components = URLComponents(url: endpointURL, resolvingAgainstBaseURL: false)
-        components?.queryItems = [
-            URLQueryItem(name: "appids", value: String(appId)),
-            URLQueryItem(name: "filters", value: "basic")
-        ]
-        return components?.url
-    }
-
-    private func parseAppDetails(data: Data, matching unresolved: Set<UInt32>) -> [UInt32: String]? {
-        guard
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return nil
-        }
-
-        var result: [UInt32: String] = [:]
-        for appId in unresolved {
-            guard
-                let app = json[String(appId)] as? [String: Any],
-                ((app["success"] as? Bool) ?? (app["success"] as? NSNumber)?.boolValue) == true,
-                let data = app["data"] as? [String: Any]
-            else {
-                continue
-            }
-
-            let name = (data["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let name, !name.isEmpty {
-                result[appId] = name
             }
         }
+        queue.waitUntilAllOperationsAreFinished()
+        // Close under the same lock used by callbacks before returning an immutable snapshot.
+        return work.finish()
+    }
 
-        return result.isEmpty ? nil : result
+    private func batchQuery(_ appIds: ArraySlice<UInt32>) -> StoreQuery? {
+        // This service numbers the languages that the store spells out.
+        let languageNumber = language == "brazilian" ? 22 : 0
+        var components = URLComponents(string: "https://api.steampowered.com/ICommunityService/GetApps/v1/")
+        components?.queryItems = [URLQueryItem(
+            name: "input_json",
+            value: #"{"appids":[\#(appIds.map(String.init).joined(separator: ","))],"language":\#(languageNumber)}"#
+        )]
+        return components?.url.map { url in
+            StoreQuery(appIds: Array(appIds), url: url) { data in
+                guard let answer = try? JSONDecoder().decode(BatchAnswer.self, from: data) else { return nil }
+                return answer.response.apps.map { app in
+                    (app.appid, app.name, app.app_type.map(SteamAppType.name))
+                }
+            }
+        }
+    }
+
+    private func singleQuery(_ appId: UInt32) -> StoreQuery? {
+        var components = URLComponents(string: "https://store.steampowered.com/api/appdetails")
+        components?.queryItems = [URLQueryItem(name: "appids", value: String(appId)),
+                                  URLQueryItem(name: "filters", value: "basic"),
+                                  URLQueryItem(name: "l", value: language)]
+        return components?.url.map { url in
+            StoreQuery(appIds: [appId], url: url) { data in
+                guard let answer = try? JSONDecoder().decode([String: SingleAnswer].self, from: data)[String(appId)] else { return nil }
+                return [(appId, answer.data?.name, answer.data?.type)]
+            }
+        }
+    }
+}
+
+private struct BatchAnswer: Decodable {
+    struct Response: Decodable { let apps: [App] }
+    struct App: Decodable {
+        let appid: UInt32
+        let name: String?
+        let app_type: Int?
+    }
+
+    let response: Response
+}
+
+private struct SingleAnswer: Decodable {
+    struct App: Decodable {
+        let name: String?
+        let type: String?
+    }
+
+    let data: App?
+}
+
+private struct StoreQuery {
+    let appIds: [UInt32]
+    let url: URL
+    /// Nil when the data is not an answer at all, which is not the same as an unknown app.
+    let read: (Data) -> [(appId: UInt32, name: String?, type: String?)]?
+}
+
+private struct StoreAnswers {
+    var apps: [UInt32: SteamAppDescription] = [:]
+    var answered = Set<UInt32>()
+}
+
+private final class NameResolutionWork: @unchecked Sendable {
+    private let lock = NSLock()
+    private let queries: [StoreQuery]
+    private var position = 0
+    private var answers = StoreAnswers()
+    private var closed = false
+
+    init(queries: [StoreQuery]) { self.queries = queries }
+
+    func next() -> StoreQuery? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed, position < queries.count else { return nil }
+        defer { position += 1 }
+        return queries[position]
+    }
+
+    func record(_ apps: [(appId: UInt32, name: String?, type: String?)], to query: StoreQuery) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        answers.answered.formUnion(query.appIds)
+        for app in apps where query.appIds.contains(app.appId) {
+            guard let name = app.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
+            answers.apps[app.appId] = SteamAppDescription(name: name, type: app.type)
+        }
+    }
+
+    func finish() -> StoreAnswers {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = true
+        return answers
     }
 }

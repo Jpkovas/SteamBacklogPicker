@@ -1,28 +1,33 @@
 using Domain;
 using FluentAssertions;
 using SteamBacklogPicker.Linux.Services.Notifications;
+using SteamBacklogPicker.UI.Services.Localization;
 using Xunit;
 
 namespace SteamBacklogPicker.Linux.Tests;
 
 public sealed class LinuxToastNotificationServiceTests
 {
-    [Fact]
-    public void ShowGameSelected_ShouldSendFreedesktopNotificationPayload()
+    [Theory]
+    [InlineData("pt-BR", "Jogo sorteado!", "Half-Life", "Half-Life")]
+    [InlineData("en-US", "Game drawn!", "Salt & <Sanctuary>", "Salt &amp; &lt;Sanctuary&gt;")]
+    public void ShowGameSelected_ShouldSendFreedesktopNotificationPayload(string language, string summary, string title, string body)
     {
         var client = new CapturingNotificationClient();
-        var service = new LinuxToastNotificationService(client);
+        var localization = new LocalizationService();
+        localization.SetLanguage(language);
+        var service = new LinuxToastNotificationService(client, localization);
         var game = new GameEntry
         {
             Id = GameIdentifier.ForSteam(42),
-            Title = "Half-Life"
+            Title = title
         };
 
         service.ShowGameSelected(game, "/tmp/cover.jpg");
 
         client.AppName.Should().Be("Steam Backlog Picker");
-        client.Summary.Should().Be("Half-Life");
-        client.Body.Should().BeEmpty();
+        client.Summary.Should().Be(summary);
+        client.Body.Should().Be(body);
         client.ImagePath.Should().Be("/tmp/cover.jpg");
         client.Timeout.Should().Be(TimeSpan.FromMilliseconds(1500));
     }
@@ -30,7 +35,7 @@ public sealed class LinuxToastNotificationServiceTests
     [Fact]
     public void ShowGameSelected_ShouldIgnoreNotificationBackendFailure()
     {
-        var service = new LinuxToastNotificationService(new ThrowingNotificationClient());
+        var service = new LinuxToastNotificationService(new ThrowingNotificationClient(), new LocalizationService());
         var game = new GameEntry
         {
             Id = GameIdentifier.ForSteam(42),
