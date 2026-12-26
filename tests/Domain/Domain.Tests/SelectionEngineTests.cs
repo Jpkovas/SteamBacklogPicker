@@ -423,6 +423,28 @@ public sealed class SelectionEngineTests
     }
 
     [Fact]
+    public void UpdatePreferences_ShouldPreserveRelativeSettingsSymlink()
+    {
+        if (OperatingSystem.IsWindows()) return; // Creating symlinks may require elevated privileges.
+
+        var path = CreateSettingsPath();
+        try
+        {
+            var target = path + ".target";
+            File.WriteAllText(target, "{}");
+            File.CreateSymbolicLink(path, Path.GetFileName(target));
+            new SelectionEngine(path).UpdatePreferences(new SelectionPreferences { HistoryLimit = 7 });
+
+            new FileInfo(path).LinkTarget.Should().Be(Path.GetFileName(target));
+            new SelectionEngine(target).GetPreferences().HistoryLimit.Should().Be(7);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void UpdatePreferences_ShouldPersistSettingsWithoutLeavingTemporaryFiles()
     {
         var settingsPath = CreateSettingsPath();
