@@ -140,7 +140,6 @@ jobs:
   windows-suite:
     name: Windows-only suite
     runs-on: windows-latest
-    needs: common-suite
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
