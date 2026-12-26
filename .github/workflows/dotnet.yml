@@ -97,9 +97,8 @@ jobs:
 
   macos-suite:
     name: macOS Swift package
-    # Keep release and main packages on Apple silicon. PRs can use the Intel
-    # pool when hosted arm64 runners are at capacity.
-    runs-on: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
+    # Test PRs on the newer Apple silicon image. Keep main and release packages on macOS 15.
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-26' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - name: Resolve pinned Swift dependencies
@@ -109,7 +108,6 @@ jobs:
           SCREENSHOT_DIR: artifacts/macos-screenshots
         run: |
           set -euo pipefail
-          swift build
           swift test 2>&1 | tee swift-test.log
       - name: Package macOS development app
         if: ${{ !cancelled() }}
