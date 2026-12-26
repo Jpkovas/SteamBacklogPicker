@@ -839,6 +839,19 @@ final class SelectionFilterTests: XCTestCase {
         XCTAssertEqual(resumedStore.preferences.randomPosition, 10)
     }
 
+    func testSeededDrawFollowsPositionChangesWithoutRestartingTheStore() {
+        var preferences = SelectionPreferences()
+        preferences.seed = 13579
+        let store = makeStore(initialPreferences: preferences)
+        let first = (0..<6).map { _ in store.nextRandomDouble() }
+
+        store.preferences.randomPosition = 2
+        XCTAssertEqual(store.nextRandomDouble(), first[2])
+        store.preferences.randomPosition = 5
+        XCTAssertEqual(store.nextRandomDouble(), first[5])
+        XCTAssertEqual(store.preferences.randomPosition, 6)
+    }
+
     func testChangingSeedResetsStoredRandomPosition() {
         var preferences = SelectionPreferences()
         preferences.seed = 13579

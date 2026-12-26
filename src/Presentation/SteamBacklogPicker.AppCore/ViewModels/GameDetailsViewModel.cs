@@ -133,7 +133,6 @@ public sealed class GameDetailsViewModel : ObservableObject
     {
         InstallState.Installed => _localizationService.GetString("GameDetails_InstallState_Installed"),
         InstallState.Available => _localizationService.GetString("GameDetails_InstallState_Available"),
-        InstallState.Unknown => _localizationService.GetString("GameDetails_InstallState_Unknown"),
         _ => _localizationService.GetString("GameDetails_InstallState_Unknown"),
     };
 
@@ -150,8 +149,6 @@ public sealed class GameDetailsViewModel : ObservableObject
         OnPropertyChanged(nameof(ArtworkPlaceholderTitle));
         OnPropertyChanged(nameof(ArtworkPlaceholderSubtitle));
     }
-
-    internal GameLaunchOptions LaunchOptions => _launchOptions;
 
     internal void UpdateLaunchOptions(GameLaunchOptions launchOptions)
     {

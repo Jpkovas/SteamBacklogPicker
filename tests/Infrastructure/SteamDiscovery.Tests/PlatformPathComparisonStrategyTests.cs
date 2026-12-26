@@ -32,20 +32,4 @@ public sealed class PlatformPathComparisonStrategyTests
 
         Assert.Equal(expectedCount, lookup.Count);
     }
-
-    private sealed class FakePlatformProvider : IPlatformProvider
-    {
-        private readonly bool _isWindows;
-        private readonly bool _isLinux;
-
-        public FakePlatformProvider(bool isWindows, bool isLinux)
-        {
-            _isWindows = isWindows;
-            _isLinux = isLinux;
-        }
-
-        public bool IsWindows() => _isWindows;
-
-        public bool IsLinux() => _isLinux;
-    }
 }
