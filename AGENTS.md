@@ -11,7 +11,7 @@
 ## Build, Test, and Development Commands
 - `dotnet restore SteamBacklogPicker.sln` restores all projects with the shared props/targets.
 - `dotnet build SteamBacklogPicker.sln -c Release --no-restore` validates production-ready output.
-- `dotnet test --no-build` runs every test project (xUnit + FluentAssertions).
+- `dotnet test SteamBacklogPicker.sln -c Release --no-build` runs every test project (xUnit + FluentAssertions).
 - `scripts/local-pipeline.sh` reproduces the CI sequence; run it from Git Bash when verifying a PR locally.
 - Linux release packaging is handled by `scripts/package-linux-appimage.sh <version> <output-dir>`, which currently emits a portable Linux x64 executable plus update feed. Windows installer automation is not currently tracked in this repository.
 
