@@ -97,7 +97,9 @@ jobs:
 
   macos-suite:
     name: macOS Swift package
-    runs-on: macos-15
+    # Keep release and main packages on Apple silicon. PRs can use the Intel
+    # pool when hosted arm64 runners are at capacity.
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - name: Resolve pinned Swift dependencies
