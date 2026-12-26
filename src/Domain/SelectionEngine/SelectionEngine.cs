@@ -57,7 +57,7 @@ public sealed class SelectionEngine : ISelectionEngine
                     RefreshSeededRandomFromState();
                 }
 
-                TrimHistory();
+                TrimHistory(_state);
                 SaveSettings();
             }
             catch { RestoreState(previous); throw; }
@@ -258,11 +258,6 @@ public sealed class SelectionEngine : ISelectionEngine
         TrimHistory(settings);
     }
 
-    private void TrimHistory()
-    {
-        TrimHistory(_state);
-    }
-
     private void TrimHistory(SelectionSettings settings)
     {
         var limit = Math.Max(0, settings.Preferences.HistoryLimit);
@@ -322,7 +317,7 @@ public sealed class SelectionEngine : ISelectionEngine
 
             var category = SelectionFilters.NormalizeCategory(game.ProductCategory);
 
-            if (allowedCategorySet is not null && !allowedCategorySet.Contains(category))
+            if (!allowedCategorySet.Contains(category))
             {
                 continue;
             }
@@ -464,19 +459,12 @@ public sealed class SelectionEngine : ISelectionEngine
 
     private void EnsureSeededRandomInitialized(int seed)
     {
-        if (_seededRandom is null || _seededRandomSeed != seed)
+        if (_seededRandom is null || _seededRandomSeed != seed || _seededRandomPosition > _state.RandomPosition)
         {
             RefreshSeededRandomFromState();
         }
         else if (_seededRandomPosition < _state.RandomPosition)
         {
-            AdvanceSeededRandomTo(_state.RandomPosition);
-        }
-        else if (_seededRandomPosition > _state.RandomPosition)
-        {
-            _seededRandom = new Random(seed);
-            _seededRandomSeed = seed;
-            _seededRandomPosition = 0;
             AdvanceSeededRandomTo(_state.RandomPosition);
         }
     }

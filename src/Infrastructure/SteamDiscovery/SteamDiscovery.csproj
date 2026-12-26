@@ -9,7 +9,4 @@
     <ProjectReference Include="..\..\Integration\SteamClientAdapter\SteamClientAdapter.csproj" />
     <ProjectReference Include="..\..\Integration\ValveFormatParser\ValveFormatParser.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <Compile Remove="WindowsSteamInstallPathProvider.NonWindows.cs" />
-  </ItemGroup>
 </Project>
