@@ -148,7 +148,7 @@ public sealed class SteamNamedPipeHookClient : ISteamHookClient
         _pipe = null;
     }
 
-    private bool TryParseEvent(string line, out SteamDownloadEvent downloadEvent)
+    internal bool TryParseEvent(string line, out SteamDownloadEvent downloadEvent)
     {
         downloadEvent = default!;
         if (string.IsNullOrWhiteSpace(line))
