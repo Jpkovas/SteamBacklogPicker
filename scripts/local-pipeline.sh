@@ -3,18 +3,8 @@ set -euo pipefail
 
 echo "==> Restoring solution"
 dotnet restore SteamBacklogPicker.sln
-dotnet restore tests/Presentation/SteamBacklogPicker.Linux.Tests/SteamBacklogPicker.Linux.Tests.csproj
 
-echo "==> Building common projects"
-dotnet build src/Domain/Domain.csproj -c Release --no-restore -f net8.0
-dotnet build src/Integration/ValveFormatParser/ValveFormatParser.csproj -c Release --no-restore -f net8.0
-dotnet build src/Integration/SteamClientAdapter/SteamClientAdapter.csproj -c Release --no-restore -f net8.0
-dotnet build src/Integration/SteamHooks/SteamHooks.csproj -c Release --no-restore -f net8.0
-dotnet build src/Infrastructure/Telemetry/Telemetry.csproj -c Release --no-restore -f net8.0
-dotnet build src/Infrastructure/SteamDiscovery/SteamDiscovery.csproj -c Release --no-restore -f net8.0
-dotnet build src/Presentation/SteamBacklogPicker.AppCore/SteamBacklogPicker.AppCore.csproj -c Release --no-restore -f net8.0
-dotnet build src/Presentation/SteamBacklogPicker.Linux/SteamBacklogPicker.Linux.csproj -c Release --no-restore -f net8.0
-
+# Each test builds its production dependencies via ProjectReference.
 echo "==> Running domain tests"
 dotnet test tests/Domain/Domain.Tests/Domain.Tests.csproj -c Release --no-restore -f net8.0 "$@"
 
