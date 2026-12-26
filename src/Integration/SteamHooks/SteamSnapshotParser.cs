@@ -30,7 +30,7 @@ public static class SteamSnapshotParser
                 }
             }
 
-            if (!fieldMap.TryGetValue("appid", out var appIdRaw) || !int.TryParse(appIdRaw, out var appId))
+            if (!fieldMap.TryGetValue("appid", out var appIdRaw) || !int.TryParse(appIdRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId))
             {
                 continue;
             }
@@ -43,7 +43,7 @@ public static class SteamSnapshotParser
             var downloadEvent = new SteamDownloadEvent(
                 DateTimeOffset.UtcNow,
                 appId,
-                int.TryParse(depotRaw, out var depotId) ? depotId : null,
+                int.TryParse(depotRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var depotId) ? depotId : null,
                 string.IsNullOrWhiteSpace(statusRaw) ? "unknown" : statusRaw!,
                 double.TryParse(progressRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out var progress) ? progress : null,
                 long.TryParse(bytesRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) ? bytes : null);

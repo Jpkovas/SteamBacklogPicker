@@ -173,13 +173,16 @@ public sealed class SelectionEngine : ISelectionEngine
 
     private void SaveSettings()
     {
-        var directory = Path.GetDirectoryName(_settingsPath);
+        // Replace the target atomically without replacing a user's settings symlink.
+        var file = new FileInfo(_settingsPath);
+        var destination = file.LinkTarget is null ? _settingsPath : file.ResolveLinkTarget(true)!.FullName;
+        var directory = Path.GetDirectoryName(destination);
         if (!string.IsNullOrEmpty(directory))
         {
             Directory.CreateDirectory(directory);
         }
 
-        var tempPath = $"{_settingsPath}.{Guid.NewGuid():N}.tmp";
+        var tempPath = $"{destination}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var stream = File.Create(tempPath))
@@ -188,7 +191,7 @@ public sealed class SelectionEngine : ISelectionEngine
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(tempPath, _settingsPath, overwrite: true);
+            File.Move(tempPath, destination, overwrite: true);
         }
         finally
         {
